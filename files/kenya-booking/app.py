@@ -1,0 +1,4311 @@
+"""XpressTours — ticketing and tours booking site.
+
+Run with:  python app.py   (http://127.0.0.1:3000)
+"""
+
+import base64
+import gzip
+import hmac
+import json
+import os
+import random
+import re
+import secrets
+import smtplib
+import ssl
+import string
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from datetime import date, datetime, timedelta, timezone
+from decimal import Decimal
+from email.message import EmailMessage
+from email.utils import formatdate
+from html import escape
+
+from flask import (
+    Flask,
+    abort,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from flask.sessions import SecureCookieSessionInterface
+from werkzeug.middleware.proxy_fix import ProxyFix
+
+import booking
+import briefings
+import customers
+import env_file
+import fx
+import fx_job
+import photos
+import pricing
+import quote_expiry
+import quote_service
+import quote_store
+import reconciliation
+import site_bookings
+import site_db
+import team
+from data import (
+    FAQS,
+    INCLUDED,
+    NOT_INCLUDED,
+    PACKAGES,
+    PACKAGE_BY_SLUG,
+    PICKUP_POINTS,
+    ROOM_TYPES,
+    SERVICE_BY_SLUG,
+    SERVICES,
+    STEPS,
+    WHY_US,
+)
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def load_env_file(path=None):
+    """Read KEY=VALUE pairs from a local .env file (no extra dependency).
+
+    The parser lives in env_file.py so the cron jobs can load .env too, without
+    importing Flask.
+    """
+    env_file.load(path)
+
+
+load_env_file()
+
+ADMIN_KEY = os.environ.get("ADMIN_KEY", "kenya-admin")
+CHILD_RATE = 0.6
+BRAND = "XpressTours"
+DEPOSIT_RATE = float(os.environ.get("DEPOSIT_RATE", "0.30"))
+USD_KES_RATE = float(os.environ.get("USD_KES_RATE", "129"))
+REMINDER_AFTER_HOURS = float(os.environ.get("REMINDER_AFTER_HOURS", "24"))
+REMINDER_INTERVAL_MINUTES = int(os.environ.get("REMINDER_INTERVAL_MINUTES", "15"))
+# Stop nudging after a fortnight: by then an unanswered request is a phone call
+# for the team, not an automated email to a guest who has moved on.
+REMINDER_MAX_AGE_DAYS = float(os.environ.get("REMINDER_MAX_AGE_DAYS", "14"))
+# Nightly CBK USD→KES pull (§4.7). 01:15 EAT, as the spec's job runs.
+FX_REFRESH_ENABLED = os.environ.get("FX_REFRESH_ENABLED", "1") == "1"
+FX_REFRESH_HOUR = int(os.environ.get("FX_REFRESH_HOUR", "1"))
+FX_REFRESH_MINUTE = int(os.environ.get("FX_REFRESH_MINUTE", "15"))
+# Retiring quotes nobody answered. A quote lives 40 minutes; sweep expired OPEN
+# ones so the table stays the live shop window, not a graveyard of offers.
+QUOTE_EXPIRY_ENABLED = os.environ.get("QUOTE_EXPIRY_ENABLED", "1") == "1"
+QUOTE_EXPIRY_MINUTES = int(os.environ.get("QUOTE_EXPIRY_MINUTES", "10"))
+SITE_URL = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
+
+# Team-facing pipeline for a booking request.
+STATUSES = [
+    ("new", "New"),
+    ("contacted", "Contacted"),
+    ("quoted", "Quoted"),
+    ("confirmed", "Confirmed"),
+    ("no_response", "No response"),
+    ("cancelled", "Cancelled"),
+]
+STATUS_LABELS = dict(STATUSES)
+
+app = Flask(__name__)
+app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-before-deploying")
+
+# A tunnel or CDN sits in front of the site, so the visitor's address arrives in
+# X-Forwarded-For and the scheme in X-Forwarded-Proto. Trust exactly one hop —
+# the edge that proxy adds — so the team sign-in log names the visitor instead
+# of the edge server, and https is recognised behind the proxy.
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
+
+
+# The team signs in from an embedded preview panel as well as from a normal tab.
+# A cookie named "session" can collide with the one the preview proxy sets on
+# the same domain, and browsers drop a Lax cookie inside an embedded frame, so
+# the team's cookie has its own name and is marked for embedded use.
+app.config["SESSION_COOKIE_NAME"] = "calito_team"
+app.config["PERMANENT_SESSION_LIFETIME"] = 60 * 60 * 24 * 30
+
+# ------------------------------------------------------ speed: gzip + caching
+# Overseas visitors pay for every kilobyte, so text responses are compressed
+# when the browser asks for it, and the files Flask serves itself are cached
+# for a year. A year is only safe because every static URL carries a version
+# taken from the files' own dates, so changing a stylesheet or a photo changes
+# the URL and the visitor is never left looking at last month's copy.
+COMPRESSIBLE = {
+    "text/html",
+    "text/css",
+    "text/plain",
+    "text/xml",
+    "text/javascript",
+    "application/javascript",
+    "application/json",
+    "application/xml",
+    "application/xhtml+xml",
+    "application/manifest+json",
+    "image/svg+xml",
+}
+STATIC_MAX_AGE = int(os.environ.get("STATIC_MAX_AGE", 60 * 60 * 24 * 365))
+
+
+def _static_version():
+    """A stamp that only changes when something under static/ changes."""
+    latest = 0
+    for folder, _, names in os.walk(os.path.join(app.root_path, "static")):
+        for name in names:
+            try:
+                latest = max(latest, int(os.path.getmtime(os.path.join(folder, name))))
+            except OSError:
+                pass
+    return str(latest or 1)
+
+
+STATIC_VERSION = _static_version()
+app.config["SEND_FILE_MAX_AGE_DEFAULT"] = STATIC_MAX_AGE
+
+
+@app.url_defaults
+def _version_static_urls(endpoint, values):
+    """Add ?v=<stamp> to every url_for('static', …) so caches can be long."""
+    if endpoint == "static" and "v" not in values:
+        values["v"] = STATIC_VERSION
+
+
+@app.after_request
+def _gzip_text(response):
+    """Compress text on the way out when the browser advertised gzip."""
+    if response.mimetype not in COMPRESSIBLE:
+        return response
+    response.vary.add("Accept-Encoding")
+    if "gzip" not in request.accept_encodings:
+        return response
+    if response.status_code < 200 or response.status_code >= 300:
+        return response
+    if response.headers.get("Content-Encoding"):
+        return response
+    # Byte ranges and HEADs must keep the length they promised.
+    if request.method == "HEAD" or request.range:
+        return response
+    # send_file() streams straight from disk; read it so it can be squeezed.
+    if response.direct_passthrough:
+        response.direct_passthrough = False
+    data = response.get_data()
+    if len(data) < 700:
+        return response
+    etag, weak = response.get_etag()
+    # The bytes differ from the file on disk, so the tag has to differ too.
+    tagged = f"{etag}-gz" if etag else None
+    if tagged and (request.if_none_match.contains_weak(tagged)):
+        # A browser that already holds the compressed copy: nothing to send.
+        response.status_code = 304
+        response.set_etag(tagged, weak=weak)
+        response.set_data(b"")
+        response.headers.pop("Content-Length", None)
+        return response
+    packed = gzip.compress(data, compresslevel=6)
+    if len(packed) >= len(data) * 0.92:
+        return response
+    response.set_data(packed)
+    response.headers["Content-Encoding"] = "gzip"
+    response.headers["Content-Length"] = str(len(packed))
+    if tagged:
+        response.set_etag(tagged, weak=weak)
+    return response
+
+
+@app.after_request
+def _cache_headers(response):
+    """A year for versioned static files; revalidate for the pages themselves."""
+    if request.endpoint == "static" and response.status_code == 200:
+        response.cache_control.public = True
+        response.cache_control.max_age = STATIC_MAX_AGE
+        response.cache_control.immutable = True
+    elif response.mimetype == "text/html" and not response.cache_control.max_age:
+        response.cache_control.no_cache = True
+    return response
+
+
+class _EmbeddableSessionInterface(SecureCookieSessionInterface):
+    """Flask's signed-cookie session, plus the `Partitioned` flag.
+
+    Browsers only keep a cookie inside a cross-site frame when it is Secure,
+    SameSite=None and Partitioned. Flask 3.0 writes the first two from config
+    but cannot emit the third, so this repeats its writer with that flag added.
+    """
+
+    def save_session(self, app, session, response):
+        name = self.get_cookie_name(app)
+        domain = self.get_cookie_domain(app)
+        path = self.get_cookie_path(app)
+        secure = self.get_cookie_secure(app)
+        samesite = self.get_cookie_samesite(app)
+        httponly = self.get_cookie_httponly(app)
+        partitioned = bool(app.config.get("SESSION_COOKIE_PARTITIONED"))
+
+        if session.accessed:
+            response.vary.add("Cookie")
+
+        if not session:
+            if session.modified:
+                response.delete_cookie(
+                    name,
+                    domain=domain,
+                    path=path,
+                    secure=secure,
+                    samesite=samesite,
+                    httponly=httponly,
+                    partitioned=partitioned,
+                )
+                response.vary.add("Cookie")
+            return
+
+        if not self.should_set_cookie(app, session):
+            return
+
+        expires = self.get_expiration_time(app, session)
+        val = self.get_signing_serializer(app).dumps(dict(session))
+        response.set_cookie(
+            name,
+            val,
+            expires=expires,
+            httponly=httponly,
+            domain=domain,
+            path=path,
+            secure=secure,
+            samesite=samesite,
+            partitioned=partitioned,
+        )
+        response.vary.add("Cookie")
+
+
+app.session_interface = _EmbeddableSessionInterface()
+
+
+@app.before_request
+def _session_cookie_flags():
+    """Follow how the request arrived when marking the sign-in cookie.
+
+    Public traffic reaches us over HTTPS (the tunnel and the preview proxy send
+    X-Forwarded-Proto), while local checks use plain HTTP, so the flags are set
+    per request instead of being fixed for the whole app.
+    """
+    forwarded = (request.headers.get("X-Forwarded-Proto") or "")
+    https = request.is_secure or forwarded.split(",")[0].strip().lower() == "https"
+    app.config["SESSION_COOKIE_SECURE"] = https
+    app.config["SESSION_COOKIE_SAMESITE"] = "None" if https else "Lax"
+    app.config["SESSION_COOKIE_PARTITIONED"] = https
+    return None
+# Uploads are capped here so a huge request is refused before it is buffered;
+# photos.py enforces the friendlier 8 MB limit inside that.
+app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+
+
+# --------------------------------------------------------------------------- db
+def get_db():
+    """The request's PostgreSQL connection (bookings, payments, quotes)."""
+    if "db" not in g:
+        g.db = site_db.connect()
+    return g.db
+
+
+@app.teardown_appcontext
+def close_db(_exc):
+    db = g.pop("db", None)
+    if db is not None:
+        db.close()
+
+
+def init_db():
+    """Create/upgrade the site's tables in PostgreSQL. Never fatal at startup."""
+    try:
+        site_db.ensure_schema()
+    except Exception as exc:  # noqa: BLE001 - a missing database must not stop the site
+        app.logger.error("Booking database unavailable at startup — %s", exc)
+
+
+init_db()
+
+
+# ------------------------------------------------------------------- utilities
+def make_reference():
+    stamp = datetime.now().strftime("%y%m%d")
+    suffix = "".join(random.choices(string.ascii_uppercase + string.digits, k=4))
+    return f"SSK-{stamp}-{suffix}"
+
+
+def quote(package, adults, children):
+    """Return (total_kes, total_usd) for a package, or (None, None).
+
+    This is the flat "from" price, now only a fallback: when the quote engine is
+    reachable the booking form shows its itemisation instead.
+    """
+    if not package:
+        return None, None
+    adults = max(adults, 1)
+    children = max(children, 0)
+    kes = round(package["kes"] * adults + package["kes"] * CHILD_RATE * children)
+    usd = round(package["usd"] * adults + package["usd"] * CHILD_RATE * children)
+    return kes, usd
+
+
+def engine_quote_for(package, travel_date, adults, children, residency, promo_code=None):
+    """The engine's itemised quote for the form's inputs, or None.
+
+    Returns ``{"lines": [...], "totals": {...}}`` on success, with the raw
+    engine quote under ``"raw"`` so the booking step can redeem a promo code;
+    ``{"error": {...}}`` when the engine can name a problem; and ``None`` when
+    the engine is not configured or has no rate plan for the trip.
+    """
+    if package is None:
+        return None
+    day = quote_service.parse_date(travel_date)
+    if day is None:
+        return None
+    try:
+        adults = max(int(adults), 1)
+        children = max(int(children), 0)
+    except (TypeError, ValueError):
+        return None
+    if residency not in ("resident", "international"):
+        residency = "resident"
+    return quote_service.build(
+        package, day, adults, children, residency, promo_code or None
+    )
+
+
+def engine_totals(package, travel_date, adults, children, residency, promo_code=None):
+    """(total_kes, total_usd, resident_quote, international_quote).
+
+    Both currencies are priced from their own rate plan, so a KES booking still
+    shows a real USD figure beside it rather than an FX conversion. The promo
+    code applies to the currency the customer is booking in, because that is the
+    quote they are answering. Anything the engine cannot price falls back to the
+    flat "from" price.
+    """
+    flat_kes, flat_usd = quote(package, adults, children)
+    resident = engine_quote_for(
+        package, travel_date, adults, children, "resident",
+        promo_code if residency != "international" else None,
+    )
+    international = engine_quote_for(
+        package, travel_date, adults, children, "international",
+        promo_code if residency == "international" else None,
+    )
+
+    def total(view):
+        # quote_service.view() already reports major units.
+        if view and view.get("lines"):
+            return int(round(view["totals"]["total"]))
+        return None
+
+    kes = total(resident) or flat_kes
+    usd = total(international) or flat_usd
+    return kes, usd, resident, international
+
+
+def save_engine_quote(conn, raw_quote, fx_snapshot=None):
+    """Write the quoted price into PostgreSQL ``quote``/``quote_line``.
+
+    The booking form prices a trip and the shop window is gone once the
+    response is sent, so the quote the customer answered has to be durable:
+    ``quote.reference`` is what the booking row points at. It runs inside the
+    booking's engine transaction (with the promo redemption) under a savepoint,
+    so a quote that cannot be stored logs and leaves the enquiry — and any
+    claimed discount — untouched.
+
+    Returns ``save_quote``'s ``{id, reference, …}``, or None when there is
+    nothing to store or the store refused.
+    """
+    if conn is None or not raw_quote:
+        return None
+    cursor = conn.cursor()
+    try:
+        cursor.execute("SAVEPOINT quote_store")
+        stored = quote_store.save_quote(
+            conn,
+            raw_quote,
+            fx_rate_id=fx_snapshot["id"] if fx_snapshot else None,
+            status="CONVERTED",
+        )
+        cursor.execute("RELEASE SAVEPOINT quote_store")
+        return stored
+    except Exception as exc:  # a rejected quote, a failed insert, a lost connection
+        try:
+            cursor.execute("ROLLBACK TO SAVEPOINT quote_store")
+        except Exception:
+            pass
+        app.logger.warning("Booking quote not stored in PostgreSQL: %s", exc)
+        return None
+
+
+# ------------------------------------------------------------- notifications
+def notify_recipients():
+    raw = os.environ.get("NOTIFY_EMAIL", "")
+    return [address.strip() for address in raw.split(",") if address.strip()]
+
+
+def smtp_settings():
+    return {
+        "host": os.environ.get("SMTP_HOST", "smtp.gmail.com"),
+        "port": int(os.environ.get("SMTP_PORT", "587")),
+        "tls": os.environ.get("SMTP_TLS", "starttls").strip().lower(),
+        "user": os.environ.get("SMTP_USER", ""),
+        "password": os.environ.get("SMTP_PASSWORD", "").strip(),
+        "sender": (
+            os.environ.get("SMTP_FROM")
+            or os.environ.get("SMTP_USER")
+            or "bookings@localhost"
+        ),
+    }
+
+
+def _money(amount, currency):
+    if amount in (None, ""):
+        return "On request"
+    return f"{currency} {amount:,.0f}"
+
+
+def _esc(value):
+    """HTML-escape anything a customer typed before it goes into an email."""
+    return escape(str(value)) if value not in (None, "") else "&mdash;"
+
+
+def _pretty_date(text):
+    """'2026-12-10' -> 'Thursday 10 December 2026'; anything else left alone."""
+    try:
+        day = datetime.strptime((text or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return (text or "").strip()
+    return f"{day:%A} {day.day} {day:%B %Y}"
+
+
+def _short_date(text):
+    """'2026-12-10' -> '10 Dec 2026', for the subject line and headers."""
+    try:
+        day = datetime.strptime((text or "").strip(), "%Y-%m-%d").date()
+    except ValueError:
+        return (text or "").strip() or "Flexible"
+    return f"{day.day} {day:%b %Y}"
+
+
+def _guest_words(adults, children):
+    """'2 adults + 1 child' — every email describes a party the same way."""
+    adults = max(int(adults or 0), 0)
+    children = max(int(children or 0), 0)
+    parts = [f"{adults} adult" + ("" if adults == 1 else "s")]
+    if children:
+        parts.append(f"{children} child" + ("" if children == 1 else "ren"))
+    return " + ".join(parts)
+
+
+def _kv_text(rows, width=None):
+    """Aligned 'Label: value' lines; the column sizes itself to the longest label."""
+    width = width or max(len(label) + 1 for label, _ in rows) + 2
+    return "\n".join(f"{(label + ':'):<{width}}{value}" for label, value in rows)
+
+
+def _kv_html(rows):
+    """The same rows as a quiet two-column table."""
+    cells = "".join(
+        f'<tr><td style="padding:6px 18px 6px 0;color:#7d8a83;font-size:13px;'
+        f'vertical-align:top;white-space:nowrap;">{escape(label)}</td>'
+        f'<td style="padding:6px 0;font-size:14px;color:#16211c;line-height:1.5;">'
+        f"<strong>{escape(str(value))}</strong></td></tr>"
+        for label, value in rows
+    )
+    return f'<table style="width:100%;border-collapse:collapse;">{cells}</table>'
+
+
+def _h2(text):
+    return (
+        '<h2 style="font-size:11px;letter-spacing:1.5px;text-transform:uppercase;'
+        f'color:#7d8a83;margin:24px 0 8px;">{escape(text)}</h2>'
+    )
+
+
+def _note_box(body_html):
+    return (
+        '<div style="margin:22px 0 0;padding:14px 16px;background:#fdf3e9;'
+        "border:1px solid #ecd9c4;border-radius:10px;font-size:13px;color:#3d4a43;"
+        f'line-height:1.7;">{body_html}</div>'
+    )
+
+
+def _button(url, text, colour="#c0562a"):
+    return (
+        '<p style="margin:22px 0 0;"><a href="'
+        f'{escape(url, quote=True)}" style="background:{colour};color:#ffffff;'
+        "text-decoration:none;padding:12px 22px;border-radius:999px;font-size:14px;"
+        f'font-weight:bold;display:inline-block;">{escape(text)}</a></p>'
+    )
+
+
+def _email_shell(kicker, headline, subline, body):
+    """One card, one header, one footer — so every email looks like the brand."""
+    sub = (
+        '<p style="margin:6px 0 0;color:rgba(255,255,255,0.78);font-size:13px;">'
+        f"{subline}</p>"
+        if subline
+        else ""
+    )
+    return f"""\
+<div style="font-family:Helvetica,Arial,sans-serif;background:#f4efe6;padding:24px 12px;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e3d9c9;border-radius:14px;overflow:hidden;">
+    <div style="background:#1f4634;padding:22px 26px;">
+      <p style="margin:0;color:#d9a441;font-size:11px;letter-spacing:2px;text-transform:uppercase;">{kicker}</p>
+      <h1 style="margin:8px 0 0;color:#ffffff;font-size:22px;line-height:1.3;font-weight:600;">{headline}</h1>
+      {sub}
+    </div>
+    <div style="padding:24px 26px;">
+      {body}
+    </div>
+    <div style="padding:16px 26px 20px;border-top:1px solid #efe6d8;background:#fdfbf6;">
+      <p style="margin:0;font-size:12px;color:#8a968f;line-height:1.7;">
+        <strong style="color:#5d6a63;">{BRAND}</strong> &middot; Langata Carnivore, Nairobi, Kenya<br>
+        +254 793 847 917 &middot; WhatsApp welcome &middot; calitoshots@gmail.com
+      </p>
+    </div>
+  </div>
+</div>"""
+
+
+def build_booking_email(values, reference, url_root):
+    """Return (subject, plain text, html) for a new booking request."""
+    service_label = SERVICE_BY_SLUG.get(values["service"], {}).get("label", values["service"])
+    guests = _guest_words(values["adults"], values["children"])
+    package = PACKAGE_BY_SLUG.get(values.get("package_slug") or "")
+    nights = int(package.get("nights") or 0) if package else 0
+    trip = values["package_name"] + (
+        f" · {nights + 1} days / {nights} nights" if nights else ""
+    )
+    rates = (
+        "International (USD)"
+        if values["residency"] == "international"
+        else "Kenya resident (KES)"
+    )
+    totals = []
+    if values["total_kes"]:
+        totals.append(_money(values["total_kes"], "KES"))
+    if values["total_usd"]:
+        totals.append(_money(values["total_usd"], "USD"))
+    estimate = " ≈ ".join(totals) if totals else "On request"
+    deposit_share = int(round(DEPOSIT_RATE * 100))
+    admin_url = f"{url_root}admin"
+    notes = (values.get("notes") or "").strip()
+
+    subject = f"New booking {reference} — {values['package_name']}, {guests}"
+
+    trip_rows = [
+        ("Reference", reference),
+        ("Received", datetime.now().strftime("%d %b %Y, %H:%M")),
+        ("Service", service_label),
+        ("Trip", trip),
+        ("Travel date", _pretty_date(values["travel_date"]) or "Not given yet"),
+        ("Travellers", guests),
+        ("Rates", rates),
+    ]
+    if values.get("promo_code"):
+        trip_rows.append(("Promo code", values["promo_code"]))
+    trip_rows += [
+        ("Estimate", estimate),
+        ("Deposit", f"{deposit_share}% due to confirm"),
+        ("Pickup", values.get("pickup_point") or "Not chosen"),
+        ("Room", values.get("room_type") or "No preference"),
+    ]
+    customer_rows = [
+        ("Name", values["full_name"]),
+        ("Email", values["email"]),
+        ("Phone", values["phone"]),
+        ("Travelling from", values.get("country") or "Not given"),
+    ]
+
+    text = "\n".join(
+        [
+            "NEW BOOKING REQUEST",
+            "-" * 52,
+            _kv_text(trip_rows),
+            "",
+            "CUSTOMER",
+            _kv_text(customer_rows),
+            "",
+            "NOTES",
+            notes or "No special requests.",
+            "",
+            "WHAT TO DO NOW",
+            "1. Confirm lodge and vehicle availability for these dates.",
+            "2. Reply to this email — it goes straight to the customer.",
+            f"3. Take the {deposit_share}% deposit, then send the itinerary.",
+            "",
+            f"Team page: {admin_url}",
+        ]
+    )
+
+    html = _email_shell(
+        "New booking request",
+        _esc(values["package_name"]),
+        f"{_esc(_short_date(values['travel_date']))} &middot; {_esc(guests)} &middot; awaiting deposit",
+        f"""
+      {_kv_html(trip_rows)}
+      {_h2("Customer")}
+      {_kv_html(customer_rows)}
+      {_h2("Notes")}
+      <p style="margin:0;font-size:14px;color:#3d4a43;line-height:1.7;white-space:pre-wrap;">{_esc(notes) if notes else "No special requests."}</p>
+      {_note_box(
+          "<strong>What to do now:</strong> confirm lodge and vehicle availability, "
+          "reply to this email to reach the customer directly, then take the "
+          f"{deposit_share}% deposit and send the itinerary."
+      )}
+      {_button(admin_url, "Open the team page")}
+      <p style="margin:16px 0 0;font-size:12px;color:#8a968f;line-height:1.6;">Replying to this email answers {_esc(values['full_name'])} at {_esc(values['email'])}.</p>
+        """,
+    )
+    return subject, text, html
+
+
+def balance_after_deposit(booking, deposit_kes):
+    """What's still owed, in the customer's quoted currency."""
+    deposit_kes = deposit_kes or 0
+    extras_usd = extras_amounts(booking)[3]
+    if booking["residency"] == "international" and booking["total_usd"]:
+        snap = booked_fx(booking)
+        rate = snap["rate"] if snap else Decimal(str(USD_KES_RATE))
+        remaining = (
+            Decimal(booking["total_usd"] + extras_usd) - Decimal(deposit_kes) / rate
+        )
+        return f"USD {max(remaining, 0):,.0f}"
+    total_kes = payable_total_kes(booking)
+    if total_kes:
+        return f"KES {max(total_kes - deposit_kes, 0):,.0f}"
+    return "To be quoted"
+
+
+def send_deposit_email(reference, amount, receipt, phone, purpose="deposit"):
+    """Tell the team money has arrived. Never raises."""
+    label = "Deposit" if purpose == "deposit" else "Balance"
+    recipients = notify_recipients()
+    if not recipients:
+        app.logger.info(
+            "Deposit for %s received, no email sent (NOTIFY_EMAIL not set)", reference
+        )
+        return False
+
+    if smtp_settings()["password"].startswith("PASTE-"):
+        app.logger.info(
+            "Deposit for %s received, no email sent (Gmail settings incomplete)",
+            reference,
+        )
+        return False
+
+    booking = site_bookings.find(get_db(), reference)
+    if booking is None:
+        return False
+
+    try:
+        base = request.url_root
+    except RuntimeError:
+        base = "http://localhost:3000/"
+    admin_url = f"{base}admin"
+
+    guests = _guest_words(booking["adults"], booking["children"])
+    paid_amount = f"KES {amount:,.0f}"
+    balance = balance_after_deposit(booking, amount)
+    still_owed = (balance or "—") if purpose == "deposit" else "Nothing — paid in full"
+    total_kes = payable_total_kes(booking)
+    trip_total = _money(total_kes, "KES") if total_kes else "On request"
+    if booking["residency"] == "international" and booking["total_usd"]:
+        total_usd = booking["total_usd"] + extras_amounts(booking)[3]
+        trip_total = f"{trip_total} (≈ {_money(total_usd, 'USD')})"
+    receipt_display = receipt or "Not returned yet — check the M-Pesa statement"
+    due_text = balance_due_phrase(booking)
+
+    subject = f"{label} paid {paid_amount} — {booking['full_name']} · {reference}"
+
+    rows = [
+        ("Reference", reference),
+        ("Received", datetime.now().strftime("%d %b %Y, %H:%M")),
+        ("Package", booking["package_name"]),
+        ("Travel date", _pretty_date(booking["travel_date"]) or "Flexible"),
+        ("Travellers", guests),
+        ("Trip total", trip_total),
+        (f"{label} received", paid_amount),
+        ("Payment receipt", receipt_display),
+        ("Paid from", phone or "—"),
+        ("Still owed", still_owed),
+        ("Customer", booking["full_name"]),
+        ("Email", booking["email"]),
+        ("Phone", booking["phone"]),
+    ]
+
+    text = "\n".join(
+        [
+            f"{label.upper()} PAID — {paid_amount}",
+            "-" * 52,
+            _kv_text(rows),
+            "",
+            (
+                f"Balance due {due_text}."
+                if purpose == "deposit"
+                else "Nothing further to collect — the trip is paid in full."
+            ),
+            f"Team page: {admin_url}",
+        ]
+    )
+
+    next_line = (
+        f"<strong>Still to collect:</strong> {_esc(still_owed)}, due {_esc(due_text)}."
+        if purpose == "deposit"
+        else "<strong>Paid in full:</strong> nothing further to collect."
+    )
+    html = _email_shell(
+        f"{label} received",
+        _esc(paid_amount),
+        f"{_esc(booking['package_name'])} &middot; {_esc(booking['full_name'])} &middot; {_esc(reference)}",
+        f"""
+      {_kv_html(rows)}
+      {_note_box(next_line)}
+      {_button(admin_url, "Open the team page")}
+      <p style="margin:16px 0 0;font-size:12px;color:#8a968f;line-height:1.6;">Replying to this email answers {_esc(booking['full_name'])} at {_esc(booking['email'])}.</p>
+        """,
+    )
+
+    settings = smtp_settings()
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Reply-To"] = f"{booking['full_name']} <{booking['email']}>"
+    message["Date"] = formatdate(localtime=True)
+    message["X-Booking-Reference"] = reference
+    message["X-Event"] = "deposit_paid" if purpose == "deposit" else "balance_paid"
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error(
+            "Deposit %s: email to %s failed — %s", reference, recipients, exc
+        )
+        return False
+
+    app.logger.info("Deposit for %s emailed to %s", reference, ", ".join(recipients))
+    return True
+
+
+def _travel_day(booking):
+    """The trip's start date, or None when it is flexible or unreadable."""
+    raw = booking.get("travel_date")
+    if not raw:
+        return None
+    try:
+        return datetime.strptime(raw, "%Y-%m-%d").date()
+    except ValueError:
+        return None
+
+
+def balance_due_now(booking):
+    """True when the trip is inside the 30-day window, so the balance is due now."""
+    travel = _travel_day(booking)
+    if travel is None:
+        return False
+    return travel - timedelta(days=30) <= date.today()
+
+
+def balance_due_date(booking):
+    """The day the balance falls due: 30 days before travel, when known.
+
+    A trip already inside that window owes the balance straight away, so this
+    returns None: there is no future day to wait for, and printing a past one
+    only confuses the guest.
+    """
+    travel = _travel_day(booking)
+    if travel is None:
+        return None
+    due = travel - timedelta(days=30)
+    return due if due > date.today() else None
+
+
+def balance_due_phrase(booking):
+    """ 'now', 'by 10 November 2026' or '30 days before travel', for any copy."""
+    if balance_due_now(booking):
+        return "now"
+    due = balance_due_date(booking)
+    return f"by {due.day} {due:%B %Y}" if due else "30 days before travel"
+
+
+def send_customer_receipt(reference, amount, receipt, phone, purpose="deposit"):
+    """Email the customer their own proof of payment. Never raises."""
+    label = "Deposit" if purpose == "deposit" else "Balance"
+    booking = site_bookings.find(get_db(), reference)
+    if booking is None or not booking["email"]:
+        return False
+
+    settings = smtp_settings()
+    if settings["password"].startswith("PASTE-"):
+        app.logger.info(
+            "Receipt %s not emailed: Gmail settings in .env are still incomplete",
+            reference,
+        )
+        return False
+
+    try:
+        base = request.url_root.rstrip("/")
+    except RuntimeError:
+        base = "http://localhost:3000"
+
+    first_name = (booking["full_name"] or "there").split(" ")[0]
+    paid_amount = f"KES {amount:,.0f}"
+    balance = balance_after_deposit(booking, amount)
+    due_now = balance_due_now(booking)
+    due = balance_due_date(booking)
+    due_text = f" by {due.day} {due:%B %Y}" if due else " before you travel"
+    guests = _guest_words(booking["adults"], booking["children"])
+    travel_display = _pretty_date(booking["travel_date"]) or "To be confirmed"
+    receipt_display = receipt or "Pending — we'll confirm your M-Pesa code shortly"
+    total_kes = payable_total_kes(booking)
+    trip_total = _money(total_kes, "KES") if total_kes else "On request"
+    if booking["residency"] == "international" and booking["total_usd"]:
+        trip_total = _money(booking["total_usd"] + extras_amounts(booking)[3], "USD")
+
+    if purpose == "deposit":
+        if due_now:
+            remaining = f"{balance or '—'} — due now"
+            next_step = (
+                f"The balance of {balance or 'the remaining amount'} is due now. "
+                "Your trip is close, so you can settle it any time by M-Pesa before "
+                "you travel."
+            )
+        else:
+            remaining = f"{balance or '—'}{due_text}"
+            next_step = (
+                f"The balance of {balance or 'the remaining amount'} is due{due_text}. "
+                "We'll remind you a few days before."
+            )
+        lead = (
+            f"We've received your {paid_amount} deposit for {booking['package_name']}. "
+            "Your places are held while we confirm the lodge and vehicle."
+        )
+    else:
+        remaining = "Paid in full"
+        lead = (
+            f"We've received your {paid_amount} balance for {booking['package_name']}. "
+            "Your trip is now paid in full."
+        )
+        next_step = "Look out for your travel pack and driver details before you fly."
+
+    subject = f"Your {label.lower()} receipt — {paid_amount} · {reference}"
+
+    rows = [
+        ("Payment receipt", receipt_display),
+        ("Amount paid", paid_amount),
+        ("Paid on", datetime.now().strftime("%d %B %Y")),
+        ("Paid from", phone or "—"),
+        ("Trip total", trip_total),
+        ("Balance remaining", remaining),
+        ("Booking reference", reference),
+        ("Package", booking["package_name"]),
+        ("Travel date", travel_display),
+        ("Travellers", guests),
+    ]
+
+    booking_url = f"{base}/booking/{reference}"
+
+    text = "\n".join(
+        [
+            f"Jambo {first_name},",
+            "",
+            lead,
+            "This email is your receipt — please keep it.",
+            "",
+            "YOUR RECEIPT",
+            "-" * 52,
+            _kv_text(rows, 20),
+            "",
+            "WHAT HAPPENS NEXT",
+            next_step,
+            "Need anything changed? Just reply to this email.",
+            "",
+            f"Your booking: {booking_url}",
+            "",
+            f"Asante sana,\nThe {BRAND} team\n+254 793 847 917 · WhatsApp welcome",
+            "",
+            "Paying by M-Pesa is safest through the prompt we send to your phone. "
+            "We never ask you to send money to a personal number.",
+        ]
+    )
+
+    html = _email_shell(
+        f"{BRAND} Kenya &middot; {label.lower()} receipt",
+        _esc(paid_amount),
+        f"{_esc(booking['package_name'])} &middot; {_esc(reference)}",
+        f"""
+      <p style="margin:0 0 18px;font-size:15px;color:#16211c;line-height:1.7;">Jambo {_esc(first_name)},<br>{_esc(lead)}</p>
+      {_kv_html(rows)}
+      {_note_box(f"<strong>What happens next:</strong> {_esc(next_step)} Reply to this email for anything at all.")}
+      {_button(booking_url, "View your booking", "#1f4634")}
+      <p style="margin:22px 0 0;font-size:14px;color:#16211c;line-height:1.7;">Asante sana,<br><strong>The {BRAND} team</strong><br>
+      <span style="font-size:12px;color:#7d8a83;">+254 793 847 917 &middot; WhatsApp welcome</span></p>
+      <p style="margin:18px 0 0;font-size:11px;color:#8a968f;line-height:1.6;">Paying by M-Pesa is safest through the prompt we send to your phone. We never ask you to send money to a personal number.</p>
+        """,
+    )
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = booking["email"]
+    reply_to = (notify_recipients() or [settings["sender"]])[0]
+    message["Reply-To"] = reply_to
+    message["Date"] = formatdate(localtime=True)
+    message["X-Booking-Reference"] = reference
+    message["X-Event"] = "deposit_receipt" if purpose == "deposit" else "balance_receipt"
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error(
+            "Receipt %s: email to %s failed — %s", reference, booking["email"], exc
+        )
+        return False
+
+    app.logger.info("Receipt for %s emailed to %s", reference, booking["email"])
+    return True
+
+
+def send_extras_email(booking, chosen, note):
+    """Tell the team which optional services a guest asked for. Never raises."""
+    reference = booking["reference"]
+    recipients = notify_recipients()
+    if not recipients:
+        app.logger.info(
+            "Extras for %s saved, no email sent (NOTIFY_EMAIL not set)", reference
+        )
+        return False
+
+    settings = smtp_settings()
+    if settings["password"].startswith("PASTE-"):
+        app.logger.info(
+            "Extras for %s saved, no email sent (Gmail settings incomplete)", reference
+        )
+        return False
+
+    picked = [EXTRAS_BY_SLUG[slug] for slug in chosen] or ["Nothing ticked"]
+    try:
+        base = request.url_root
+    except RuntimeError:
+        base = "http://localhost:3000/"
+
+    # The team should not have to open the site to see the money: every ticked
+    # service is listed with the per-day price the guest saw, in both currencies,
+    # plus one line for the day rate of the whole selection.
+    day_kes = 0
+    day_usd = 0
+    priced_rows = []
+    for slug in chosen:
+        price = EXTRA_PRICES.get(slug) or {}
+        day_kes += price.get("kes") or 0
+        day_usd += price.get("usd") or 0
+        priced_rows.append(
+            (
+                EXTRAS_BY_SLUG[slug],
+                f"{_money(price.get('kes'), 'KES')} · "
+                f"{_money(price.get('usd'), 'USD')} per day",
+            )
+        )
+    residency = (booking.get("residency") or "").strip().lower()
+
+    if chosen:
+        subline = (
+            f"{_esc(booking['package_name'])} &middot; {_esc(reference)}"
+            " &middot; priced per day"
+        )
+        todo_text = (
+            "1. Multiply the day rate above by the number of days and confirm it "
+            "with the guest."
+        )
+        todo_html = (
+            "<strong>What to do now:</strong> multiply the day rate above by the "
+            "number of days, reply to this email to reach the guest, and only add "
+            "it to the invoice once they approve the price."
+        )
+    else:
+        subline = (
+            f"{_esc(booking['package_name'])} &middot; {_esc(reference)}"
+            " &middot; nothing ticked"
+        )
+        todo_text = "1. Read the note below and answer the guest's question."
+        todo_html = (
+            "<strong>What to do now:</strong> read the note below, answer the "
+            "guest, and only add anything to the invoice once they approve the price."
+        )
+
+    rows = [
+        ("Reference", reference),
+        ("Guest", booking["full_name"]),
+        ("Phone", booking["phone"]),
+        ("Email", booking["email"]),
+        ("Trip", booking["package_name"]),
+        ("Travel date", _pretty_date(booking["travel_date"]) or "Flexible"),
+        ("Asked for", ", ".join(picked)),
+    ]
+    if chosen:
+        rows += priced_rows
+        rows += [
+            (
+                "Per day, all ticked",
+                f"{_money(day_kes, 'KES')} · {_money(day_usd, 'USD')}",
+            ),
+            (
+                "Guest pays in",
+                "USD (international visitor)"
+                if residency == "international"
+                else "KES (Kenya resident)",
+            ),
+            ("How it is billed", "Per day, whole crew, added to the invoice once approved"),
+        ]
+    subject = f"Extras requested: {', '.join(picked)} — {booking['full_name']} · {reference}"
+    text = "\n".join(
+        [
+            "OPTIONAL EXTRAS REQUESTED",
+            "-" * 52,
+            _kv_text(rows),
+            "",
+            "NOTE FROM THE GUEST",
+            note or "No note.",
+            "",
+            "WHAT TO DO NOW",
+            todo_text,
+            "2. Reply to this email — it goes straight to the guest.",
+            "3. Only add it to the invoice once they approve the price.",
+            "",
+            f"Team page: {base}admin",
+        ]
+    )
+    html = _email_shell(
+        "Optional extras",
+        _esc(", ".join(picked)),
+        subline,
+        f"""
+      {_kv_html(rows)}
+      {_h2("Note from the guest")}
+      <p style="margin:0;font-size:14px;color:#3d4a43;line-height:1.7;white-space:pre-wrap;">{_esc(note) if note else "No note."}</p>
+      {_note_box(todo_html)}
+      {_button(f"{base}admin", "Open the team page")}
+        """,
+    )
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Reply-To"] = f"{booking['full_name']} <{booking['email']}>"
+    message["Date"] = formatdate(localtime=True)
+    message["X-Booking-Reference"] = reference
+    message["X-Event"] = "extras_request"
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - a failed email must not lose the request
+        app.logger.error(
+            "Extras for %s: email to %s failed — %s",
+            reference, ", ".join(recipients), exc,
+        )
+        return False
+
+    app.logger.info("Extras for %s emailed to %s", reference, ", ".join(recipients))
+    return True
+
+
+def send_test_email():
+    """One-off SMTP check: ``python app.py --test-email``.
+
+    Returns (ok, message). Unlike the booking emails this reports the real error,
+    so a wrong App Password shows up as Gmail's own "535 ... Username and
+    Password not accepted" instead of a booking silently going out unannounced.
+    """
+    settings = smtp_settings()
+    recipients = notify_recipients()
+    if not recipients:
+        return False, "NOTIFY_EMAIL is empty — set the inbox that should get booking alerts."
+    if not settings["user"] or not settings["password"]:
+        return False, "SMTP_USER or SMTP_PASSWORD is empty in .env."
+    if settings["password"].startswith("PASTE-"):
+        return False, (
+            "SMTP_PASSWORD is still the placeholder in .env — paste the 16-character "
+            "Gmail App Password there, then run this again."
+        )
+
+    message = EmailMessage()
+    message["Subject"] = "XpressTours — test email"
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Date"] = formatdate(localtime=True)
+    message.set_content(
+        "This is a test from the XpressTours booking site.\n\n"
+        "If you are reading it, booking alerts will reach this inbox.\n"
+        f"Sending as: {settings['user'] or settings['sender']}\n"
+        f"Server: {settings['host']}:{settings['port']} ({settings['tls']})\n"
+    )
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - this one is meant to be read by a human
+        return False, f"Could not send via {settings['host']}:{settings['port']} — {exc}"
+
+    return True, (
+        f"Test email sent from {settings['sender']} to {', '.join(recipients)}. "
+        "Check that inbox (and Spam) — you can now make a real booking to confirm."
+    )
+
+
+def send_booking_email(values, reference, url_root):
+    """Email the team about a new booking. Never raises — a failed email must not
+    lose the booking itself."""
+    recipients = notify_recipients()
+    if not recipients:
+        app.logger.info(
+            "Booking %s saved, no email sent (NOTIFY_EMAIL not set)", reference
+        )
+        return False
+
+    settings = smtp_settings()
+    if settings["password"].startswith("PASTE-"):
+        app.logger.info(
+            "Booking %s saved, no email sent (Gmail settings incomplete)", reference
+        )
+        return False
+
+    subject, text, html = build_booking_email(values, reference, url_root)
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Reply-To"] = f"{values['full_name']} <{values['email']}>"
+    message["Date"] = formatdate(localtime=True)
+    message["X-Booking-Reference"] = reference
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - never break a booking over an email
+        app.logger.error("Booking %s: email to %s failed — %s", reference, recipients, exc)
+        return False
+
+    app.logger.info("Booking %s emailed to %s", reference, ", ".join(recipients))
+    return True
+
+
+def build_customer_acknowledgement(values, reference, url_root, deposit_kes=None):
+    """Return (subject, plain text, html) — "we've got it, here's what next"."""
+    guests = _guest_words(values["adults"], values["children"])
+    package = PACKAGE_BY_SLUG.get(values.get("package_slug") or "")
+    nights = int(package.get("nights") or 0) if package else 0
+    trip = values["package_name"] + (
+        f" · {nights + 1} days / {nights} nights" if nights else ""
+    )
+    rates = (
+        "International (USD)"
+        if values["residency"] == "international"
+        else "Kenya resident (KES)"
+    )
+    totals = []
+    if values["total_kes"]:
+        totals.append(_money(values["total_kes"], "KES"))
+    if values["total_usd"]:
+        totals.append(_money(values["total_usd"], "USD"))
+    estimate = " ≈ ".join(totals) if totals else "On request"
+    deposit_share = int(round(DEPOSIT_RATE * 100))
+    if deposit_kes:
+        deposit_line = f"To hold your places, pay the {deposit_share}% deposit — KES {deposit_kes:,.0f}."
+        deposit_note = f"pay the {deposit_share}% deposit of KES {deposit_kes:,.0f}."
+    else:
+        deposit_line = f"To hold your places, pay the {deposit_share}% deposit."
+        deposit_note = f"pay the {deposit_share}% deposit."
+    first_name = (values["full_name"] or "there").split(" ")[0]
+    base = url_root.rstrip("/")
+    pay_url = f"{base}/pay/{reference}"
+    notes = (values.get("notes") or "").strip()
+
+    subject = f"We've got your booking request — {reference}"
+
+    rows = [
+        ("Reference", reference),
+        ("Trip", trip),
+        ("Travel date", _pretty_date(values["travel_date"]) or "To be confirmed"),
+        ("Travellers", guests),
+        ("Rates", rates),
+        ("Estimate", estimate),
+        ("Pickup", values.get("pickup_point") or "Not chosen"),
+        ("Room", values.get("room_type") or "No preference"),
+    ]
+    if notes:
+        rows.append(("Notes", notes))
+
+    text = "\n".join(
+        [
+            f"Jambo {first_name},",
+            "",
+            f"Thanks for your booking request for {values['package_name']} — it's with our team now.",
+            "Nothing has been charged yet.",
+            "",
+            "YOUR REQUEST",
+            "-" * 52,
+            _kv_text(rows),
+            "",
+            "WHAT HAPPENS NEXT",
+            "1. We check lodge and vehicle availability for your dates.",
+            "2. We reply as soon as availability is confirmed, with your itinerary and a firm price.",
+            f"3. {deposit_line}",
+            "",
+            f"Pay your deposit: {pay_url}",
+            "",
+            "Want to change a detail? Just reply to this email, or call",
+            "+254 793 847 917 (WhatsApp welcome).",
+            "",
+            f"Asante sana,\nThe {BRAND} team",
+            "",
+            "Paying by M-Pesa is safest through the prompt we send to your phone. "
+            "We never ask you to send money to a personal number.",
+        ]
+    )
+
+    html = _email_shell(
+        "Booking request received",
+        _esc(values["package_name"]),
+        f"{_esc(_short_date(values['travel_date']))} &middot; {_esc(guests)} &middot; {_esc(reference)}",
+        f"""
+      <p style="margin:0 0 18px;font-size:15px;color:#16211c;line-height:1.7;">Jambo {_esc(first_name)},<br>
+      Thanks for your booking request — it's with our team now. <strong>Nothing has been charged yet.</strong></p>
+      {_kv_html(rows)}
+      {_note_box(
+          "<strong>What happens next:</strong> we check lodge and vehicle availability, "
+          "then reply as soon as availability is confirmed, with your itinerary and a firm price. "
+          f"To hold your places, {_esc(deposit_note)}"
+      )}
+      {_button(pay_url, "Pay your deposit")}
+      <p style="margin:18px 0 0;font-size:13px;color:#3d4a43;line-height:1.7;">Want to change a detail? Reply to this email or call
+      <strong>+254 793 847 917</strong> — WhatsApp welcome.</p>
+      <p style="margin:20px 0 0;font-size:14px;color:#16211c;line-height:1.7;">Asante sana,<br><strong>The {BRAND} team</strong></p>
+      <p style="margin:18px 0 0;font-size:11px;color:#8a968f;line-height:1.6;">Paying by M-Pesa is safest through the prompt we send to your phone. We never ask you to send money to a personal number.</p>
+        """,
+    )
+    return subject, text, html
+
+
+def send_customer_acknowledgement(values, reference, url_root):
+    """Thank the customer for the enquiry. Never raises — the booking stands."""
+    if not (values.get("email") or "").strip():
+        return False
+
+    settings = smtp_settings()
+    if settings["password"].startswith("PASTE-"):
+        app.logger.info(
+            "Booking %s: guest acknowledgement skipped (Gmail settings incomplete)",
+            reference,
+        )
+        return False
+
+    deposit_kes = None
+    try:
+        booking = site_bookings.find(get_db(), reference)
+        if booking is not None:
+            deposit_kes = deposit_due(booking)
+    except Exception as exc:  # noqa: BLE001 - the amount is nice to have, not vital
+        app.logger.warning("Booking %s: could not read deposit for the email — %s", reference, exc)
+
+    subject, text, html = build_customer_acknowledgement(
+        values, reference, url_root, deposit_kes
+    )
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = values["email"]
+    message["Reply-To"] = (notify_recipients() or [settings["sender"]])[0]
+    message["Date"] = formatdate(localtime=True)
+    message["X-Booking-Reference"] = reference
+    message["X-Event"] = "booking_acknowledgement"
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - never break a booking over an email
+        app.logger.error(
+            "Booking %s: acknowledgement to %s failed — %s",
+            reference,
+            values["email"],
+            exc,
+        )
+        return False
+
+    app.logger.info("Booking %s acknowledged to %s", reference, values["email"])
+    return True
+
+
+# -------------------------------------------------------------------- m-pesa
+def mpesa_config():
+    return {
+        "env": os.environ.get("MPESA_ENV", "sandbox").strip().lower(),
+        "key": os.environ.get("MPESA_CONSUMER_KEY", "").strip(),
+        "secret": os.environ.get("MPESA_CONSUMER_SECRET", "").strip(),
+        "shortcode": os.environ.get("MPESA_SHORTCODE", "").strip(),
+        "passkey": os.environ.get("MPESA_PASSKEY", "").strip(),
+        "callback": os.environ.get("MPESA_CALLBACK_URL", "").strip(),
+        "txn_type": os.environ.get(
+            "MPESA_TRANSACTION_TYPE", "CustomerPayBillOnline"
+        ).strip(),
+    }
+
+
+def mpesa_ready():
+    """True only when real Daraja credentials are configured."""
+    config = mpesa_config()
+    return all(
+        [config["key"], config["secret"], config["shortcode"], config["passkey"]]
+    )
+
+
+def mpesa_base_url():
+    if mpesa_config()["env"] == "production":
+        return "https://api.safaricom.co.ke"
+    return "https://sandbox.safaricom.co.ke"
+
+
+# ------------------------------------------------------------- card payments
+# Paystack runs a hosted checkout for cards (Visa, Mastercard, Amex) and settles
+# in shillings to a Kenyan business. International guests usually have no
+# Safaricom line, so a card is how they pay the deposit. We never touch card
+# details: the guest types them on Paystack's page, and we only ever see a
+# reference and the result.
+PAYSTACK_SECRET_KEY = os.environ.get("PAYSTACK_SECRET_KEY", "").strip()
+PAYSTACK_API = "https://api.paystack.co"
+
+
+def paystack_ready():
+    """True only when a real Paystack secret key is configured."""
+    return bool(PAYSTACK_SECRET_KEY) and not PAYSTACK_SECRET_KEY.startswith("PASTE-")
+
+
+def public_url(path):
+    """An absolute URL for a provider to call us back on.
+
+    SITE_URL wins when set (it is the public https address); otherwise the
+    current request's root is the best guess we have.
+    """
+    base = (os.environ.get("SITE_URL") or "").strip()
+    if not base:
+        try:
+            base = request.url_root
+        except RuntimeError:
+            base = "http://localhost:3000/"
+    return f"{base.rstrip('/')}{path}"
+
+
+def _paystack_request(path, payload=None):
+    """One call to Paystack. Raises RuntimeError carrying their own message."""
+    body = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(
+        f"{PAYSTACK_API}{path}",
+        data=body,
+        headers={
+            "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
+            "Content-Type": "application/json",
+        },
+        method="POST" if body is not None else "GET",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=20) as response:
+            return json.loads(response.read().decode() or "{}")
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode(errors="replace")[:300]
+        raise RuntimeError(f"Paystack {exc.code}: {detail}") from exc
+
+
+def start_card_payment(booking, amount, purpose, callback_url):
+    """Open a Paystack checkout for one payment. Returns (ok, url or error)."""
+    reference = booking["reference"]
+    provider_ref = f"{reference}-{purpose[:1].upper()}-{secrets.token_hex(4).upper()}"
+    try:
+        result = _paystack_request(
+            "/transaction/initialize",
+            {
+                "email": booking["email"],
+                "amount": int(amount) * 100,  # Paystack counts the smallest unit
+                "currency": "KES",
+                "reference": provider_ref,
+                "callback_url": callback_url,
+                "metadata": {
+                    "booking": reference,
+                    "purpose": purpose,
+                    "guest": booking["full_name"],
+                },
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - never lose the guest on a provider fault
+        app.logger.error("Paystack init failed for %s: %s", reference, exc)
+        return False, "We couldn't open the card page just now. Please try again, or pay by M-Pesa."
+
+    data = result.get("data") or {}
+    url = data.get("authorization_url")
+    if not result.get("status") or not url:
+        app.logger.error("Paystack init refused %s: %s", reference, result)
+        return False, "The card page didn't open. Please try again in a moment."
+
+    now = datetime.now().isoformat(timespec="seconds")
+    snap = booked_fx(booking)
+    db = get_db()
+    db.execute(
+        """
+        INSERT INTO site_payment (booking_id, reference, checkout_request_id,
+            merchant_request_id, phone, amount, status, mode, purpose,
+            fx_rate_id, fx_rate, created_at, updated_at)
+        VALUES ((SELECT id FROM booking WHERE reference = ?), ?,?,?,?,?,'pending',?,?,?,?,?,?)
+        """,
+        (
+            reference,
+            reference,
+            provider_ref,
+            "PAYSTACK",
+            "",
+            int(amount),
+            "card",
+            purpose,
+            snap["id"] if snap else None,
+            str(snap["rate"]) if snap else None,
+            now,
+            now,
+        ),
+    )
+    db.commit()
+    return True, url
+
+
+def settle_card_payment(provider_ref):
+    """Ask Paystack what really happened, then book the money if it went through.
+
+    We always re-verify with Paystack rather than trusting the browser's return
+    URL or a webhook body: the redirect can be replayed and a webhook can be
+    forged unless the signature check upstream already passed. Verifying here
+    means the worst a forged call can do is make us ask Paystack a question.
+    """
+    if not provider_ref:
+        return None
+    db = get_db()
+    attempt = db.execute(
+        "SELECT * FROM site_payment WHERE checkout_request_id = ? ORDER BY id DESC LIMIT 1",
+        (provider_ref,),
+    ).fetchone()
+    if attempt is None:
+        return None
+    if attempt["status"] == "paid":
+        return attempt
+
+    try:
+        result = _paystack_request(f"/transaction/verify/{provider_ref}")
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error("Paystack verify failed for %s: %s", provider_ref, exc)
+        return attempt
+
+    data = result.get("data") or {}
+    state = (data.get("status") or "").lower()
+    if result.get("status") and state == "success":
+        amount_minor = data.get("amount")
+        receipt = str(data.get("reference") or provider_ref)
+        mark_paid(
+            attempt["reference"],
+            attempt["id"],
+            receipt,
+            paid_amount=(amount_minor / 100) if amount_minor is not None else None,
+        )
+    elif state in ("failed", "reversed"):
+        db.execute(
+            "UPDATE site_payment SET status = 'failed', result_code = ?, result_desc = ?, "
+            "updated_at = ? WHERE id = ?",
+            (state, data.get("gateway_response") or state,
+             datetime.now().isoformat(timespec="seconds"), attempt["id"]),
+        )
+        db.commit()
+    return attempt
+
+
+# The one phone rule, shared with customer linking so app_user and M-Pesa agree.
+normalise_phone = customers.normalise_phone
+
+
+def valid_mpesa_phone(phone):
+    return bool(re.fullmatch(r"254(7|1)\d{8}", phone or ""))
+
+
+def _http_json(url, payload=None, headers=None):
+    body = json.dumps(payload).encode() if payload is not None else None
+    request_obj = urllib.request.Request(url, data=body, headers=headers or {})
+    with urllib.request.urlopen(request_obj, timeout=30) as response:
+        return json.loads(response.read().decode())
+
+
+def mpesa_token():
+    config = mpesa_config()
+    credentials = base64.b64encode(
+        f"{config['key']}:{config['secret']}".encode()
+    ).decode()
+    data = _http_json(
+        f"{mpesa_base_url()}/oauth/v1/generate?grant_type=client_credentials",
+        headers={"Authorization": f"Basic {credentials}"},
+    )
+    return data["access_token"]
+
+
+def mpesa_stk_push(phone, amount, reference, description, callback_url):
+    """Ask Safaricom to send the payment prompt to the customer's phone."""
+    config = mpesa_config()
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    password = base64.b64encode(
+        f"{config['shortcode']}{config['passkey']}{timestamp}".encode()
+    ).decode()
+    payload = {
+        "BusinessShortCode": config["shortcode"],
+        "Password": password,
+        "Timestamp": timestamp,
+        "TransactionType": config["txn_type"],
+        "Amount": int(amount),
+        "PartyA": phone,
+        "PartyB": config["shortcode"],
+        "PhoneNumber": phone,
+        "CallBackURL": callback_url,
+        "AccountReference": reference[:12],
+        "TransactionDesc": description[:60],
+    }
+    token = mpesa_token()
+    return _http_json(
+        f"{mpesa_base_url()}/mpesa/stkpush/v1/processrequest",
+        payload=payload,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+
+
+def mpesa_query(checkout_request_id):
+    config = mpesa_config()
+    timestamp = datetime.now().strftime("%Y%m%d%H%M%S")
+    password = base64.b64encode(
+        f"{config['shortcode']}{config['passkey']}{timestamp}".encode()
+    ).decode()
+    payload = {
+        "BusinessShortCode": config["shortcode"],
+        "Password": password,
+        "Timestamp": timestamp,
+        "CheckoutRequestID": checkout_request_id,
+    }
+    token = mpesa_token()
+    return _http_json(
+        f"{mpesa_base_url()}/mpesa/stkpushquery/v1/query",
+        payload=payload,
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+        },
+    )
+
+
+def booked_fx(booking):
+    """The USD→KES rate this booking is paid at, snapshotted once.
+
+    A USD quote is collected over M-Pesa in shillings, and the rate is fixed the
+    first time it is needed, so the deposit quoted at booking is still the
+    deposit charged when the customer pays. The row is re-read here because a
+    booking object can predate its own snapshot within one request.
+
+    Returns None for a shilling-priced booking. If the pricing database (and so
+    the CBK row) cannot be reached, the configured ``USD_KES_RATE`` is used and
+    recorded with source ``ENV``, so the booking still states which rate it used.
+    """
+    if booking["residency"] != "international" or not booking["total_usd"]:
+        return None
+
+    stored = site_bookings.find(get_db(), booking["reference"])
+    if stored and stored["fx_rate"]:
+        return {
+            "id": stored["fx_rate_id"],
+            "rate": Decimal(stored["fx_rate"]),
+            "source": stored["fx_rate_source"],
+            "fetched_at": stored["fx_rate_fetched_at"],
+        }
+
+    try:
+        snap = fx.current_rate()
+    except fx.FxRateUnavailable as exc:
+        app.logger.warning("No CBK rate for %s: %s", booking["reference"], exc)
+        snap = {
+            "id": None,
+            "rate": Decimal(str(USD_KES_RATE)),
+            "source": "ENV",
+            "fetched_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        }
+
+    db = get_db()
+    site_bookings.update(
+        db,
+        booking["reference"],
+        fx_rate_id=snap["id"],
+        fx_rate=str(snap["rate"]),
+        fx_rate_source=snap["source"],
+        fx_rate_fetched_at=snap["fetched_at"],
+    )
+    db.commit()
+    return snap
+
+
+def deposit_usd(booking):
+    """The deposit in the quote's own currency (USD), for a USD quote."""
+    if not booking["total_usd"]:
+        return None
+    extras_usd = extras_amounts(booking)[3]
+    return int(round((booking["total_usd"] + extras_usd) * DEPOSIT_RATE))
+
+
+def payable_total_kes(booking):
+    """The trip total in shillings, as it will actually be collected.
+
+    For a KES quote that is the quoted KES total. For a USD quote it is that
+    total converted at the booking's snapshotted rate — not the resident price
+    the marketing pages show beside it. Extras the guest has asked for are
+    included, so the invoice, the deposit and the balance always agree.
+    """
+    extras_kes, extras_usd = extras_amounts(booking)[2:]
+    if booking["residency"] == "international" and booking["total_usd"]:
+        snap = booked_fx(booking)
+        if snap is None:
+            return None
+        return fx.shillings(
+            booking["total_usd"] + extras_usd, snap["rate"], round_to=10
+        )
+    if not booking["total_kes"]:
+        return None
+    return int(booking["total_kes"]) + extras_kes
+
+
+def deposit_due(booking):
+    """30% of the trip total, extras included, in whole shillings (10-KES steps)."""
+    extras_kes = extras_amounts(booking)[2]
+    if booking["residency"] == "international" and booking["total_usd"]:
+        snap = booked_fx(booking)
+        if snap is None:
+            return None
+        return max(fx.shillings(deposit_usd(booking), snap["rate"], round_to=10), 10)
+    if booking["total_kes"]:
+        total = int(booking["total_kes"]) + extras_kes
+        return max(int(round(total * DEPOSIT_RATE / 10.0) * 10), 1)
+    return None
+
+
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+PHONE_RE = re.compile(r"^[0-9+()\-\s]{7,20}$")
+
+
+def clean(form):
+    return {k: (form.get(k) or "").strip() for k in form.keys()}
+
+
+def validate(data):
+    """Return (values, errors)."""
+    errors = {}
+
+    full_name = data.get("full_name", "")
+    if len(full_name) < 3:
+        errors["full_name"] = "Please tell us your full name."
+
+    email = data.get("email", "")
+    if not EMAIL_RE.match(email):
+        errors["email"] = "That email doesn't look right."
+
+    phone = data.get("phone", "")
+    if not PHONE_RE.match(phone) or len(re.sub(r"\D", "", phone)) < 7:
+        errors["phone"] = "Please add a phone or WhatsApp number we can reach you on."
+
+    service = data.get("service", "package")
+    if service not in SERVICE_BY_SLUG:
+        errors["service"] = "Choose what you'd like us to book."
+
+    residency = data.get("residency", "resident")
+    if residency not in ("resident", "international"):
+        residency = "resident"
+
+    package = None
+    if service == "package":
+        package = PACKAGE_BY_SLUG.get(data.get("package_slug", ""))
+        if package is None:
+            errors["package_slug"] = "Choose a package, or pick another service above."
+
+    try:
+        adults = int(data.get("adults") or 1)
+    except ValueError:
+        adults = 1
+    if adults < 1 or adults > 40:
+        errors["adults"] = "Between 1 and 40 travellers, please."
+
+    try:
+        children = int(data.get("children") or 0)
+    except ValueError:
+        children = 0
+    if children < 0 or children > 20:
+        errors["children"] = "That number of children looks unusual."
+
+    travel_date = data.get("travel_date", "")
+    if travel_date:
+        try:
+            parsed = datetime.strptime(travel_date, "%Y-%m-%d").date()
+            if parsed < date.today():
+                errors["travel_date"] = "Please choose a date in the future."
+        except ValueError:
+            errors["travel_date"] = "Please use a valid date."
+    elif service in ("package", "sgr", "flight"):
+        errors["travel_date"] = "We need a travel date to check availability."
+
+    pickup_point = data.get("pickup_point", "").strip()
+    if pickup_point not in PICKUP_POINTS:
+        errors["pickup_point"] = "Choose where we should collect you — 'not sure yet' is fine."
+        pickup_point = ""
+
+    room_type = data.get("room_type", "").strip()
+    if room_type not in ROOM_TYPES:
+        room_type = "No preference"
+
+    # Promo codes are matched case-insensitively on the server; the engine
+    # validates the code properly, this only rejects nonsense early.
+    promo_code = (data.get("promo_code") or "").strip().upper()
+    if promo_code and (len(promo_code) > 32 or not re.match(r"^[A-Z0-9_-]+$", promo_code)):
+        errors["promo_code"] = "That promo code doesn't look right."
+        promo_code = ""
+    elif promo_code and service != "package":
+        errors["promo_code"] = "Promo codes apply to package bookings."
+        promo_code = ""
+
+    total_kes, total_usd = quote(package, adults, children)
+
+    values = {
+        "service": service,
+        "package_slug": package["slug"] if package else "",
+        "package_name": package["name"] if package else SERVICE_BY_SLUG[service]["label"],
+        "full_name": full_name,
+        "email": email,
+        "phone": phone,
+        "country": data.get("country", ""),
+        "pickup_point": pickup_point,
+        "room_type": room_type,
+        "travel_date": travel_date,
+        "adults": adults,
+        "children": children,
+        "residency": residency,
+        "total_kes": total_kes,
+        "total_usd": total_usd,
+        "promo_code": promo_code,
+        "notes": data.get("notes", ""),
+    }
+    return values, errors
+
+
+# ------------------------------------------------- unpaid booking reminders
+def standalone_db():
+    """A connection that does not depend on a web request (used by the loop)."""
+    return site_db.connect()
+
+
+def unpaid_bookings(hours=None):
+    """Bookings still genuinely waiting on a deposit, with how long they waited."""
+    hours = REMINDER_AFTER_HOURS if hours is None else hours
+    conn = standalone_db()
+    try:
+        return site_bookings.due(conn, hours, REMINDER_MAX_AGE_DAYS)
+    finally:
+        conn.close()
+
+
+def build_unpaid_email(booking, hours_waiting):
+    """(subject, text, html) chasing a deposit that hasn't been paid."""
+    deposit = booking["deposit_kes"] or deposit_due(booking)
+    deposit_display = f"KES {deposit:,.0f}" if deposit else "To be quoted"
+    guests = f"{booking['adults']} adult" + (
+        "" if booking["adults"] == 1 else "s"
+    )
+    if booking["children"]:
+        guests += f" + {booking['children']} child" + (
+            "" if booking["children"] == 1 else "ren"
+        )
+    waiting = f"{hours_waiting:.0f} hours"
+    admin_url = f"{SITE_URL}/admin"
+    booking_url = f"{SITE_URL}/pay/{booking['reference']}"
+    whatsapp = f"https://wa.me/{normalise_phone(booking['phone'])}"
+
+    subject = (
+        f"Still unpaid after {waiting} — {booking['package_name']} "
+        f"({booking['reference']})"
+    )
+
+    rows = [
+        ("Reference", booking["reference"]),
+        ("Package", booking["package_name"]),
+        ("Travel date", booking["travel_date"] or "Flexible"),
+        ("Travellers", guests),
+        ("Deposit due", deposit_display),
+        ("Waiting", waiting),
+        ("Customer", booking["full_name"]),
+        ("Email", booking["email"]),
+        ("Phone", booking["phone"]),
+    ]
+
+    text = "\n".join(
+        [
+            "DEPOSIT STILL UNPAID",
+            "=" * 44,
+            f"This booking has been waiting {waiting} without a deposit.",
+            "Dates can be taken by another guest, so a quick nudge is worth it.",
+            "",
+            *(f"{label + ':':<16}{value}" for label, value in rows),
+            "",
+            f"Payments page: {booking_url}",
+            f"WhatsApp them: {whatsapp}",
+            f"Team page:     {admin_url}",
+            "",
+            "If they've paid but the payment didn't show, check the M-Pesa statement",
+            "against the reference before chasing.",
+        ]
+    )
+
+    table = "".join(
+        f'<tr><td style="padding:6px 14px 6px 0;color:#7d8a83;font-size:13px;">{label}</td>'
+        f'<td style="padding:6px 0;font-size:14px;color:#16211c;"><strong>{value}</strong></td></tr>'
+        for label, value in rows
+    )
+    html = f"""\
+<div style="font-family:Helvetica,Arial,sans-serif;background:#fbf8f1;padding:24px;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e3d9c9;border-radius:12px;overflow:hidden;">
+    <div style="background:#b07a1e;padding:20px 24px;">
+      <p style="margin:0;color:#fdf1d4;font-size:11px;letter-spacing:2px;text-transform:uppercase;">Deposit still unpaid</p>
+      <h1 style="margin:6px 0 0;color:#ffffff;font-size:20px;">{booking['package_name']}</h1>
+      <p style="margin:6px 0 0;color:#fdf1d4;font-size:13px;">Waiting {waiting} · {booking['reference']}</p>
+    </div>
+    <div style="padding:22px 24px;">
+      <p style="margin:0 0 16px;font-size:14px;color:#3d4a43;">No deposit yet on this booking. Dates can be taken by another guest, so a quick nudge is worth it.</p>
+      <table style="width:100%;border-collapse:collapse;">{table}</table>
+      <p style="margin:22px 0 0;">
+        <a href="{whatsapp}" style="background:#c0562a;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:999px;font-size:14px;font-weight:bold;">WhatsApp {booking['full_name'].split(' ')[0]}</a>
+      </p>
+      <p style="margin:16px 0 0;font-size:12px;color:#8a968f;">Payment page: <a href="{booking_url}" style="color:#8a968f;">{booking_url}</a></p>
+      <p style="margin:10px 0 0;font-size:12px;color:#8a968f;">If they have paid but it isn't showing, check the M-Pesa statement before chasing.</p>
+    </div>
+  </div>
+</div>"""
+    return subject, text, html
+
+
+def send_unpaid_reminder(booking, hours_waiting):
+    """Email the team about one unpaid booking. Never raises."""
+    recipients = notify_recipients()
+    if not recipients:
+        return False
+
+    settings = smtp_settings()
+    if settings["password"].startswith("PASTE-"):
+        return False
+
+    subject, text, html = build_unpaid_email(booking, hours_waiting)
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Reply-To"] = f"{booking['full_name']} <{booking['email']}>"
+    message["Date"] = formatdate(localtime=True)
+    message["X-Booking-Reference"] = booking["reference"]
+    message["X-Event"] = "unpaid_reminder"
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error(
+            "Reminder for %s failed to send — %s", booking["reference"], exc
+        )
+        return False
+
+    return True
+
+
+def run_reminder_check():
+    """Chase every overdue unpaid booking once. Returns how many were sent."""
+    sent = 0
+    for booking, hours_waiting in unpaid_bookings():
+        if not send_unpaid_reminder(booking, hours_waiting):
+            continue
+        conn = standalone_db()
+        try:
+            site_bookings.update(conn, booking["reference"], reminder_sent=True)
+            conn.commit()
+        finally:
+            conn.close()
+        sent += 1
+        print(
+            f"Reminder sent for {booking['reference']} "
+            f"({hours_waiting:.0f}h unpaid)",
+            flush=True,
+        )
+    return sent
+
+
+def start_reminder_loop():
+    """Background check every few minutes, so nobody has to remember."""
+    if os.environ.get("REMINDERS_ENABLED", "1") != "1":
+        return None
+
+    def loop():
+        while True:
+            try:
+                run_reminder_check()
+            except Exception as exc:  # noqa: BLE001
+                app.logger.error("Unpaid reminder check failed — %s", exc)
+            time.sleep(max(REMINDER_INTERVAL_MINUTES, 1) * 60)
+
+    thread = threading.Thread(target=loop, name="unpaid-reminders", daemon=True)
+    thread.start()
+    return thread
+
+
+def refresh_fx_once():
+    """Read the CBK mean into fx_rate. Never raises; logs what happened."""
+    try:
+        summary = fx_job.refresh()
+        app.logger.info(
+            "CBK rate refresh: %s day(s) read, %s stored, latest %s at %s",
+            summary["seen"],
+            len(summary["inserted"]),
+            summary["latest"]["date"],
+            summary["latest"]["rate"],
+        )
+        return summary
+    except Exception as exc:  # noqa: BLE001 - a feed outage must not stop the site
+        app.logger.error("CBK rate refresh failed — %s", exc)
+        return None
+
+
+def start_fx_loop():
+    """Pull the CBK USD→KES mean nightly, and once at startup.
+
+    Disabled when the quote engine is off: without DATABASE_URL there is nowhere
+    to store a rate, and the site is serving flat "from" prices anyway.
+    """
+    if not FX_REFRESH_ENABLED or not quote_service.enabled():
+        return None
+
+    def loop():
+        # Rates may be days old after downtime, so catch up before the first
+        # sleep. The unique key makes this a no-op when they are current.
+        refresh_fx_once()
+        while True:
+            time.sleep(
+                fx_job.next_run_delay(
+                    hour=FX_REFRESH_HOUR, minute=FX_REFRESH_MINUTE
+                )
+            )
+            refresh_fx_once()
+
+    thread = threading.Thread(target=loop, name="cbk-fx-refresh", daemon=True)
+    thread.start()
+    return thread
+
+
+def expire_quotes_once():
+    """Mark OPEN quotes past their expiry as EXPIRED. Never raises."""
+    try:
+        summary = quote_expiry.expire()
+        if summary["expired"]:
+            app.logger.info(
+                "Quote expiry: %s quote(s) marked EXPIRED", summary["expired"]
+            )
+        return summary
+    except Exception as exc:  # noqa: BLE001 - a sweep failure must not stop the site
+        app.logger.error("Quote expiry run failed — %s", exc)
+        return None
+
+
+def start_expiry_loop():
+    """Retire expired quotes every few minutes, and once at startup.
+
+    Disabled when the quote engine is off: without DATABASE_URL there are no
+    stored quotes to retire.
+    """
+    if not QUOTE_EXPIRY_ENABLED or not quote_service.enabled():
+        return None
+
+    def loop():
+        # Quotes may have expired while the site was down, so sweep before the
+        # first sleep. The WHERE clause makes a second sweep a no-op.
+        expire_quotes_once()
+        while True:
+            time.sleep(max(QUOTE_EXPIRY_MINUTES, 1) * 60)
+            expire_quotes_once()
+
+    thread = threading.Thread(target=loop, name="quote-expiry", daemon=True)
+    thread.start()
+    return thread
+
+
+# ---------------------------------------------------------------------- views
+@app.context_processor
+def inject_globals():
+    return {
+        "brand": BRAND,
+        "packages": PACKAGES,
+        "services": SERVICES,
+        "year": datetime.now().year,
+        "notify_configured": bool(notify_recipients()),
+        "mpesa_live": mpesa_ready(),
+        "deposit_percent": int(round(DEPOSIT_RATE * 100)),
+        "pickup_points": PICKUP_POINTS,
+        "room_types": ROOM_TYPES,
+    }
+
+
+@app.template_filter("kes")
+def format_kes(value):
+    return f"KES {value:,.0f}" if value else "—"
+
+
+@app.template_filter("usd")
+def format_usd(value):
+    return f"USD {value:,.0f}" if value else "—"
+
+
+@app.template_filter("due_when")
+def format_due_when(value):
+    """'2026-11-10' -> 'by 10 November 2026', or 'now' once that day has passed.
+
+    Quotes always carry a balance date 30 days before travel; for a trip booked
+    inside that window the date is already behind us, and printing it reads like
+    a mistake. Say when it is due in plain words instead.
+    """
+    try:
+        day = datetime.strptime(str(value or "")[:10], "%Y-%m-%d").date()
+    except ValueError:
+        return value or "30 days before travel"
+    if day <= date.today():
+        return "now"
+    return f"by {day.day} {day:%B %Y}"
+
+
+@app.route("/")
+def home():
+    return render_template(
+        "index.html",
+        packages=PACKAGES,
+        steps=STEPS,
+        why_us=WHY_US,
+        featured=PACKAGES[0],
+    )
+
+
+@app.route("/packages/<slug>")
+def package_detail(slug):
+    package = PACKAGE_BY_SLUG.get(slug)
+    if package is None:
+        abort(404)
+    others = [p for p in PACKAGES if p["slug"] != slug][:3]
+    try:
+        uploaded = photos.for_package(get_db(), slug)
+    except Exception:  # noqa: BLE001 - photos are decoration, never a 500
+        app.logger.warning("Uploaded photos unavailable for %s", slug)
+        uploaded = []
+    return render_template(
+        "package.html",
+        package=package,
+        others=others,
+        included=INCLUDED,
+        not_included=NOT_INCLUDED,
+        uploaded_photos=uploaded,
+        hero=next((photo for photo in uploaded if photo["is_hero"]), None),
+    )
+
+
+@app.route("/tickets")
+def tickets():
+    return render_template(
+        "tickets.html",
+        services=SERVICES,
+        included=INCLUDED,
+        faqs=FAQS,
+    )
+
+
+@app.route("/privacy")
+def privacy():
+    return render_template("privacy.html")
+
+
+@app.route("/refund")
+def refund_policy():
+    return render_template("refund.html")
+
+
+@app.route("/terms")
+def terms():
+    return render_template("terms.html")
+
+
+def render_booking_form(values, errors, package, status=200, engine_quote=None):
+    """Re-render the enquiry form with its errors, keeping the itemised quote."""
+    return (
+        render_template(
+            "book.html",
+            values=values,
+            errors=errors,
+            selected_package=package,
+            quote_kes=None,
+            quote_usd=None,
+            engine_quote=engine_quote,
+        ),
+        status,
+    )
+
+
+@app.route("/book", methods=["GET", "POST"])
+def book():
+    if request.method == "POST":
+        data = clean(request.form)
+        values, errors = validate(data)
+        if errors:
+            invalid_package = PACKAGE_BY_SLUG.get(data.get("package_slug", ""))
+            return (
+                render_template(
+                    "book.html",
+                    values=data,
+                    errors=errors,
+                    selected_package=invalid_package,
+                    quote_kes=None,
+                    quote_usd=None,
+                    engine_quote=engine_quote_for(
+                        invalid_package,
+                        data.get("travel_date"),
+                        values["adults"],
+                        values["children"],
+                        values["residency"],
+                        values.get("promo_code"),
+                    ),
+                ),
+                400,
+            )
+
+        # Price the trip with the engine, in both currencies, and keep the quote
+        # the customer is answering. If the engine is down the flat "from" price
+        # from validate() stands, so an enquiry is never lost.
+        booking_package = (
+            PACKAGE_BY_SLUG.get(values["package_slug"])
+            if values["service"] == "package"
+            else None
+        )
+        raw_quote = None
+        chosen = None
+        if booking_package is not None:
+            total_kes, total_usd, resident_quote, international_quote = engine_totals(
+                booking_package,
+                values["travel_date"],
+                values["adults"],
+                values["children"],
+                values["residency"],
+                values["promo_code"],
+            )
+            values["total_kes"] = total_kes
+            values["total_usd"] = total_usd
+            chosen = (
+                international_quote
+                if values["residency"] == "international"
+                else resident_quote
+            )
+            if chosen and chosen.get("lines"):
+                engine_quote = chosen
+                raw_quote = chosen.get("raw")
+            else:
+                engine_quote = None
+        else:
+            engine_quote = None
+
+        # A code the engine refused is the customer's problem to fix, not
+        # something to drop silently: they typed it expecting a discount.
+        if values["promo_code"] and booking_package is not None and chosen:
+            failure = chosen.get("error") or {}
+            if str(failure.get("code", "")).startswith("PROMO_"):
+                return render_booking_form(
+                    values,
+                    {"promo_code": failure.get("detail") or "That promo code could not be applied."},
+                    booking_package,
+                    status=409,
+                    engine_quote=engine_quote_for(
+                        booking_package,
+                        values["travel_date"],
+                        values["adults"],
+                        values["children"],
+                        values["residency"],
+                    ),
+                )
+
+        # A USD quote is collected in shillings, so pin the CBK rate now: the
+        # deposit on the confirmation is the one charged when the customer pays.
+        fx_snapshot = None
+        if engine_quote and engine_quote.get("currency") == "USD":
+            try:
+                fx_snapshot = fx.current_rate()
+            except fx.FxRateUnavailable as exc:
+                app.logger.warning("USD booking priced without a CBK rate: %s", exc)
+
+        reference = make_reference()
+        needs_redeem = bool(raw_quote and raw_quote.get("promo"))
+        db = None
+        try:
+            # Everything a booking writes — the promo claim, the quote and the
+            # booking row itself — is one PostgreSQL transaction. §6.6: if the
+            # code has just run out, PROMO_EXHAUSTED aborts the booking; if any
+            # insert fails nothing commits, so no discount is consumed by an
+            # enquiry that was never stored. The booking points at the quote
+            # through quote_id because both rows are written here, together.
+            db = get_db()
+
+            engine_rows = site_db.TupleRows(db.conn)
+            if raw_quote:
+                if needs_redeem:
+                    booking.redeem_promo(engine_rows, raw_quote)
+                stored_quote = save_engine_quote(engine_rows, raw_quote, fx_snapshot)
+                if stored_quote and engine_quote:
+                    # Link the booking to the row that was actually written: on
+                    # a reference collision save_quote mints a new one.
+                    engine_quote["reference"] = stored_quote["reference"]
+                    engine_quote["quote_id"] = stored_quote["id"]
+
+            # One customer record per email, so a repeat guest's bookings hang
+            # off the same person (per-customer promo limits need that).
+            customer_id = customers.link(
+                db,
+                email=values["email"],
+                phone=normalise_phone(values["phone"]),
+                full_name=values["full_name"],
+            )
+
+            site_bookings.create(
+                db,
+                values,
+                reference=reference,
+                customer_id=customer_id,
+                quote_id=engine_quote.get("quote_id") if engine_quote else None,
+                engine_quote=engine_quote,
+                fx_snapshot=fx_snapshot,
+                variant_code=booking_package.get("variant") if booking_package else None,
+                nights=booking_package.get("nights") if booking_package else None,
+                deposit_rate=DEPOSIT_RATE,
+            )
+            db.commit()
+        except pricing.PricingError as exc:
+            if db is not None:
+                db.rollback()
+            return render_booking_form(
+                values,
+                {"promo_code": exc.message},
+                booking_package,
+                status=409,
+                engine_quote=engine_quote_for(
+                    booking_package,
+                    values["travel_date"],
+                    values["adults"],
+                    values["children"],
+                    values["residency"],
+                ),
+            )
+        except (site_db.StoreUnavailable, site_db.DatabaseError) as exc:
+            if db is not None:
+                try:
+                    db.rollback()
+                except Exception:  # noqa: BLE001 - the connection may be gone
+                    pass
+            app.logger.error("Booking %s could not be stored: %s", reference, exc)
+            if needs_redeem:
+                return render_booking_form(
+                    values,
+                    {
+                        "promo_code": "We couldn't confirm that promo code just now. "
+                        "Nothing has been charged — please send the request again."
+                    },
+                    booking_package,
+                    status=503,
+                    engine_quote=None,
+                )
+            return render_booking_form(
+                values,
+                {
+                    "_form": "We couldn't save your request just now. "
+                    "Nothing has been charged — please send it once more in a moment."
+                },
+                booking_package,
+                status=503,
+                engine_quote=None,
+            )
+
+        if send_booking_email(values, reference, request.url_root):
+            db.execute(
+                "UPDATE booking SET notified = TRUE WHERE reference = ?", (reference,)
+            )
+            db.commit()
+
+        # The guest gets a copy of what they asked for and what happens next.
+        # A mail problem never blocks the booking: both senders swallow errors.
+        send_customer_acknowledgement(values, reference, request.url_root)
+
+        return redirect(url_for("booking_confirmation", reference=reference), code=303)
+
+    # GET — prefill from query string
+    package_slug = request.args.get("package", "")
+    service = request.args.get("service", "package" if package_slug else "package")
+    if service not in SERVICE_BY_SLUG:
+        service = "package"
+    values = {
+        "service": service,
+        "package_slug": package_slug,
+        "adults": request.args.get("adults", "2"),
+        "children": request.args.get("children", "0"),
+        "residency": request.args.get("residency", "resident"),
+        "travel_date": request.args.get("travel_date", ""),
+        "full_name": request.args.get("full_name", ""),
+        "email": request.args.get("email", ""),
+        "phone": request.args.get("phone", ""),
+        "country": request.args.get("country", ""),
+        "pickup_point": request.args.get("pickup_point", ""),
+        "room_type": request.args.get("room_type", ""),
+        "promo_code": request.args.get("promo_code", "").strip().upper(),
+        "notes": request.args.get("notes", ""),
+    }
+    selected = PACKAGE_BY_SLUG.get(package_slug)
+    try:
+        adults = max(int(values["adults"]), 1)
+    except ValueError:
+        adults = 1
+    try:
+        children = max(int(values["children"]), 0)
+    except ValueError:
+        children = 0
+    quote_kes, quote_usd = quote(selected, adults, children)
+    return render_template(
+        "book.html",
+        values=values,
+        errors={},
+        selected_package=selected,
+        quote_kes=quote_kes,
+        quote_usd=quote_usd,
+        engine_quote=engine_quote_for(
+            selected,
+            values["travel_date"],
+            adults,
+            children,
+            values["residency"],
+            values["promo_code"],
+        ),
+    )
+
+
+def quote_summary_html(view):
+    """The itemisation as a small HTML table, for emails and admin views."""
+    if not view or not view.get("lines"):
+        return ""
+    rows = "".join(
+        f"<tr><td>{line['label']}</td><td>{line['quantity']}</td>"
+        f"<td>{line['amount']:,.2f}</td></tr>"
+        for line in view["lines"]
+    )
+    totals = view["totals"]
+    return (
+        f"<table><tr><th>Line</th><th>Qty</th><th>{view['currency']}</th></tr>"
+        f"{rows}"
+        f"<tr><th colspan='2'>Total</th><th>{totals['total']:,.2f}</th></tr>"
+        f"<tr><th colspan='2'>Deposit (30%)</th><th>{totals['deposit']:,.2f}</th></tr>"
+        "</table>"
+    )
+
+
+# ------------------------------------------------------- optional extras
+# Our own crew: a drone pilot, a photographer and a videographer travel with
+# the trips. Each is priced per day and shown on the booking page, so a guest
+# knows the number before asking. Nothing is charged automatically: the crew is
+# added to the invoice once the guest confirms on the page.
+EXTRA_SERVICES = (
+    (
+        "drone-pilot",
+        "Drone pilot",
+        "Licensed aerials of the parks, camps and your group, with the permits handled.",
+    ),
+    (
+        "photographer",
+        "Photographer",
+        "A photographer on the game drives, with the edited photos yours to keep.",
+    ),
+    (
+        "videographer",
+        "Videographer",
+        "A videographer filming the trip, delivered as a short film for sharing.",
+    ),
+)
+EXTRAS_BY_SLUG = {slug: name for slug, name, _ in EXTRA_SERVICES}
+
+# Per day, for the whole crew member. Residents see shillings, everyone else
+# sees the dollar figure we quote in, so nobody has to convert in their head.
+# The dollar figures are the shilling rate at about KES 128 = USD 1, rounded to
+# the nearest 5, so the two columns stay in step when a shilling price moves.
+EXTRA_PRICES = {
+    "drone-pilot": {"kes": 35000, "usd": 275},
+    "photographer": {"kes": 4500, "usd": 35},
+    "videographer": {"kes": 15000, "usd": 120},
+}
+
+
+def extras_on(booking):
+    """Saved extra slugs on a booking, in the order the page lists them."""
+    saved = {
+        part.strip() for part in (booking.get("addons_requested") or "").split(",")
+    }
+    return [slug for slug, _, _ in EXTRA_SERVICES if slug in saved]
+
+
+def extras_days(booking):
+    """How many days the extras are billed for: the days on the trip, else 1.
+
+    A 3-day / 2-night safari is three days of crew; a one-day service is one.
+    """
+    raw = booking.get("quote_json")
+    if raw:
+        try:
+            quote = json.loads(raw)
+        except (TypeError, ValueError):
+            quote = None
+        nights = ((quote or {}).get("stay") or {}).get("nights")
+        if isinstance(nights, int) and nights >= 0:
+            return nights + 1
+    package = PACKAGE_BY_SLUG.get(booking.get("package_slug") or "") or {}
+    nights = int(package.get("nights") or 0)
+    return nights + 1 if nights else 1
+
+
+def extras_amounts(booking):
+    """(items, days, kes_total, usd_total) for the extras asked for so far.
+
+    Each item carries the per-day price in the guest's own currency, so an
+    invoice can say "KES 35,000 per day × 3 days" instead of one unexplained
+    number. ``kes_total`` is what gets added to the shilling total.
+    """
+    days = extras_days(booking)
+    currency = (
+        "usd"
+        if (booking.get("residency") or "").strip().lower() == "international"
+        else "kes"
+    )
+    items = []
+    kes_total = 0
+    usd_total = 0
+    for slug in extras_on(booking):
+        price = EXTRA_PRICES.get(slug) or {}
+        kes_total += (price.get("kes") or 0) * days
+        usd_total += (price.get("usd") or 0) * days
+        per_day = price.get(currency) or 0
+        items.append(
+            {
+                "slug": slug,
+                "name": EXTRAS_BY_SLUG[slug],
+                "per_day": per_day,
+                "per_day_display": _money(per_day, currency.upper()),
+                "amount": per_day * days,
+            }
+        )
+    return items, days, kes_total, usd_total
+
+
+def priced_extras(booking):
+    """Chosen extras with the price the guest saw, plus the day rate for all.
+
+    Returns (items, day_total) where items are {slug, name, price} and the
+    total is in the guest's currency: shillings for residents, dollars for
+    international visitors.
+    """
+    currency = (
+        "usd"
+        if (booking.get("residency") or "").strip().lower() == "international"
+        else "kes"
+    )
+    items = []
+    for slug in extras_on(booking):
+        price = (EXTRA_PRICES.get(slug) or {}).get(currency)
+        items.append(
+            {
+                "slug": slug,
+                "name": EXTRAS_BY_SLUG[slug],
+                "price": _money(price, currency.upper()),
+            }
+        )
+    total = sum(
+        (EXTRA_PRICES.get(item["slug"]) or {}).get(currency) or 0 for item in items
+    )
+    return items, (_money(total, currency.upper()) if items else None)
+
+
+def fetch_booking(reference):
+    row = site_bookings.find(get_db(), reference)
+    if row is None:
+        abort(404)
+    return row
+
+
+@app.route("/booking/<reference>")
+def booking_confirmation(reference):
+    booking = fetch_booking(reference)
+    engine_quote = json.loads(booking["quote_json"]) if booking["quote_json"] else None
+    chosen = extras_on(booking)
+    extras_items, extras_day_count, extras_kes, extras_usd = extras_amounts(booking)
+    paid_deposit = (
+        booking["deposit_kes"] if booking["deposit_status"] == "paid" else None
+    )
+    return render_template(
+        "confirmation.html",
+        booking=booking,
+        deposit=paid_deposit or deposit_due(booking) or booking["deposit_kes"],
+        total_kes=(
+            int(booking["total_kes"]) + extras_kes if booking["total_kes"] else None
+        ),
+        total_usd=(
+            int(booking["total_usd"]) + extras_usd if booking["total_usd"] else None
+        ),
+        balance_phrase=balance_due_phrase(booking),
+        engine_quote=engine_quote,
+        extra_services=EXTRA_SERVICES,
+        extra_prices=EXTRA_PRICES,
+        extras_chosen=chosen,
+        extras_chosen_names=[EXTRAS_BY_SLUG[slug] for slug in chosen],
+        extras_items=extras_items,
+        extras_days_count=extras_day_count,
+        extras_total_kes=extras_kes,
+        extras_total_usd=extras_usd,
+        extras_saved=request.args.get("extras") == "saved",
+    )
+
+
+@app.route("/booking/<reference>/extras", methods=["POST"])
+def booking_extras(reference):
+    """Optional add-ons chosen after booking: drone, photographer, videographer."""
+    booking = fetch_booking(reference)
+    ticked = set(request.form.getlist("extra"))
+    chosen = [slug for slug, _, _ in EXTRA_SERVICES if slug in ticked]
+    note = (request.form.get("extras_note") or "").strip()[:500]
+
+    db = get_db()
+    site_bookings.update(
+        db,
+        reference,
+        addons_requested=",".join(chosen),
+        addons_note=note or None,
+    )
+    db.commit()
+
+    # The deposit has to match what the guest has asked for: recomputing it now
+    # keeps the invoice, the pay page and the M-Pesa prompt in step. A deposit
+    # already paid is left alone — the extra simply moves into the balance.
+    booking = fetch_booking(reference)
+    if booking["deposit_status"] != "paid":
+        new_deposit = deposit_due(booking)
+        if new_deposit and new_deposit != booking["deposit_kes"]:
+            site_bookings.update(db, reference, deposit_kes=new_deposit)
+            db.commit()
+            booking = fetch_booking(reference)
+
+    # A note alone is worth passing on too, so "nothing ticked, but asking about
+    # a drone in December" does not disappear.
+    if chosen or note:
+        send_extras_email(booking, chosen, note)
+    return redirect(
+        url_for("booking_confirmation", reference=reference, extras="saved")
+    )
+
+
+# ------------------------------------------------------------ payment views
+def balance_due_kes(booking):
+    """Shillings still owed after the deposit, or None when the trip is unpriced."""
+    total = payable_total_kes(booking)
+    if not total:
+        return None
+    deposit = booking["deposit_kes"] or deposit_due(booking) or 0
+    return max(int(total - deposit), 0)
+
+
+def payment_context(booking):
+    # Recompute while unpaid: extras ticked after the pay page was first opened
+    # must be in the amount the guest is asked for, not left out of it.
+    deposit = (
+        booking["deposit_kes"]
+        if booking["deposit_status"] == "paid"
+        else (deposit_due(booking) or booking["deposit_kes"])
+    )
+    return {
+        "deposit": deposit,
+        "balance": balance_due_kes(booking),
+        "deposit_paid": booking["deposit_status"] == "paid",
+        "balance_paid": booking["balance_status"] == "paid",
+    }
+
+
+def start_payment(booking, amount, phone, purpose, description):
+    """Send the M-Pesa prompt and record the attempt. Returns (ok, error)."""
+    reference = booking["reference"]
+    callback_url = mpesa_config()["callback"] or url_for(
+        "mpesa_callback", _external=True
+    )
+    try:
+        if mpesa_ready():
+            push = mpesa_stk_push(phone, amount, reference, description, callback_url)
+            mode = "live"
+        else:
+            push = {
+                "CheckoutRequestID": "DEMO-" + secrets.token_hex(8),
+                "MerchantRequestID": "DEMO",
+                "CustomerMessage": "Test mode: no real prompt was sent.",
+            }
+            mode = "demo"
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode(errors="replace")[:300]
+        app.logger.error("M-Pesa push failed for %s: %s %s", reference, exc, detail)
+        return False, "M-Pesa rejected the request. Please check the number and try again."
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error("M-Pesa push error for %s: %s", reference, exc)
+        return False, "We couldn't reach M-Pesa. Please try again in a moment."
+
+    snap = booked_fx(booking)
+    now = datetime.now().isoformat(timespec="seconds")
+    db = get_db()
+    db.execute(
+        """
+        INSERT INTO site_payment (booking_id, reference, checkout_request_id,
+            merchant_request_id, phone, amount, status, mode, purpose,
+            fx_rate_id, fx_rate, created_at, updated_at)
+        VALUES ((SELECT id FROM booking WHERE reference = ?), ?,?,?,?,?,'pending',?,?,?,?,?,?)
+        """,
+        (
+            reference,
+            reference,
+            push.get("CheckoutRequestID", ""),
+            push.get("MerchantRequestID", ""),
+            phone,
+            amount,
+            mode,
+            purpose,
+            snap["id"] if snap else None,
+            str(snap["rate"]) if snap else None,
+            now,
+            now,
+        ),
+    )
+    db.commit()
+    return True, None
+
+
+def render_pay_page(booking, error=None, code=200, phone_default=None):
+    context = payment_context(booking)
+    rate_used = booked_fx(booking)
+    paid_payment = get_db().execute(
+        "SELECT receipt_sent FROM site_payment WHERE reference = ? AND status = 'paid' "
+        "ORDER BY id DESC LIMIT 1",
+        (booking["reference"],),
+    ).fetchone()
+    extras_items, _, _, extras_usd = extras_amounts(booking)
+    html = render_template(
+        "pay.html",
+        booking=booking,
+        amount=context["deposit"],
+        balance=context["balance"],
+        total_kes=payable_total_kes(booking),
+        total_usd=(
+            int(booking["total_usd"]) + extras_usd if booking["total_usd"] else None
+        ),
+        balance_phrase=balance_due_phrase(booking),
+        extras_included=bool(extras_items),
+        card_available=booking["residency"] == "international",
+        card_ready=paystack_ready(),
+        balance_paid=context["balance_paid"],
+        paid=context["deposit_paid"],
+        receipt_sent=bool(paid_payment and paid_payment["receipt_sent"]),
+        demo=not mpesa_ready(),
+        error=error,
+        fx_rate=rate_used,
+        deposit_usd=deposit_usd(booking),
+        phone_default=phone_default or booking["phone"],
+    )
+    return html if code == 200 else (html, code)
+
+
+@app.route("/pay/<reference>")
+def pay(reference):
+    booking = fetch_booking(reference)
+    if booking["deposit_kes"] is None:
+        amount = deposit_due(booking)
+        if amount:
+            db = get_db()
+            site_bookings.update(db, reference, deposit_kes=amount)
+            db.commit()
+            booking = fetch_booking(reference)
+    return render_pay_page(booking)
+
+
+@app.route("/pay/<reference>/mpesa", methods=["POST"])
+def pay_mpesa(reference):
+    booking = fetch_booking(reference)
+    context = payment_context(booking)
+    if context["deposit_paid"]:
+        return redirect(url_for("pay", reference=reference))
+
+    amount = context["deposit"]
+    phone = normalise_phone(request.form.get("phone", ""))
+    error = None
+    if amount is None:
+        error = (
+            "This booking needs a written quote before a deposit can be paid. "
+            "We'll email it to you shortly."
+        )
+    elif not valid_mpesa_phone(phone):
+        error = "Enter a Safaricom number, for example 0712 345 678."
+
+    if error:
+        return render_pay_page(
+            booking, error=error, code=400,
+            phone_default=request.form.get("phone", booking["phone"]),
+        )
+
+    if booking["deposit_kes"] is None:
+        db = get_db()
+        site_bookings.update(db, reference, deposit_kes=amount)
+        db.commit()
+
+    ok, failure = start_payment(
+        booking, amount, phone, "deposit", f"{BRAND} deposit {reference}"
+    )
+    if not ok:
+        return render_pay_page(
+            booking, error=failure, code=502,
+            phone_default=request.form.get("phone", booking["phone"]),
+        )
+    return redirect(url_for("pay_waiting", reference=reference), code=303)
+
+
+@app.route("/pay/<reference>/balance")
+def pay_balance(reference):
+    booking = fetch_booking(reference)
+    context = payment_context(booking)
+    # A balance only exists once the deposit is in and the trip is priced.
+    if not context["deposit_paid"] or context["balance_paid"] or not context["balance"]:
+        return redirect(url_for("pay", reference=reference))
+    return render_template(
+        "pay_balance.html",
+        booking=booking,
+        amount=context["balance"],
+        total_kes=payable_total_kes(booking),
+        fx_rate=booked_fx(booking),
+        demo=not mpesa_ready(),
+        error=None,
+        phone_default=booking["phone"],
+    )
+
+
+@app.route("/pay/<reference>/balance/mpesa", methods=["POST"])
+def pay_balance_mpesa(reference):
+    booking = fetch_booking(reference)
+    context = payment_context(booking)
+    if not context["deposit_paid"] or context["balance_paid"]:
+        return redirect(url_for("pay", reference=reference))
+
+    amount = context["balance"]
+    phone = normalise_phone(request.form.get("phone", ""))
+    error = None
+    if not amount:
+        error = "There's no balance left to pay on this booking."
+    elif not valid_mpesa_phone(phone):
+        error = "Enter a Safaricom number, for example 0712 345 678."
+
+    if error:
+        return (
+            render_template(
+                "pay_balance.html",
+                booking=booking,
+                amount=amount,
+                total_kes=payable_total_kes(booking),
+                fx_rate=booked_fx(booking),
+                demo=not mpesa_ready(),
+                error=error,
+                phone_default=request.form.get("phone", booking["phone"]),
+            ),
+            400,
+        )
+
+    ok, failure = start_payment(
+        booking, amount, phone, "balance", f"{BRAND} balance {reference}"
+    )
+    if not ok:
+        return (
+            render_template(
+                "pay_balance.html",
+                booking=booking,
+                amount=amount,
+                demo=not mpesa_ready(),
+                error=failure,
+                phone_default=request.form.get("phone", booking["phone"]),
+            ),
+            502,
+        )
+    return redirect(url_for("pay_waiting", reference=reference), code=303)
+
+
+@app.route("/pay/<reference>/waiting")
+def pay_waiting(reference):
+    booking = fetch_booking(reference)
+    attempt = get_db().execute(
+        "SELECT * FROM site_payment WHERE reference = ? ORDER BY id DESC LIMIT 1",
+        (reference,),
+    ).fetchone()
+    if attempt is None:
+        return redirect(url_for("pay", reference=reference))
+    return render_template(
+        "pay_wait.html",
+        booking=booking,
+        attempt=attempt,
+        demo=attempt["mode"] == "demo",
+    )
+
+
+def _minor_from_mpesa(amount):
+    """A callback ``Amount`` in shillings → integer cents, or None if unusable."""
+    if amount is None or amount == "":
+        return None
+    try:
+        return int((Decimal(str(amount)) * 100).quantize(Decimal("1")))
+    except (ArithmeticError, TypeError, ValueError):
+        return None
+
+
+def record_reconciliation_item(
+    *, reference, payment_id, provider_txn_id, amount_minor, expected_minor,
+    fx_rate_id=None, fx_rate=None, reason="AMOUNT_MISMATCH", notes=None,
+):
+    """Keep money that arrived but does not match the ask, for a human to settle.
+
+    Idempotent on (provider, provider_txn_id): a Daraja callback retried three
+    times produces one item, not three.
+    """
+    db = get_db()
+    db.execute(
+        """
+        INSERT INTO reconciliation_item (
+            provider, provider_txn_id, account_reference, booking_reference,
+            matched_booking_id, payment_id, amount_minor, expected_minor,
+            currency, fx_rate_id, fx_rate, reason, status, notes
+        ) VALUES (
+            'MPESA_STK', ?, ?, ?,
+            (SELECT id FROM booking WHERE reference = ?), ?, ?, ?,
+            'KES', ?::uuid, ?, ?, 'OPEN', ?
+        )
+        ON CONFLICT (provider, provider_txn_id) DO NOTHING
+        """,
+        (
+            provider_txn_id,
+            reference,
+            reference,
+            reference,
+            payment_id,
+            amount_minor,
+            expected_minor,
+            fx_rate_id,
+            fx_rate,
+            reason,
+            notes,
+        ),
+    )
+    db.commit()
+
+
+def mark_paid(
+    reference, payment_id, receipt, result_code="0", result_desc="Success",
+    paid_amount=None,
+):
+    now = datetime.now().isoformat(timespec="seconds")
+    db = get_db()
+
+    # Safaricom's callback and our status polling can both land. Only the first
+    # one should update the booking and alert the team.
+    existing = db.execute(
+        "SELECT status, amount, phone, purpose, fx_rate_id, fx_rate "
+        "FROM site_payment WHERE id = ?",
+        (payment_id,),
+    ).fetchone()
+    current = site_bookings.find(db, reference)
+    if existing is None or current is None:
+        return
+
+    purpose = existing["purpose"] or "deposit"
+    settled = (
+        current["deposit_status"] == "paid"
+        if purpose == "deposit"
+        else current["balance_status"] == "paid"
+    )
+    if existing["status"] == "paid" or settled:
+        app.logger.info("%s for %s already marked paid, skipping", purpose, reference)
+        return
+
+    # §4.7: the callback's Amount is what actually left the customer's phone. A
+    # USD-priced booking is collected in shillings at a fixed rate, so the two
+    # figures should agree; ±2% covers rounding and operator error. Outside
+    # that the money is still accepted — never bounce money a customer really
+    # sent — and the difference becomes a reconciliation item.
+    expected_minor = int(existing["amount"]) * 100
+    paid_minor = _minor_from_mpesa(paid_amount)
+    mismatch = (
+        paid_minor is not None
+        and abs(paid_minor - expected_minor) * 100 > expected_minor * 2
+    )
+
+    db.execute(
+        """
+        UPDATE site_payment SET status = 'paid', receipt = ?, result_code = ?,
+            result_desc = ?, updated_at = ? WHERE id = ?
+        """,
+        (receipt, str(result_code), result_desc, now, payment_id),
+    )
+
+    stamp = datetime.now().strftime("%d %b %Y, %H:%M")
+    amount_text = f"KES {existing['amount']:,.0f}"
+    auto_note = f"{stamp} — Confirmed: {purpose} paid ({amount_text}, " + (
+        f"receipt {receipt})" if receipt else "receipt pending)")
+    if mismatch:
+        auto_note += (
+            f" — AMOUNT MISMATCH: received KES {paid_minor / 100:,.2f}, "
+            f"expected KES {expected_minor / 100:,.2f}"
+        )
+    previous_notes = current["team_notes"] or ""
+    combined_notes = auto_note + ("\n" + previous_notes if previous_notes else "")
+
+    if purpose == "deposit":
+        site_bookings.update(
+            db,
+            reference,
+            deposit_status="paid",
+            mpesa_receipt=receipt,
+            deposit_kes=current["deposit_kes"] or existing["amount"],
+            status="confirmed",
+            team_notes=combined_notes,
+            last_contacted=now,
+        )
+    else:
+        site_bookings.update(
+            db,
+            reference,
+            balance_status="paid",
+            balance_receipt=receipt,
+            team_notes=combined_notes,
+            last_contacted=now,
+        )
+    db.commit()
+    app.logger.info("%s paid for %s, receipt %s", purpose, reference, receipt or "(none)")
+
+    if mismatch:
+        app.logger.warning(
+            "Amount mismatch on %s: received %s minor, expected %s minor",
+            reference, paid_minor, expected_minor,
+        )
+        record_reconciliation_item(
+            reference=reference,
+            payment_id=payment_id,
+            provider_txn_id=receipt or f"payment-{payment_id}",
+            amount_minor=paid_minor,
+            expected_minor=expected_minor,
+            fx_rate_id=existing["fx_rate_id"],
+            fx_rate=existing["fx_rate"],
+            notes=(
+                f"{purpose.title()} payment {reference}: M-Pesa sent "
+                f"KES {paid_minor / 100:,.2f} against KES {expected_minor / 100:,.2f} due. "
+                + ("Overpayment." if paid_minor > expected_minor else "Shortfall.")
+            ),
+        )
+
+    send_deposit_email(
+        reference, existing["amount"], receipt, existing["phone"], purpose=purpose
+    )
+    if send_customer_receipt(
+        reference, existing["amount"], receipt, existing["phone"], purpose=purpose
+    ):
+        db.execute("UPDATE site_payment SET receipt_sent = TRUE WHERE id = ?", (payment_id,))
+        db.commit()
+
+
+@app.route("/pay/<reference>/status")
+def pay_status(reference):
+    """Polled by the waiting page; also settles demo payments."""
+    attempt = get_db().execute(
+        "SELECT * FROM site_payment WHERE reference = ? ORDER BY id DESC LIMIT 1",
+        (reference,),
+    ).fetchone()
+    if attempt is None:
+        return {"status": "none", "message": "No payment started yet."}
+
+    label = "Deposit" if (attempt["purpose"] or "deposit") == "deposit" else "Balance"
+
+    if attempt["status"] == "paid":
+        return {
+            "status": "paid",
+            "receipt": attempt["receipt"],
+            "message": f"{label} received. Asante sana!",
+        }
+    if attempt["status"] == "failed":
+        return {
+            "status": "failed",
+            "message": attempt["result_desc"] or "The payment was not completed.",
+        }
+
+    # Card payments settle on Paystack's page: ask Paystack, not Safaricom.
+    if attempt["mode"] == "card":
+        settle_card_payment(attempt["checkout_request_id"])
+        attempt = get_db().execute(
+            "SELECT * FROM site_payment WHERE id = ?", (attempt["id"],)
+        ).fetchone()
+        if attempt["status"] == "paid":
+            return {
+                "status": "paid",
+                "receipt": attempt["receipt"],
+                "message": f"{label} received. Asante sana!",
+            }
+        if attempt["status"] == "failed":
+            return {
+                "status": "failed",
+                "message": attempt["result_desc"]
+                or "The card payment was not completed.",
+            }
+        return {
+            "status": "pending",
+            "message": "Waiting for the card payment to confirm…",
+        }
+
+    # Demo mode: approve after a few seconds so the flow can be seen.
+    if attempt["mode"] == "demo":
+        started = attempt["created_at"]
+        if isinstance(started, str):
+            started = datetime.fromisoformat(started)
+        if started.tzinfo is None:
+            started = started.replace(tzinfo=timezone.utc)
+        if (datetime.now(timezone.utc) - started).total_seconds() >= 6:
+            receipt = "DEMO" + str(attempt["id"]).zfill(4)
+            mark_paid(reference, attempt["id"], receipt)
+            return {
+                "status": "paid",
+                "receipt": receipt,
+                "message": "Test payment approved.",
+            }
+        return {"status": "pending", "message": "Waiting for the test confirmation…"}
+
+    # Live mode: ask Safaricom what happened.
+    try:
+        result = mpesa_query(attempt["checkout_request_id"])
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error("M-Pesa query failed for %s: %s", reference, exc)
+        return {"status": "pending", "message": "Checking with M-Pesa…"}
+
+    code = str(result.get("ResultCode", ""))
+    if code == "0":
+        mark_paid(
+            reference,
+            attempt["id"],
+            attempt["receipt"] or "",
+            code,
+            result.get("ResultDesc", "Success"),
+        )
+        return {
+            "status": "paid",
+            "receipt": attempt["receipt"],
+            "message": f"{label} received.",
+        }
+    if code in ("1032", "1037", "1", "2001"):
+        db = get_db()
+        db.execute(
+            "UPDATE site_payment SET status = 'failed', result_code = ?, result_desc = ?, "
+            "updated_at = ? WHERE id = ?",
+            (
+                code,
+                result.get("ResultDesc", "Cancelled"),
+                datetime.now().isoformat(timespec="seconds"),
+                attempt["id"],
+            ),
+        )
+        db.commit()
+        return {
+            "status": "failed",
+            "message": result.get("ResultDesc") or "The payment was cancelled.",
+        }
+    return {"status": "pending", "message": "Waiting for you to approve on your phone…"}
+
+
+@app.route("/mpesa/callback", methods=["POST"])
+def mpesa_callback():
+    """Safaricom posts the final result here. Always answer 200 quickly."""
+    payload = request.get_json(silent=True) or {}
+    callback = (payload.get("Body") or {}).get("stkCallback") or {}
+    checkout_id = callback.get("CheckoutRequestID")
+    if not checkout_id:
+        return jsonify(ResultCode=1, ResultDesc="Missing CheckoutRequestID")
+
+    attempt = get_db().execute(
+        "SELECT * FROM site_payment WHERE checkout_request_id = ? ORDER BY id DESC LIMIT 1",
+        (checkout_id,),
+    ).fetchone()
+    if attempt is None:
+        app.logger.warning("M-Pesa callback for unknown checkout %s", checkout_id)
+        return jsonify(ResultCode=0, ResultDesc="Accepted")
+
+    code = str(callback.get("ResultCode"))
+    desc = callback.get("ResultDesc", "")
+    if code == "0":
+        items = {
+            item.get("Name"): item.get("Value")
+            for item in (callback.get("CallbackMetadata") or {}).get("Item", [])
+        }
+        mark_paid(
+            attempt["reference"],
+            attempt["id"],
+            items.get("MpesaReceiptNumber", "") or attempt["receipt"] or "",
+            code,
+            desc,
+            paid_amount=items.get("Amount"),
+        )
+    else:
+        db = get_db()
+        db.execute(
+            "UPDATE site_payment SET status = 'failed', result_code = ?, result_desc = ?, "
+            "updated_at = ? WHERE id = ?",
+            (code, desc, datetime.now().isoformat(timespec="seconds"), attempt["id"]),
+        )
+        db.commit()
+    return jsonify(ResultCode=0, ResultDesc="Accepted")
+
+
+@app.route("/pay/<reference>/card", methods=["POST"])
+def pay_card(reference):
+    """Send an international guest to Paystack's hosted card page."""
+    booking = fetch_booking(reference)
+    if booking["residency"] != "international":
+        return redirect(url_for("pay", reference=reference))
+    context = payment_context(booking)
+    if context["deposit_paid"]:
+        return redirect(url_for("pay", reference=reference))
+
+    amount = context["deposit"]
+    if not amount:
+        return render_pay_page(
+            booking,
+            error="This booking needs a written quote before a deposit can be paid.",
+            code=400,
+        )
+    if not paystack_ready():
+        return render_pay_page(
+            booking, error="Card payment isn't switched on yet.", code=400
+        )
+
+    ok, result = start_card_payment(
+        booking,
+        amount,
+        "deposit",
+        public_url(url_for("pay_card_return", reference=reference)),
+    )
+    if not ok:
+        return render_pay_page(booking, error=result, code=502)
+    return redirect(result, code=303)
+
+
+@app.route("/pay/<reference>/card/return")
+def pay_card_return(reference):
+    """Where Paystack sends the guest after the card page."""
+    fetch_booking(reference)
+    provider_ref = (
+        request.args.get("reference") or request.args.get("trxref") or ""
+    ).strip()
+    settle_card_payment(provider_ref)
+    return redirect(url_for("pay", reference=reference), code=303)
+
+
+@app.route("/payments/paystack", methods=["POST"])
+def paystack_webhook():
+    """Paystack's server telling us a card charge succeeded.
+
+    The signature proves the call came from Paystack; the amount is still
+    re-verified with their API inside settle_card_payment before any booking is
+    marked paid, so a forged body cannot move a booking.
+    """
+    raw = request.get_data()
+    supplied = request.headers.get("x-paystack-signature", "")
+    expected = hmac.new(
+        PAYSTACK_SECRET_KEY.encode(), raw, "sha512"
+    ).hexdigest() if paystack_ready() else ""
+    if not expected or not hmac.compare_digest(expected, supplied):
+        app.logger.warning("Paystack webhook with a bad signature was ignored")
+        return jsonify(status="ignored"), 401
+
+    event = request.get_json(silent=True) or {}
+    data = event.get("data") or {}
+    if event.get("event") == "charge.success":
+        settle_card_payment(str(data.get("reference") or ""))
+        return jsonify(status="ok")
+    return jsonify(status="ignored"), 200
+
+
+def admin_key_ok(key):
+    return bool(key) and hmac.compare_digest(key, ADMIN_KEY)
+
+
+def safe_next(target):
+    """Only follow a path on this site — never an off-site redirect target."""
+    target = (target or "").strip()
+    if not target.startswith("/") or target.startswith("//"):
+        return url_for("admin")
+    return target
+
+
+TEAM_SESSION_KEY = "team_member"
+
+# A posted photo nobody has looked at for this long shows up as outdated.
+OUTDATED_PHOTO_DAYS = 90
+
+SITE_ROOT = os.path.dirname(os.path.abspath(__file__))
+
+
+def current_actor():
+    """Who is signed in, or None.
+
+    The access key in ``ADMIN_KEY`` is the owner. A named account is re-read on
+    every request, so pausing one takes effect immediately instead of waiting
+    for its browser session to expire.
+    """
+    if session.get("admin"):
+        return {
+            "owner": True,
+            "id": None,
+            "name": "Main admin",
+            "email": "",
+            "level": "owner",
+            "permissions": team.permissions("owner"),
+        }
+
+    member_id = session.get(TEAM_SESSION_KEY)
+    if not member_id:
+        return None
+
+    try:
+        row = team.by_id(get_db(), member_id)
+    except Exception:  # the database is down: treat as signed out
+        return None
+    if row is None or not row["is_active"]:
+        session.pop(TEAM_SESSION_KEY, None)
+        return None
+
+    level = row["permission_level"]
+    return {
+        "owner": False,
+        "id": row["id"],
+        "name": row["full_name"] or row["email"],
+        "email": row["email"],
+        "level": level,
+        "permissions": team.permissions(level),
+    }
+
+
+def can(action):
+    """Whether the signed-in person may do this one thing."""
+    actor = current_actor()
+    if actor is None:
+        return False
+    return bool(actor["owner"]) or action in actor["permissions"]
+
+
+def require_permission(action):
+    """Sign-in, then this capability — otherwise stop with a 403 page."""
+    denied = require_admin()
+    if denied is not None:
+        return denied
+    if not can(action):
+        abort(403)
+    return None
+
+
+def require_admin():
+    """Let signed-in staff through; otherwise send them to the sign-in page.
+
+    A valid ``?key=`` link still works — that is how older bookmarks and the
+    reminder emails point here — and it signs the browser in, so the key does
+    not have to stay in the address bar afterwards.
+    """
+    supplied = (request.values.get("key") or "").strip()
+    if supplied and admin_key_ok(supplied):
+        session["admin"] = True
+        session.pop(TEAM_SESSION_KEY, None)
+        session.permanent = True
+        return None
+    if current_actor() is not None:
+        return None
+
+    if request.method == "GET":
+        target = request.full_path if request.query_string else request.path
+    else:
+        target = url_for("admin")
+    return redirect(url_for("admin_login", next=target), code=303)
+
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    """Two ways in: the owner's access key, or a named account's email and password."""
+    if request.method == "POST":
+        target = safe_next(request.form.get("next"))
+        email = (request.form.get("email") or "").strip()
+        if email:
+            db = get_db()
+            wait = team.lock_minutes(db, email)
+            if wait:
+                db.commit()
+                app.logger.warning(
+                    "Locked team sign-in for %s from %s", email, request.remote_addr
+                )
+                return (
+                    render_template(
+                        "admin_login.html",
+                        error=(
+                            "Too many wrong passwords for that account. Try again in "
+                            f"about {wait} minute{'s' if wait != 1 else ''}, or ask the "
+                            "main admin to set a new one."
+                        ),
+                        next=request.form.get("next") or "",
+                    ),
+                    429,
+                )
+            member = team.authenticate(db, email, request.form.get("password") or "")
+            if member is not None:
+                team.forget_failures(db, email)
+                db.commit()
+                session[TEAM_SESSION_KEY] = member["id"]
+                session.pop("admin", None)
+                session.permanent = True
+                app.logger.info(
+                    "Team member %s signed in from %s", member["email"], request.remote_addr
+                )
+                return redirect(target, code=303)
+            tries = team.note_failure(db, email)
+            db.commit()
+            app.logger.warning(
+                "Failed team sign-in for %s from %s (%s tries left)",
+                email,
+                request.remote_addr,
+                tries,
+            )
+            if tries <= 0:
+                error = (
+                    "Too many wrong passwords. That account now rests for "
+                    f"{team.SIGN_IN_LOCK_MINUTES} minutes, and the main admin can set "
+                    "a new password sooner than that."
+                )
+            else:
+                error = "That email and password do not match an active account."
+                if tries == 1:
+                    error += (
+                        " One more wrong password and the account rests for "
+                        f"{team.SIGN_IN_LOCK_MINUTES} minutes."
+                    )
+            return (
+                render_template(
+                    "admin_login.html",
+                    error=error,
+                    next=request.form.get("next") or "",
+                ),
+                401,
+            )
+
+        supplied = (request.form.get("key") or "").strip()
+        if admin_key_ok(supplied):
+            session["admin"] = True
+            session.pop(TEAM_SESSION_KEY, None)
+            session.permanent = True
+            app.logger.info("Main admin sign-in from %s", request.remote_addr)
+            return redirect(target, code=303)
+        app.logger.warning("Failed team sign-in from %s", request.remote_addr)
+        return (
+            render_template(
+                "admin_login.html",
+                error="That access key is not right. Check it and try again.",
+                next=request.form.get("next") or "",
+            ),
+            401,
+        )
+
+    if current_actor() is not None:
+        return redirect(url_for("admin"), code=303)
+    return render_template(
+        "admin_login.html", error=None, next=request.args.get("next", "")
+    )
+
+
+@app.route("/admin/logout", methods=["POST"])
+def admin_logout():
+    """Forget this browser's team session."""
+    session.pop("admin", None)
+    session.pop(TEAM_SESSION_KEY, None)
+    return redirect(url_for("home"), code=303)
+
+
+def valid_date(value):
+    """Accept only a real YYYY-MM-DD date, otherwise ignore the filter."""
+    value = (value or "").strip()
+    if not value:
+        return None
+    try:
+        datetime.strptime(value, "%Y-%m-%d")
+    except ValueError:
+        return None
+    return value
+
+
+@app.route("/admin")
+def admin():
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+
+    wanted = request.args.get("status", "")
+    if wanted not in STATUS_LABELS:
+        wanted = ""
+    query = (request.args.get("q") or "").strip()
+    date_from = valid_date(request.args.get("from", ""))
+    date_to = valid_date(request.args.get("to", ""))
+
+    db = get_db()
+    rows = site_bookings.search(
+        db,
+        status=wanted,
+        query=query,
+        date_from=date_from,
+        date_to=date_to,
+    )
+    # Who has booked with us before. Email is the customer identity, and the
+    # phone number is the second clue: guests who come back with a new address
+    # still use the same number.
+    emails = {row["email"].lower() for row in rows}
+    numbers = {customers.normalise_phone(row["phone"]) for row in rows}
+    numbers.discard("")
+    entries = site_bookings.history(db, emails, {number[-9:] for number in numbers})
+
+    by_email: dict[str, list[dict]] = {}
+    by_phone: dict[str, list[dict]] = {}
+    for entry in entries:
+        by_email.setdefault(entry["email"], []).append(entry)
+        number = customers.normalise_phone(entry["contact_phone"] or "")
+        if number:
+            by_phone.setdefault(number, []).append(entry)
+
+    for row in rows:
+        address = row["email"].lower()
+        number = customers.normalise_phone(row["phone"])
+        related = {entry["reference"]: entry for entry in by_email.get(address, [])}
+        if number:
+            for entry in by_phone.get(number, []):
+                related[entry["reference"]] = entry
+
+        previous = [
+            dict(entry)                      # a copy: the same entry can belong
+            for entry in related.values()    # to several rows on this page
+            if entry["reference"] != row["reference"]
+            and entry["created_key"] < row["created_key"]
+        ]
+        previous.sort(key=lambda entry: entry["created_key"], reverse=True)
+        for entry in previous:
+            entry["same_email"] = entry["email"] == address
+            entry["same_phone"] = bool(number) and (
+                customers.normalise_phone(entry["contact_phone"] or "") == number
+            )
+
+        row["extras"], row["extras_day_total"] = priced_extras(row)
+        _, row["extras_days"], extras_kes, extras_usd = extras_amounts(row)
+        foreign = row["residency"] == "international"
+        currency = "USD" if foreign else "KES"
+        extras_money = extras_usd if foreign else extras_kes
+        base_total = row["total_usd"] if foreign else row["total_kes"]
+        row["extras_total_display"] = (
+            _money(extras_money, currency) if row["extras"] else None
+        )
+        # The team looks at one number: what this guest owes in total, extras in.
+        row["total_display"] = (
+            _money(base_total + extras_money, currency) if base_total else None
+        )
+        live_deposit = deposit_due(row)
+        paid_deposit = row["deposit_status"] == "paid" and row["deposit_kes"]
+        row["deposit_display"] = (
+            _money(row["deposit_kes"], "KES")
+            if paid_deposit
+            else (_money(live_deposit, "KES") if live_deposit else None)
+        )
+        balance = balance_due_kes(row)
+        row["balance_display"] = (
+            _money(balance, "KES")
+            if paid_deposit and row["balance_status"] != "paid" and balance
+            else None
+        )
+        row["previous"] = previous
+        row["booking_number"] = len(previous) + 1
+        row["matched_email"] = any(entry["same_email"] for entry in previous)
+        row["matched_phone"] = any(entry["same_phone"] for entry in previous)
+
+    counts = site_bookings.counts(db)
+    return render_template(
+        "admin.html",
+        bookings=rows,
+        key=key,
+        statuses=STATUSES,
+        status_labels=STATUS_LABELS,
+        counts=counts,
+        active_status=wanted,
+        total=sum(counts.values()),
+        query=query,
+        date_from=date_from or "",
+        date_to=date_to or "",
+        filtering=bool(wanted or query or date_from or date_to),
+        open_differences=reconciliation.count_open(db),
+    )
+
+
+@app.route("/admin/update", methods=["POST"])
+def admin_update():
+    denied = require_permission("bookings.update")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+
+    reference = request.form.get("reference", "")
+    booking = site_bookings.find(get_db(), reference)
+    if booking is None:
+        abort(404)
+
+    status = request.form.get("status", "")
+    if status not in STATUS_LABELS:
+        status = booking["status"]
+
+    note = (request.form.get("note") or "").strip()
+    now = datetime.now()
+    stamp = now.strftime("%d %b %Y, %H:%M")
+
+    entry = None
+    if note:
+        entry = f"{stamp} — {STATUS_LABELS[status]}: {note}"
+
+    db = get_db()
+    if entry:
+        existing = booking["team_notes"] or ""
+        combined = (entry + "\n" + existing).strip() if existing else entry
+    else:
+        combined = booking["team_notes"]
+
+    changes = {"status": status, "team_notes": combined}
+    if note or status != booking["status"]:
+        changes["last_contacted"] = now.isoformat(timespec="seconds")
+    if status in ("cancelled", "no_response"):
+        changes["reminder_sent"] = True
+    site_bookings.update(db, reference, **changes)
+    db.commit()
+
+    # Keep whatever filters were on screen when the save was pressed.
+    keep = {"key": key}
+    for name in ("status", "q", "from", "to"):
+        value = (request.form.get(f"view_{name}") or "").strip()
+        if value:
+            keep[name] = value
+    return redirect(url_for("admin", **keep), code=303)
+
+
+# -------------------------------------------------------------- crew briefings
+def _brief_html(sections):
+    """A briefing's sections as the quiet table the other emails use."""
+    parts = []
+    for heading, rows in sections:
+        cells = []
+        for label, value in rows:
+            text = escape(str(value or "—")).replace("\n", "<br>")
+            cells.append(
+                '<tr><td style="padding:6px 18px 6px 0;color:#7d8a83;font-size:13px;'
+                'vertical-align:top;white-space:nowrap;">'
+                f"{escape(label)}</td>"
+                '<td style="padding:6px 0;font-size:14px;color:#16211c;line-height:1.6;">'
+                f"{text}</td></tr>"
+            )
+        parts.append(
+            _h2(heading)
+            + '<table style="width:100%;border-collapse:collapse;">'
+            + "".join(cells)
+            + "</table>"
+        )
+    return "".join(parts)
+
+
+def send_briefing_email(to_address, subject, text, sections, *, reference):
+    """Email one crew briefing. Never raises — the office sees what went wrong."""
+    if not to_address:
+        return False, "Choose who this briefing is for first."
+    settings = smtp_settings()
+    if not settings["user"] or settings["password"].startswith("PASTE-"):
+        return False, "Email is not set up yet: set SMTP_USER and SMTP_PASSWORD in .env."
+
+    html = _email_shell(
+        "Crew briefing",
+        escape(subject.split("—")[0].strip() or "Crew briefing"),
+        f"Booking {escape(reference)}",
+        _brief_html(sections),
+    )
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = to_address
+    message["Date"] = formatdate(localtime=True)
+    message["X-Booking-Reference"] = reference
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=20)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=20)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - the booking must survive a mail failure
+        app.logger.error("Briefing %s to %s failed — %s", reference, to_address, exc)
+        return False, f"Could not email {to_address} just now: {exc}"
+
+    app.logger.info("Briefing %s emailed to %s", reference, to_address)
+    return True, ""
+
+
+@app.route("/admin/booking/<reference>/brief", methods=["GET", "POST"])
+def admin_booking_brief(reference):
+    """The day's details, and the briefing emails for the driver and ticketing."""
+    denied = require_permission("bookings.update")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    booking = site_bookings.find(db, reference)
+    if booking is None:
+        abort(404)
+
+    members = [member for member in team.users(db) if member["is_active"]]
+    drivers = [m for m in members if m["job_role"] in ("driver", "guide")]
+    ticketing = [m for m in members if m["job_role"] == "ticketing"]
+    office = [m for m in members if m["job_role"] == "office"]
+    by_id = {m["id"]: m for m in members}
+
+    sheet = {
+        "driver_id": booking["driver_user_id"] or "",
+        "ticketing_id": booking["ticketing_user_id"] or "",
+        "departure_time": booking["trip_departure_time"] or "",
+        "meet_point": booking["trip_meet_point"] or booking["pickup_point"] or "",
+        "program": booking["trip_program"] or "",
+        "accommodation_note": booking["accommodation_note"] or "",
+    }
+
+    if request.method == "POST":
+        sheet = {
+            "driver_id": (request.form.get("driver_id") or "").strip(),
+            "ticketing_id": (request.form.get("ticketing_id") or "").strip(),
+            "departure_time": (request.form.get("departure_time") or "").strip(),
+            "meet_point": (request.form.get("meet_point") or "").strip(),
+            "program": (request.form.get("program") or "").strip(),
+            "accommodation_note": (request.form.get("accommodation_note") or "").strip(),
+        }
+        for name in ("driver_id", "ticketing_id"):
+            if sheet[name] and sheet[name] not in by_id:
+                return redirect(
+                    url_for(
+                        "admin_booking_brief",
+                        reference=reference,
+                        key=key,
+                        error="That person is not on the team list any more.",
+                    ),
+                    code=303,
+                )
+
+        db.execute(
+            """
+            UPDATE booking
+               SET driver_user_id = %s::uuid,
+                   ticketing_user_id = %s::uuid,
+                   trip_departure_time = %s,
+                   trip_meet_point = %s,
+                   trip_program = %s,
+                   accommodation_note = %s,
+                   updated_at = now()
+             WHERE reference = %s
+            """,
+            (
+                sheet["driver_id"] or None,
+                sheet["ticketing_id"] or None,
+                sheet["departure_time"] or None,
+                sheet["meet_point"] or None,
+                sheet["program"] or None,
+                sheet["accommodation_note"] or None,
+                reference,
+            ),
+        )
+        db.commit()
+
+        action = (request.form.get("action") or "save").strip()
+        sent, problems = [], []
+
+        if action in ("driver", "both"):
+            who = by_id.get(sheet["driver_id"])
+            if who is None:
+                problems.append("Choose a driver first, then email them.")
+            else:
+                subject, text, sections = briefings.driver_briefing(
+                    booking, who["full_name"], sheet
+                )
+                ok, why = send_briefing_email(
+                    who["email"], subject, text, sections, reference=reference
+                )
+                if ok:
+                    db.execute(
+                        "UPDATE booking SET driver_briefed_at = now() "
+                        " WHERE reference = %s",
+                        (reference,),
+                    )
+                    db.commit()
+                    sent.append(
+                        f"Driver briefing emailed to {who['full_name']} ({who['email']})."
+                    )
+                else:
+                    problems.append(why)
+
+        if action in ("ticketing", "both"):
+            who = by_id.get(sheet["ticketing_id"])
+            if who is None:
+                problems.append("Choose who handles ticketing first, then email them.")
+            else:
+                subject, text, sections = briefings.ticketing_briefing(
+                    booking, who["full_name"], sheet
+                )
+                ok, why = send_briefing_email(
+                    who["email"], subject, text, sections, reference=reference
+                )
+                if ok:
+                    db.execute(
+                        "UPDATE booking SET ticketing_briefed_at = now() "
+                        " WHERE reference = %s",
+                        (reference,),
+                    )
+                    db.commit()
+                    sent.append(
+                        f"Ticketing briefing emailed to {who['full_name']} ({who['email']})."
+                    )
+                else:
+                    problems.append(why)
+
+        if action == "save":
+            sent.append("Trip details saved. No email sent.")
+
+        return redirect(
+            url_for(
+                "admin_booking_brief",
+                reference=reference,
+                key=key,
+                done=" ".join(sent),
+                error=" ".join(problems),
+            ),
+            code=303,
+        )
+
+    return render_template(
+        "booking_briefing.html",
+        booking=booking,
+        sheet=sheet,
+        drivers=drivers,
+        ticketing=ticketing,
+        job_roles=team.JOB_ROLES,
+        office=office,
+        office_names=" · ".join(m["full_name"] for m in office),
+        suggested=briefings.suggested_accommodation(booking),
+        trip_day=_pretty_date(booking["travel_date"]),
+        key=key,
+        error=request.args.get("error", ""),
+        done=request.args.get("done", ""),
+    )
+
+
+@app.route("/admin/reconciliation")
+def reconciliation_list():
+    """Open money differences: overpayments, shortfalls, stray M-Pesa receipts."""
+    denied = require_permission("money.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+
+    db = get_db()
+    items = reconciliation.open_items(db)
+    return render_template(
+        "reconciliation.html",
+        items=items,
+        totals=reconciliation.totals(items),
+        resolutions=reconciliation.RESOLUTIONS,
+        reasons=reconciliation.REASON_LABELS,
+        key=key,
+        error=None,
+    )
+
+
+@app.route("/admin/reconciliation/resolve", methods=["POST"])
+def reconciliation_resolve():
+    """Close one open item, recording the decision and the team's note."""
+    denied = require_permission("money.resolve")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+
+    item_id = (request.form.get("item_id") or "").strip()
+    status = (request.form.get("resolution") or "").strip()
+    note = (request.form.get("note") or "").strip()
+
+    db = get_db()
+    if not item_id or status not in reconciliation.RESOLUTION_LABELS:
+        items = reconciliation.open_items(db)
+        return (
+            render_template(
+                "reconciliation.html",
+                items=items,
+                totals=reconciliation.totals(items),
+                resolutions=reconciliation.RESOLUTIONS,
+                reasons=reconciliation.REASON_LABELS,
+                key=key,
+                error="Choose what happened to this item, then save again.",
+            ),
+            400,
+        )
+
+    resolved = reconciliation.resolve(db, item_id, status, note=note or None)
+    if resolved is None:
+        # Somebody else closed it between the page loading and the click.
+        db.rollback()
+        abort(404)
+    db.commit()
+    app.logger.info(
+        "Reconciliation item %s resolved as %s", item_id, status
+    )
+    return redirect(url_for("reconciliation_list", key=key), code=303)
+
+
+@app.route("/admin/photos", methods=["GET", "POST"])
+def admin_photos():
+    """Post a photo to a trip's gallery, and see what is already posted."""
+    denied = require_permission("photos.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    error = None
+
+    if request.method == "POST":
+        if not can("photos.change"):
+            abort(403)
+        package = PACKAGE_BY_SLUG.get((request.form.get("package_slug") or "").strip())
+        if package is None:
+            error = "Choose which trip the photo belongs to."
+        else:
+            try:
+                photos.save(
+                    db,
+                    request.files.get("image"),
+                    package_slug=package["slug"],
+                    caption=request.form.get("caption") or "",
+                    alt_text=request.form.get("alt_text") or "",
+                )
+                db.commit()
+                app.logger.info("Photo posted for %s", package["slug"])
+                return redirect(url_for("admin_photos", key=key, uploaded=1), code=303)
+            except photos.PhotoError as exc:
+                db.rollback()
+                error = str(exc)
+
+    latest = photos.recent(db)
+    for photo in latest:
+        photo["package_name"] = PACKAGE_BY_SLUG.get(
+            photo["package_slug"], {}
+        ).get("name", photo["package_slug"])
+
+    changed = PACKAGE_BY_SLUG.get(request.args.get("hero") or "", {})
+    return (
+        render_template(
+            "photos.html",
+            photos=latest,
+            packages=[(p["slug"], p["name"]) for p in PACKAGES],
+            key=key,
+            error=error,
+            uploaded=request.args.get("uploaded") == "1",
+            hero_changed=changed.get("name", ""),
+        ),
+        400 if error else 200,
+    )
+
+
+@app.route("/admin/photos/delete", methods=["POST"])
+def admin_photo_delete():
+    """Take a posted photo off the site."""
+    denied = require_permission("photos.change")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    if photos.delete(db, (request.form.get("photo_id") or "").strip()) is None:
+        db.rollback()
+        abort(404)
+    db.commit()
+    return redirect(url_for("admin_photos", key=key), code=303)
+
+
+@app.route("/admin/photos/hero", methods=["POST"])
+def admin_photo_hero():
+    """Choose a trip's main photo, or put its built-in photograph back."""
+    denied = require_permission("photos.change")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    photo_id = (request.form.get("photo_id") or "").strip()
+    package_slug = (request.form.get("package_slug") or "").strip()
+
+    if photo_id:
+        chosen = photos.set_hero(db, photo_id)
+        if chosen is None:
+            db.rollback()
+            abort(404)
+        package_slug = chosen["package_slug"]
+    else:
+        if package_slug not in PACKAGE_BY_SLUG:
+            db.rollback()
+            abort(404)
+        photos.clear_hero(db, package_slug)
+
+    db.commit()
+    app.logger.info("Main photo set for %s", package_slug)
+    return redirect(url_for("admin_photos", key=key, hero=package_slug), code=303)
+
+
+@app.context_processor
+def inject_team_actor():
+    """Who is signed in, and what they may do, for the team templates."""
+    # The sign-in page spells out the guess limit, so it is available everywhere.
+    limits = {
+        "max_tries": team.MAX_SIGN_IN_FAILURES,
+        "lock_minutes": team.SIGN_IN_LOCK_MINUTES,
+    }
+    if not (session.get("admin") or session.get(TEAM_SESSION_KEY)):
+        return {
+            "actor": None,
+            "can_photos": False,
+            "can_money": False,
+            "can_purge": False,
+            "can_team": False,
+            **limits,
+        }
+    return {
+        "actor": current_actor(),
+        "can_photos": can("photos.change"),
+        "can_money": can("money.resolve"),
+        "can_purge": can("images.purge"),
+        "can_team": can("team.manage"),
+        **limits,
+    }
+
+
+@app.route("/admin/team", methods=["GET", "POST"])
+def admin_team():
+    """The owner's list of back-office accounts, and the form that adds one."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    error = request.args.get("error", "")
+
+    if request.method == "POST":
+        try:
+            created = team.create(
+                db,
+                email=request.form.get("email"),
+                full_name=request.form.get("full_name"),
+                password=request.form.get("password"),
+                level=request.form.get("level"),
+                role=request.form.get("role"),
+            )
+            db.commit()
+            app.logger.info("Team account created for %s", created["email"])
+            return redirect(
+                url_for("admin_team", key=key, created=created["email"]), code=303
+            )
+        except team.TeamError as exc:
+            db.rollback()
+            error = str(exc)
+
+    return (
+        render_template(
+            "team.html",
+            members=team.users(db),
+            levels=team.LEVELS,
+            job_roles=team.JOB_ROLES,
+            key=key,
+            error=error,
+            created=request.args.get("created", ""),
+            changed=request.args.get("changed", ""),
+        ),
+        400 if error else 200,
+    )
+
+
+@app.route("/admin/team/update", methods=["POST"])
+def admin_team_update():
+    """Pause, resume, re-level, re-password or delete one account."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    user_id = (request.form.get("user_id") or "").strip()
+    action = (request.form.get("action") or "").strip()
+    done = ""
+
+    try:
+        if action == "pause":
+            if not team.set_active(db, user_id, False):
+                db.rollback()
+                abort(404)
+            done = "Account paused — it cannot sign in again until it is switched back on."
+        elif action == "resume":
+            if not team.set_active(db, user_id, True):
+                db.rollback()
+                abort(404)
+            done = "Account switched back on."
+        elif action == "level":
+            level = (request.form.get("level") or "").strip()
+            if not team.set_level(db, user_id, level):
+                db.rollback()
+                abort(404)
+            done = f"Permission level changed to {team.LEVELS.get(level, level)}."
+        elif action == "role":
+            role = (request.form.get("role") or "").strip()
+            if not team.set_role(db, user_id, role):
+                db.rollback()
+                abort(404)
+            done = f"Job changed to {team.JOB_ROLES.get(role, role)} — briefings now go out for that job."
+        elif action == "password":
+            if not team.set_password(db, user_id, request.form.get("password")):
+                db.rollback()
+                abort(404)
+            done = "New password saved — pass it on in person or by phone."
+        elif action == "delete":
+            if not team.delete(db, user_id):
+                db.rollback()
+                abort(404)
+            done = "Account deleted."
+        else:
+            abort(400)
+    except team.TeamError as exc:
+        db.rollback()
+        return redirect(url_for("admin_team", key=key, error=str(exc)), code=303)
+
+    db.commit()
+    app.logger.info("Team account %s: %s", user_id, action)
+    return redirect(url_for("admin_team", key=key, changed=done), code=303)
+
+
+@app.route("/admin/photos/outdated")
+def admin_photos_outdated():
+    """Images nobody needs any more: removed, old, and built-in but unused."""
+    denied = require_permission("images.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+
+    def named(rows):
+        for row in rows:
+            row["package_name"] = PACKAGE_BY_SLUG.get(
+                row["package_slug"], {}
+            ).get("name", row["package_slug"] or "—")
+        return rows
+
+    return render_template(
+        "photos_outdated.html",
+        removed=named(photos.removed(db)),
+        aged=named(photos.aged(db, OUTDATED_PHOTO_DAYS)),
+        unused=photos.unused_builtin(SITE_ROOT),
+        days=OUTDATED_PHOTO_DAYS,
+        key=key,
+        error=request.args.get("error", ""),
+        done=request.args.get("done", ""),
+    )
+
+
+@app.route("/admin/photos/outdated/remove", methods=["POST"])
+def admin_photos_outdated_remove():
+    """Delete an outdated image from the database and the disk (owner only)."""
+    denied = require_permission("images.purge")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    action = (request.form.get("action") or "").strip()
+    photo_id = (request.form.get("photo_id") or "").strip()
+
+    try:
+        if action == "purge":
+            if photos.purge_removed(db, photo_id) is None:
+                db.rollback()
+                abort(404)
+            done = "That removed photo is deleted for good."
+        elif action == "aged_purge":
+            if photos.delete(db, photo_id) is None:
+                db.rollback()
+                abort(404)
+            photos.purge_removed(db, photo_id)
+            done = "That photo is deleted for good."
+        elif action == "builtin":
+            rel = photos.delete_builtin(SITE_ROOT, request.form.get("rel"))
+            done = f"{rel} deleted from the site's own files."
+        else:
+            abort(400)
+    except photos.PhotoError as exc:
+        db.rollback()
+        return redirect(url_for("admin_photos_outdated", key=key, error=str(exc)), code=303)
+
+    db.commit()
+    app.logger.info("Outdated image removed: %s (%s)", action, photo_id or "all")
+    return redirect(url_for("admin_photos_outdated", key=key, done=done), code=303)
+
+
+@app.errorhandler(403)
+def not_allowed(_error):
+    return render_template("403.html", actor=current_actor()), 403
+
+
+@app.errorhandler(404)
+def not_found(_error):
+    return render_template("404.html"), 404
+
+
+@app.errorhandler(site_db.StoreUnavailable)
+def booking_db_unavailable(_error):
+    return (
+        "We can't reach our booking records right now. "
+        "Nothing has been charged — please try again in a moment.",
+        503,
+    )
+
+
+if __name__ == "__main__":
+    # Check the Gmail settings without making a booking:  python app.py --test-email
+    if "--test-email" in sys.argv:
+        sent, detail = send_test_email()
+        print(detail)
+        raise SystemExit(0 if sent else 1)
+
+    # One-off run, handy for cron:  python app.py --reminders
+    if "--reminders" in sys.argv:
+        count = run_reminder_check()
+        print(
+            f"Checked unpaid bookings: {count} reminder"
+            f"{'s' if count != 1 else ''} sent."
+        )
+        raise SystemExit(0)
+
+    start_reminder_loop()
+    start_fx_loop()
+    start_expiry_loop()
+    port = int(os.environ.get("PORT", 3000))
+    app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG") == "1")

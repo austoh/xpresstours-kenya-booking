@@ -1,0 +1,174 @@
+{% extends "base.html" %}
+{% block title %}{{ package.name }} · XpressTours{% endblock %}
+{% block content %}
+
+{% set hero_key = hero.storage_key if hero else 'img/' ~ package.image %}
+<section class="package-hero" style="--hero:url('{{ url_for('static', filename=hero_key) }}')">
+  <div class="wrap">
+    <nav class="crumbs" aria-label="Breadcrumb">
+      <a href="{{ url_for('home') }}">Home</a> <span>/</span>
+      <a href="{{ url_for('home') }}#destinations">Destinations</a> <span>/</span> {{ package.name }}
+    </nav>
+    <p class="eyebrow light">{{ package.region }} · {{ package.duration }}</p>
+    <h1>{{ package.name }}</h1>
+    <p class="lede">{{ package.tagline }}</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap detail-grid">
+    <div>
+      <p class="detail-copy">{{ package.blurb }}</p>
+
+      <h2 class="h3">What you'll do</h2>
+      <ul class="tick">
+        {% for item in package.highlights %}
+        <li>{{ item }}</li>
+        {% endfor %}
+      </ul>
+
+      <div class="note">
+        <strong>Best time to go</strong>
+        <p>{{ package.best_time }}</p>
+      </div>
+
+      <h2 class="h3">What's included</h2>
+      <ul class="tick tick-good">
+        {% for item in included %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+
+      <h2 class="h3">Not included</h2>
+      <ul class="tick tick-no">
+        {% for item in not_included %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+
+    <aside class="booking-box">
+      <p class="eyebrow">From-rates, per person sharing</p>
+      <div class="price-big">
+        <div>
+          <span class="price-label">Kenya residents</span>
+          <span class="price">{{ package.kes|kes }}</span>
+        </div>
+        <div>
+          <span class="price-label">International visitors</span>
+          <span class="price">{{ package.usd|usd }}</span>
+        </div>
+      </div>
+      <p class="fineprint">Park fees included · children under 12 at 60% · single supplement applies</p>
+      <a class="btn btn-block" href="{{ url_for('book', package=package.slug) }}">Book this trip</a>
+      <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20I%27m%20interested%20in%20the%20{{ package.name | urlencode }}%20package" target="_blank" rel="noopener">Ask a question</a>
+      <ul class="plain box-list">
+        <li>✔ No payment needed to enquire</li>
+        <li>✔ 30% deposit to confirm</li>
+        <li>✔ Free date changes up to 45 days out</li>
+      </ul>
+    </aside>
+  </div>
+</section>
+
+{% if package.gallery or uploaded_photos %}
+<section class="section section-sand">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Gallery</p>
+      <h2 class="h3">More of {{ package.name }}</h2>
+    </div>
+    <div class="gallery" id="gallery">
+      {% if not hero %}
+      <figure class="gallery-item">
+        <button class="gallery-btn" type="button"
+                data-full="{{ url_for('static', filename='img/' ~ package.image) }}"
+                data-caption="{{ package.name }} — {{ package.region }}">
+          <img src="{{ url_for('static', filename='img/sm/' ~ package.image) }}"
+               srcset="{{ url_for('static', filename='img/sm/' ~ package.image) }} 640w, {{ url_for('static', filename='img/md/' ~ package.image) }} 960w, {{ url_for('static', filename='img/' ~ package.image) }} 1248w"
+               sizes="(max-width: 640px) 92vw, 45vw"
+               alt="{{ package.alt }}" loading="lazy" decoding="async" width="1248" height="832">
+        </button>
+        <figcaption>{{ package.region }}</figcaption>
+      </figure>
+      {% endif %}
+      {% for photo in package.gallery %}
+      <figure class="gallery-item">
+        <button class="gallery-btn" type="button"
+                data-full="{{ url_for('static', filename='img/' ~ photo.image) }}"
+                data-caption="{{ photo.caption }}{% if photo.credit %} — {{ photo.credit }}{% endif %}">
+          <img src="{{ url_for('static', filename='img/sm/' ~ photo.image) }}"
+               srcset="{{ url_for('static', filename='img/sm/' ~ photo.image) }} 640w, {{ url_for('static', filename='img/md/' ~ photo.image) }} 960w, {{ url_for('static', filename='img/' ~ photo.image) }} 1248w"
+               sizes="(max-width: 640px) 92vw, 45vw"
+               alt="{{ photo.alt }}" loading="lazy" decoding="async" width="1248" height="832">
+        </button>
+        <figcaption>{{ photo.caption }}{% if photo.credit %}
+          <span class="photo-credit">{{ photo.credit }}</span>{% endif %}</figcaption>
+      </figure>
+      {% endfor %}
+      {% for photo in uploaded_photos if not photo.is_hero %}
+      <figure class="gallery-item">
+        <button class="gallery-btn" type="button"
+                data-full="{{ url_for('static', filename=photo.storage_key) }}"
+                data-caption="{{ photo.caption or package.name }}">
+          <img src="{{ url_for('static', filename=photo.storage_key) }}" alt="{{ photo.alt_text }}" loading="lazy">
+        </button>
+        <figcaption>{{ photo.caption or 'From our trips' }}</figcaption>
+      </figure>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<dialog class="lightbox" id="lightbox" aria-label="Photo viewer">
+  <button class="lightbox-close" type="button" aria-label="Close">×</button>
+  <img src="" alt="" id="lightbox-img">
+  <p class="lightbox-caption" id="lightbox-caption"></p>
+</dialog>
+{% endif %}
+
+<section class="section section-sand">
+  <div class="wrap">
+    <h2 class="h3">You might also like</h2>
+    <div class="grid cards">
+      {% for p in others %}
+      <article class="card">
+        <a class="card-media" href="{{ url_for('package_detail', slug=p.slug) }}">
+          <img src="{{ url_for('static', filename='img/sm/' ~ p.image) }}"
+               srcset="{{ url_for('static', filename='img/sm/' ~ p.image) }} 640w, {{ url_for('static', filename='img/md/' ~ p.image) }} 960w, {{ url_for('static', filename='img/' ~ p.image) }} 1248w"
+               sizes="(max-width: 640px) 92vw, (max-width: 1100px) 44vw, 300px"
+               alt="{{ p.alt }}" loading="lazy" decoding="async" width="1248" height="832">
+          <span class="card-duration">{{ p.duration }}</span>
+        </a>
+        <div class="card-body">
+          <p class="card-region">{{ p.region }}</p>
+          <h3><a href="{{ url_for('package_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
+          <div class="price-row">
+            <div><span class="price-label">From</span><span class="price">{{ p.kes|kes }}</span></div>
+            <div><span class="price-label">From</span><span class="price">{{ p.usd|usd }}</span></div>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+<script>
+  (function () {
+    var dialog = document.getElementById('lightbox');
+    if (!dialog || !dialog.showModal) { return; }
+    var image = document.getElementById('lightbox-img');
+    var caption = document.getElementById('lightbox-caption');
+    document.querySelectorAll('.gallery-btn').forEach(function (button) {
+      button.addEventListener('click', function () {
+        image.src = button.dataset.full;
+        image.alt = button.dataset.caption || '';
+        caption.textContent = button.dataset.caption || '';
+        dialog.showModal();
+      });
+    });
+    dialog.addEventListener('click', function (event) {
+      if (event.target === dialog) { dialog.close(); }
+    });
+    dialog.querySelector('.lightbox-close').addEventListener('click', function () {
+      dialog.close();
+    });
+  })();
+</script>
+{% endblock %}

@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Pay balance · {{ booking.reference }} · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Balance payment</p>
+    <h1>Pay the rest of your trip</h1>
+    <p class="lede">Reference {{ booking.reference }} · {{ booking.package_name }}{% if booking.travel_date %} · {{ booking.travel_date }}{% endif %}</p>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap confirm-grid">
+    <div class="card confirm-card">
+      <h2 class="h3" style="margin-top:0">Booking summary</h2>
+      <dl class="summary-list">
+        <div><dt>Reference</dt><dd>{{ booking.reference }}</dd></div>
+        <div><dt>Package</dt><dd>{{ booking.package_name }}</dd></div>
+        <div><dt>Travel date</dt><dd>{{ booking.travel_date or 'Flexible' }}</dd></div>
+        <div><dt>Travellers</dt><dd>{{ booking.adults }} adult{{ '' if booking.adults == 1 else 's' }}{% if booking.children %} · {{ booking.children }} child{{ '' if booking.children == 1 else 'ren' }}{% endif %}</dd></div>
+        <div><dt>Trip total</dt><dd>KES {{ '{:,}'.format(total_kes or 0) }}</dd></div>
+        <div><dt>Deposit paid</dt><dd>KES {{ '{:,}'.format(booking.deposit_kes or 0) }} · {{ booking.mpesa_receipt or 'received' }}</dd></div>
+      </dl>
+
+      <div class="deposit-box">
+        <div>
+          <span class="price-label">Balance due now</span>
+          <strong class="deposit-amount">KES {{ '{:,}'.format(amount) }}</strong>
+          <span class="fineprint">Pay in full today by M-Pesa — nothing left to send later.</span>
+          {% if fx_rate %}
+          <span class="fineprint">
+            Converted at KES {{ '{:,.2f}'.format(fx_rate.rate) }} per USD
+            ({{ 'CBK mean' if fx_rate.source == 'CBK' else fx_rate.source }}{% if fx_rate.fetched_at %}, {{ fx_rate.fetched_at[:10] }}{% endif %}),
+            the rate fixed when you booked.
+          </span>
+          {% endif %}
+        </div>
+      </div>
+
+      {% if demo %}
+      <div class="alert alert-warn">
+        <strong>Test mode</strong>
+        <p>No M-Pesa credentials are configured yet, so no real payment is requested and no money moves. Add your Safaricom Daraja details to <code>.env</code> to take live payments.</p>
+      </div>
+      {% endif %}
+
+      {% if error %}
+      <div class="alert alert-error"><strong>That didn't work</strong><p>{{ error }}</p></div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('pay_balance_mpesa', reference=booking.reference) }}">
+        <div class="field">
+          <label for="phone">Safaricom number for the M-Pesa prompt</label>
+          <input type="tel" id="phone" name="phone" value="{{ phone_default }}" placeholder="0712 345 678" autocomplete="tel" required>
+          <span class="fineprint">The prompt goes to this phone. Approve it with your M-Pesa PIN.</span>
+        </div>
+        <button class="btn btn-block" type="submit">
+          Send M-Pesa prompt for KES {{ '{:,}'.format(amount) }}
+        </button>
+        <p class="fineprint center">By paying you accept our
+          <a href="{{ url_for('terms') }}">terms of service</a>,
+          <a href="{{ url_for('refund_policy') }}">refund &amp; cancellation policy</a>
+          and <a href="{{ url_for('privacy') }}">privacy policy</a>.
+        </p>
+      </form>
+    </div>
+
+    <aside class="booking-box">
+      <h3>Paying the balance</h3>
+      <ol class="steps-list">
+        <li><strong>Send the prompt</strong> to your phone and approve it with your PIN.</li>
+        <li><strong>Instant receipt</strong> — your M-Pesa code appears here and arrives by email.</li>
+        <li><strong>Then you're set</strong> — we send your final itinerary and travel pack.</li>
+      </ol>
+      <p class="fineprint">Prefer bank transfer or a card? Reply to your booking email and we'll send the details instead.</p>
+      <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20paying%20the%20balance%20for%20{{ booking.reference }}" target="_blank" rel="noopener">Question about this payment?</a>
+    </aside>
+  </div>
+</section>
+{% endblock %}

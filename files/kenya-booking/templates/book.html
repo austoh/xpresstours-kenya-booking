@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}Plan your trip · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Booking request</p>
+    <h1>Let's build your Kenya trip</h1>
+    <p class="lede">Tell us a little about your plans. A specialist replies within 24 hours with a full itinerary and a fixed quote — no card needed now.</p>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap book-grid">
+    <form class="card form" method="post" action="{{ url_for('book') }}" novalidate>
+      <input type="hidden" name="country" value="{{ values.country }}">
+
+      {% if errors._form %}<p class="error">{{ errors._form }}</p>{% endif %}
+
+      <fieldset>
+        <legend>What can we book for you?</legend>
+        <div class="choice-grid">
+          {% for s in services %}
+          <label class="choice">
+            <input type="radio" name="service" value="{{ s.slug }}"
+                   {% if values.service == s.slug %}checked{% endif %}>
+            <span class="choice-text"><strong>{{ s.label }}</strong><small>{{ s.note }}</small></span>
+          </label>
+          {% endfor %}
+        </div>
+        {% if errors.service %}<p class="error">{{ errors.service }}</p>{% endif %}
+      </fieldset>
+
+      <div class="row-2">
+        <div class="field" id="package-field">
+          <label for="package_slug">Package</label>
+          <select id="package_slug" name="package_slug">
+            <option value="">Choose a destination…</option>
+            {% for p in packages %}
+            <option value="{{ p.slug }}"
+                    data-kes="{{ p.kes }}" data-usd="{{ p.usd }}"
+                    data-name="{{ p.name }}" data-duration="{{ p.duration }}"
+                    {% if values.package_slug == p.slug %}selected{% endif %}>
+              {{ p.name }} · {{ p.duration }}
+            </option>
+            {% endfor %}
+          </select>
+          {% if errors.package_slug %}<p class="error">{{ errors.package_slug }}</p>{% endif %}
+        </div>
+
+        <div class="field">
+          <label for="travel_date">Travel date</label>
+          <input type="date" id="travel_date" name="travel_date" value="{{ values.travel_date }}">
+          {% if errors.travel_date %}<p class="error">{{ errors.travel_date }}</p>{% endif %}
+          <span class="fineprint">Pick a date, then press “Update the itemised quote” to see the breakdown.</span>
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label for="pickup_point">Pickup point</label>
+          <select id="pickup_point" name="pickup_point">
+            <option value="">Where should we collect you?</option>
+            {% for point in pickup_points %}
+            <option value="{{ point }}" {% if values.pickup_point == point %}selected{% endif %}>{{ point }}</option>
+            {% endfor %}
+          </select>
+          {% if errors.pickup_point %}<p class="error">{{ errors.pickup_point }}</p>{% endif %}
+          <span class="fineprint">So the transfers in your itinerary start in the right place.</span>
+        </div>
+
+        <div class="field">
+          <label for="room_type">Preferred room type</label>
+          <select id="room_type" name="room_type">
+            {% for room in room_types %}
+            <option value="{{ room }}" {% if values.room_type == room %}selected{% endif %}>{{ room }}</option>
+            {% endfor %}
+          </select>
+          <span class="fineprint">We'll match this to what each camp or lodge has free.</span>
+        </div>
+      </div>
+
+      <div class="row-2">
+        <div class="field">
+          <label for="promo_code">Promo code <span class="fineprint">(optional)</span></label>
+          <input type="text" id="promo_code" name="promo_code" value="{{ values.promo_code }}"
+                 placeholder="JULY10" autocomplete="off" autocapitalize="characters">
+          {% if errors.promo_code %}<p class="error">{{ errors.promo_code }}</p>{% endif %}
+          <span class="fineprint">Any discount appears as its own line in the quote.</span>
+        </div>
+      </div>
+
+      <div class="row-3">
+        <div class="field">
+          <label for="adults">Adults</label>
+          <input type="number" id="adults" name="adults" min="1" max="40" value="{{ values.adults }}">
+          {% if errors.adults %}<p class="error">{{ errors.adults }}</p>{% endif %}
+        </div>
+        <div class="field">
+          <label for="children">Children (under 12)</label>
+          <input type="number" id="children" name="children" min="0" max="20" value="{{ values.children }}">
+          {% if errors.children %}<p class="error">{{ errors.children }}</p>{% endif %}
+        </div>
+        <div class="field">
+          <label for="residency">Rates for</label>
+          <select id="residency" name="residency">
+            <option value="resident" {% if values.residency == 'resident' %}selected{% endif %}>Kenya resident (KES)</option>
+            <option value="international" {% if values.residency == 'international' %}selected{% endif %}>International visitor (USD)</option>
+          </select>
+        </div>
+      </div>
+
+      <fieldset>
+        <legend>Your details</legend>
+        <div class="row-2">
+          <div class="field">
+            <label for="full_name">Full name</label>
+            <input type="text" id="full_name" name="full_name" value="{{ values.full_name }}" placeholder="As it appears on your ID or passport" autocomplete="name">
+            {% if errors.full_name %}<p class="error">{{ errors.full_name }}</p>{% endif %}
+          </div>
+          <div class="field">
+            <label for="email">Email</label>
+            <input type="email" id="email" name="email" value="{{ values.email }}" placeholder="you@example.com" autocomplete="email">
+            {% if errors.email %}<p class="error">{{ errors.email }}</p>{% endif %}
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="phone">Phone / WhatsApp</label>
+            <input type="tel" id="phone" name="phone" value="{{ values.phone }}" placeholder="+254 7xx xxx xxx" autocomplete="tel">
+            {% if errors.phone %}<p class="error">{{ errors.phone }}</p>{% endif %}
+          </div>
+          <div class="field">
+            <label for="country">Where are you travelling from?</label>
+            <input type="text" id="country" name="country" value="{{ values.country }}" placeholder="Nairobi, London, Dubai…" autocomplete="country-name">
+          </div>
+        </div>
+      </fieldset>
+
+      <div class="field">
+        <label for="notes">Anything else we should know?</label>
+        <textarea id="notes" name="notes" rows="4" placeholder="Honeymoon, dietary needs, mobility, budget, number of nights, anything at all.">{{ values.notes }}</textarea>
+      </div>
+
+      <button class="btn btn-block" type="submit">Send my booking request</button>
+      <button class="btn btn-ghost btn-block" type="submit" formmethod="get"
+              formaction="{{ url_for('book') }}">Update the itemised quote</button>
+      <p class="fineprint center">No payment taken now. We reply with a quote and itinerary within 24 hours.</p>
+    </form>
+
+    <aside class="summary">
+      <h3>{% if engine_quote and engine_quote.lines %}Your itemised quote{% else %}Your estimate{% endif %}</h3>
+      <div class="summary-pkg">
+        <p class="summary-name" id="sum-name">{{ selected_package.name if selected_package else 'Choose a package' }}</p>
+        <p class="summary-meta" id="sum-meta">{{ selected_package.duration if selected_package else 'Flights, SGR and custom trips are quoted individually.' }}</p>
+      </div>
+      <dl class="summary-list">
+        <div><dt>Adults</dt><dd id="sum-adults">{{ values.adults }}</dd></div>
+        <div><dt>Children</dt><dd id="sum-children">{{ values.children }}</dd></div>
+        <div><dt>Rates</dt><dd id="sum-currency">{{ 'International (USD)' if values.residency == 'international' else 'Kenya resident (KES)' }}</dd></div>
+      </dl>
+
+      {% if engine_quote and engine_quote.lines %}
+      <table class="quote-table">
+        <thead>
+          <tr><th>Included</th><th>Qty</th><th>{{ engine_quote.currency }}</th></tr>
+        </thead>
+        <tbody>
+          {% for line in engine_quote.lines %}
+          <tr{% if line.type == 'DISCOUNT' %} class="quote-discount"{% endif %}>
+            <td>{{ line.label }}</td>
+            <td>{{ line.quantity }}</td>
+            <td>{{ '{:,.2f}'.format(line.amount) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <div class="summary-total">
+        <span>Total</span>
+        <strong>{{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.total) }}</strong>
+        <small>
+          Deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}
+          · balance due {{ engine_quote.totals.balance_due_at|due_when }}
+        </small>
+      </div>
+      <p class="quote-meta">
+        {{ engine_quote.stay.nights }} night{{ '' if engine_quote.stay.nights == 1 else 's' }} ·
+        {{ engine_quote.party.adults }} adult{{ '' if engine_quote.party.adults == 1 else 's' }}{% if engine_quote.party.children %} · {{ engine_quote.party.children }} child{{ '' if engine_quote.party.children == 1 else 'ren' }}{% endif %} ·
+        park fees {{ engine_quote.fees_mode|lower }}.
+        Quote {{ engine_quote.reference }}.
+      </p>
+      <p class="fineprint">Priced by our quote engine for these exact dates. We confirm availability in writing before you pay anything.</p>
+      {% elif engine_quote and engine_quote.error %}
+      <div class="summary-total">
+        <span>Estimated total</span>
+        <strong>Quote on request</strong>
+        <small>
+          {{ engine_quote.error.detail or engine_quote.error.code }}
+          Send the request and a specialist will price it by hand.
+        </small>
+      </div>
+      {% elif selected_package %}
+      <div class="summary-total">
+        <span>Estimated total</span>
+        <strong>{{ quote_kes|kes if quote_kes else '—' }}</strong>
+        <small>{% if quote_usd %}≈ {{ quote_usd|usd }} · {% endif %}add your travel date and update to see the itemised quote.</small>
+      </div>
+      <p class="fineprint">From-price estimate only, per person sharing. The itemised quote replaces it once you pick a date.</p>
+      {% else %}
+      <div class="summary-total">
+        <span>Estimated total</span>
+        <strong>On request</strong>
+        <small>Flights, SGR seats, transfers and custom trips are priced individually.</small>
+      </div>
+      {% endif %}
+      <ul class="plain box-list">
+        <li>✔ No payment to enquire</li>
+        <li>✔ 30% deposit to confirm</li>
+        <li>✔ Real people, not bots</li>
+      </ul>
+    </aside>
+  </div>
+</section>
+
+<script>
+  // The itemised quote is priced server-side by the engine; this script only
+  // shows the package picker for package enquiries and hides it for the rest.
+  (function () {
+    var packageField = document.getElementById('package-field');
+    var radios = document.querySelectorAll('input[name="service"]');
+    function sync() {
+      var service = 'package';
+      for (var i = 0; i < radios.length; i++) {
+        if (radios[i].checked) service = radios[i].value;
+      }
+      packageField.style.display = service === 'package' ? '' : 'none';
+    }
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', sync);
+    }
+    sync();
+  })();
+</script>
+{% endblock %}

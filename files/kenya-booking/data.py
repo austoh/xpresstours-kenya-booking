@@ -1,0 +1,410 @@
+"""Content for the XpressTours booking site.
+
+Prices are *from* rates per person sharing.
+KES = Kenyan resident / citizen rate, USD = international visitor rate.
+"""
+
+import os
+
+PACKAGES = [
+    {
+        "slug": "maasai-mara",
+        "variant": "MARA-3D2N-ROAD-4X4",
+        "nights": 2,
+        "name": "Maasai Mara National Reserve",
+        "region": "Narok, Rift Valley",
+        "tagline": "The Greatest Show on Earth — and you have a front-row seat.",
+        "duration": "3 days / 2 nights",
+        "image": "mara.jpg",
+        "kes": 34500,
+        "usd": 690,
+        "alt": "Two lions at sunrise on the Maasai Mara plains",
+        "summary": "Big Five game drives, the Great Migration and balloon safaris on Kenya's most famous plains.",
+        "blurb": (
+            "Between July and October the Mara becomes the stage for the Great Migration: more "
+            "than a million wildebeest and zebra thundering across the plains, with lions, cheetahs "
+            "and leopards never far behind. But the Mara is extraordinary in every month — big cat "
+            "density that borders on unfair, balloon flights over a sea of gold at dawn, and Maasai "
+            "communities whose hospitality is as much a part of the trip as the wildlife."
+        ),
+        "highlights": [
+            "Big Five game drives with resident Maasai guide-trackers",
+            "Great Migration river crossings (Jul–Oct) at the Mara River",
+            "Sunrise hot-air balloon safari with bush breakfast",
+            "Optional Maasai village visit and cultural exchange",
+            "3, 4 and 5-day road or fly-in options",
+        ],
+        "best_time": "Jul–Oct for the migration · Jan–Mar for big cats and calving",
+        "badge": "Most booked",
+    },
+    {
+        "slug": "diani-mombasa",
+        "variant": "DIANI-4D3N-SGR",
+        "nights": 3,
+        "name": "Diani Beach & Mombasa",
+        "region": "Kwale & Mombasa, Coast",
+        "tagline": "Barefoot luxury, 30 kilometres of white sand, and the Indian Ocean doing its best work.",
+        "duration": "4 days / 3 nights",
+        "image": "diani.jpg",
+        "kes": 27900,
+        "usd": 470,
+        "alt": "Aerial view of Diani Beach with a sailing dhow",
+        "summary": "White sand, reef-protected lagoons, SGR or flight packages and a Swahili old town to explore.",
+        "blurb": (
+            "Diani is regularly voted Africa's leading beach destination — powder-white sand, "
+            "turquoise water, and a reef that keeps the lagoon calm enough to swim in at any age. "
+            "Mombasa adds the history: Fort Jesus, the old town's carved doors and spice-scented "
+            "alleys, and a coastline of dhow cruises and seafood grills. Best of all, it's an easy "
+            "run from Nairobi on the SGR — or a one-hour flight if you'd rather save the day for the beach."
+        ),
+        "highlights": [
+            "SGR or direct flight packages with all transfers included",
+            "Snorkelling, kitesurfing, deep-sea fishing and dhow sunset cruises",
+            "Wasini Island & Kisite-Mpunguti marine park day trip",
+            "Mombasa old town and Fort Jesus heritage tour",
+            "Beach resorts, boutique hotels and private villas",
+        ],
+        "best_time": "Dec–Mar and Jul–Oct for calm seas and clear water",
+        "badge": "SGR included",
+    },
+    {
+        "slug": "amboseli",
+        "variant": "AMBOSELI-3D2N-ROAD",
+        "nights": 2,
+        "name": "Amboseli National Park",
+        "region": "Kajiado, Southern Kenya",
+        "tagline": "Elephants the size of the sky, with Kilimanjaro as the backdrop.",
+        "duration": "3 days / 2 nights",
+        "image": "amboseli.jpg",
+        "kes": 24900,
+        "usd": 520,
+        "alt": "Elephant herd beneath Mount Kilimanjaro in Amboseli National Park",
+        "summary": "Big-tusker elephant families in open country, with Africa's highest mountain on the horizon.",
+        "blurb": (
+            "Amboseli is where Kenya's postcards come from. Nowhere else do you get this close to "
+            "big-tusker elephant families in open country with Africa's highest mountain filling the "
+            "horizon. The park's swamps, fed by snowmelt from Kilimanjaro, pull in hippo, buffalo and "
+            "predators — and the light at dawn and dusk here is the reason photographers keep coming back."
+        ),
+        "highlights": [
+            "Iconic elephant families including some of Africa's last great tuskers",
+            "Kilimanjaro views at sunrise and sunset",
+            "Observation Hill panoramas and Maasai community visits",
+            "Over 400 recorded bird species",
+            "2 and 3-night road or fly-in packages from Nairobi",
+        ],
+        "best_time": "Jun–Oct and Jan–Feb for the clearest mountain views",
+        "badge": None,
+    },
+    {
+        "slug": "nakuru-naivasha",
+        "variant": "NAKURU-3D2N-ROAD",
+        "nights": 2,
+        "name": "Lake Nakuru & Lake Naivasha",
+        "region": "Rift Valley",
+        "tagline": "Rift Valley lakes, pink horizons, and Hell's Gate on two wheels.",
+        "duration": "3 days / 2 nights",
+        "image": "nakuru.jpg",
+        "kes": 21500,
+        "usd": 430,
+        "alt": "Flamingos in flight over Lake Nakuru with the Rift Valley escarpment behind",
+        "summary": "Rhino country, flamingo lakes and a cycling safari through Hell's Gate gorge.",
+        "blurb": (
+            "Two lakes, two completely different moods. Nakuru is a rhino stronghold — black and "
+            "white rhino, Rothschild's giraffe and tree-climbing lions inside a compact park that's "
+            "perfect for a short escape. Naivasha is the relaxed one: boat rides past hippo and fish "
+            "eagles, Crescent Island walks among grazing wildlife, and Hell's Gate, where you can "
+            "cycle between cliffs and hike the gorge that inspired The Lion King."
+        ),
+        "highlights": [
+            "Rhino tracking in Lake Nakuru National Park",
+            "Flamingo and birdlife along the Rift Valley soda lakes",
+            "Boat safari and Crescent Island walking safari on Naivasha",
+            "Hell's Gate cycling safari and Ol Njorowa gorge walk",
+            "Weekend-friendly, 2.5 hours from Nairobi",
+        ],
+        "best_time": "Year-round · best birdlife Nov–Mar",
+        "badge": "Best weekend",
+    },
+    {
+        "slug": "samburu",
+        "variant": "SAMBURU-4D3N-ROAD",
+        "nights": 3,
+        "name": "Samburu National Reserve",
+        "region": "Samburu, Northern Kenya",
+        "tagline": "The north, where the animals are as unusual as the landscape.",
+        "duration": "4 days / 3 nights",
+        "image": "samburu.jpg",
+        "kes": 37500,
+        "usd": 780,
+        "alt": "Reticulated giraffe in Samburu National Reserve",
+        "summary": "The Samburu Special Five, riverine elephant herds and a culture unlike anywhere else.",
+        "blurb": (
+            "Cross the Equator and Kenya changes. Samburu is dry, dramatic and quietly wild — doum "
+            "palms along the Ewaso Ng'iro river, red dust, and the Samburu Special Five: Grevy's "
+            "zebra, reticulated giraffe, gerenuk, Beisa oryx and Somali ostrich, found almost nowhere "
+            "else in the country. Elephant herds here are famously relaxed, lions follow the river, "
+            "and the Samburu people remain among the most striking cultures in East Africa."
+        ),
+        "highlights": [
+            "Samburu Special Five and big cat tracking along the river",
+            "Cultural visits with Samburu communities and the singing wells",
+            "Combine with Ol Pejeta for rhino and chimpanzee sanctuaries",
+            "Small, intimate camps with excellent guides",
+            "3-night packages, road or fly-in via Nairobi",
+        ],
+        "best_time": "Jun–Oct and Dec–Mar · dry season game viewing",
+        "badge": None,
+    },
+    {
+        "slug": "mount-kenya-laikipia",
+        "variant": "MK-LAIKIPIA-4D3N-ROAD",
+        "nights": 3,
+        "name": "Mount Kenya & Laikipia",
+        "region": "Central Highlands",
+        "tagline": "Summit the second-highest mountain in Africa. Or just admire it from a very good chair.",
+        "duration": "4 days / 3 nights",
+        "image": "mount-kenya.jpg",
+        "kes": 44000,
+        "usd": 940,
+        "alt": "Mount Kenya peaks at sunrise above the moorland",
+        "summary": "Point Lenana summit treks and private conservancies with rhino, horse and camel safaris.",
+        "blurb": (
+            "Point Lenana sits at 4,985 metres — a non-technical summit that rewards hikers with a "
+            "sunrise above the clouds and a story they'll tell for years. Below the peaks, Laikipia is "
+            "Kenya's conservation heartland: vast private conservancies where rhino, elephant and wild "
+            "dog are protected, and where you can track wildlife on foot, on horseback or from a camel. "
+            "This is safari for people who'd rather do than drive."
+        ),
+        "highlights": [
+            "4–5 day Sirimon or Chogoria summit treks with guides and porters",
+            "Day hikes, forest walks and high-altitude acclimatisation",
+            "Laikipia conservancy safaris: rhino tracking, horse and camel safaris",
+            "Luxury lodges and eco-camps on private conservancies",
+            "Community and conservation experiences",
+        ],
+        "best_time": "Jan–Feb and Jun–Oct for trekking conditions",
+        "badge": "For adventurers",
+    },
+    {
+        "slug": "lamu",
+        "variant": "LAMU-4D3N-FLY",
+        "nights": 3,
+        "name": "Lamu Island",
+        "region": "Lamu, North Coast",
+        "tagline": "Seven hundred years of Swahili history, and no cars to interrupt it.",
+        "duration": "4 days / 3 nights",
+        "image": "lamu.jpg",
+        "kes": 29500,
+        "usd": 560,
+        "alt": "Dhow sailing past Shela beach on Lamu Island at sunset",
+        "summary": "A UNESCO stone town, dhow cruises and the kind of quiet you can't book anywhere else.",
+        "blurb": (
+            "Lamu is Kenya's slowest place, and that is the entire point. Donkeys and dhows do the "
+            "moving here. Lamu Old Town is a UNESCO World Heritage Site of coral-stone houses, carved "
+            "doors and shaded courtyards, backed by the endless white sand of Shela beach. Days go: "
+            "swim, sail, eat seafood, repeat. Add a sunset dhow cruise and you'll understand why people "
+            "arrive for three nights and stay for ten."
+        ),
+        "highlights": [
+            "Lamu Old Town heritage walk and Swahili architecture",
+            "Sunset and full-day dhow cruises with snorkelling",
+            "Shela beach and Takwa ruins excursion",
+            "Boutique guesthouses and private Swahili house rentals",
+            "Flights from Nairobi Wilson via Manda, with boat transfers",
+        ],
+        "best_time": "Jun–Oct and Dec–Mar · avoid the long rains in April–May",
+        "badge": "Honeymoon favourite",
+    },
+    {
+        "slug": "nairobi",
+        "variant": "NAIROBI-1D-DAY",
+        "nights": 0,
+        "name": "Nairobi",
+        "region": "Nairobi County",
+        "tagline": "The only capital city with a national park in its backyard.",
+        "duration": "1 day",
+        "image": "nairobi.jpg",
+        "kes": 6900,
+        "usd": 115,
+        "alt": "Rothschild's giraffe at the Giraffe Centre with Nairobi in the background",
+        "summary": "Rhino against a skyline, hand-fed giraffe and Karen Blixen — perfect as a first or last day.",
+        "blurb": (
+            "Give Nairobi a day and it gives you rhino against a skyline of towers. Nairobi National "
+            "Park sits minutes from the city centre — lions, giraffe and black rhino with office blocks "
+            "on the horizon. Pair it with the Giraffe Centre, where you hand-feed Rothschild's giraffe "
+            "at eye level, and the Karen Blixen Museum, the farmhouse where Out of Africa was written. "
+            "It's the perfect first or last day in Kenya, and it works beautifully as a layover."
+        ),
+        "highlights": [
+            "Half or full-day Nairobi National Park game drive",
+            "Giraffe Centre, Sheldrick elephant orphanage and Karen Blixen Museum",
+            "Nairobi city tour: KICC, Maasai Market, Kazuri beads",
+            "Layover and transit packages with airport transfers",
+            "Private vehicle and guide with flexible start times",
+        ],
+        "best_time": "Year-round · book ahead for the elephant orphanage",
+        "badge": "Layover friendly",
+    },
+]
+
+PACKAGE_BY_SLUG = {p["slug"]: p for p in PACKAGES}
+
+SERVICES = [
+    {"slug": "package", "label": "A safari package", "note": "One of the trips below"},
+    {"slug": "flight", "label": "Domestic flight", "note": "Wilson to the Mara, Diani, Lamu & more"},
+    {"slug": "international", "label": "International flight", "note": "Into Nairobi or Mombasa"},
+    {"slug": "sgr", "label": "SGR train ticket", "note": "Nairobi–Mombasa or Nairobi–Kisumu"},
+    {"slug": "transfer", "label": "Airport transfer", "note": "Private, meet-and-greet at JKIA"},
+    {"slug": "custom", "label": "Custom itinerary", "note": "Honeymoon, group or multi-stop"},
+]
+
+SERVICE_BY_SLUG = {s["slug"]: s for s in SERVICES}
+
+INCLUDED = [
+    "Accommodation in the lodges or camps described",
+    "Meals as specified on your itinerary",
+    "Park and conservancy fees at your resident or non-resident rate",
+    "Professional driver-guide and safari vehicle with a window seat",
+    "Bottled water on all game drives",
+    "24/7 support from our team in Kenya",
+]
+
+NOT_INCLUDED = [
+    "International flights, visas and travel insurance",
+    "Drinks, tips and items of a personal nature",
+    "Optional extras such as the balloon safari",
+    "Single supplements and peak-season surcharges",
+]
+
+FAQS = [
+    (
+        "Do I pay a deposit to book?",
+        "No payment is taken on this form. We reply with a full quote and itinerary first, then "
+        "confirm your booking with a 30% deposit and the balance due 30 days before travel.",
+    ),
+    (
+        "Can Kenyan residents pay in shillings?",
+        "Yes. Resident rates are quoted in KES and use citizen/resident park fees — bring your ID or "
+        "work permit to the gate. International visitors are quoted in USD with non-resident fees included.",
+    ),
+    (
+        "How early should I book the SGR or a flight?",
+        "SGR seats and Mara airstrip flights sell out weeks ahead in peak season. Book 4–6 weeks out "
+        "for the best choice of departure, and 3 months ahead for July to October.",
+    ),
+    (
+        "Are the prices per person?",
+        "Yes — all prices shown are from-rates per person sharing a room. Children under 12 travel at "
+        "60% of the adult rate on most packages.",
+    ),
+    (
+        "What if my dates change?",
+        "Tell us as early as you can. Flights and SGR tickets follow airline and Kenya Railways rules; "
+        "safari lodges are usually flexible up to 45 days before travel.",
+    ),
+]
+
+WHY_US = [
+    ("Local expertise", "Kenyan guides and destination specialists — we've slept in the camps we sell."),
+    ("Transparent pricing", "Park fees included, no surprises at the gate, resident and visitor rates shown side by side."),
+    ("One team, one invoice", "Flights, SGR, transfers and safari booked together so nothing falls between the gaps."),
+    ("Real 24/7 support", "A human on WhatsApp from the moment you land until the moment you fly home."),
+]
+
+STEPS = [
+    ("01", "Tell us your dates", "Pick a package or just send us the shape of your trip. It takes two minutes."),
+    ("02", "Get a real itinerary", "A specialist replies within 24 hours with a day-by-day plan and a fixed quote."),
+    ("03", "Pay and travel", "Confirm with a 30% deposit. We ticket everything and meet you at the airport."),
+]
+
+
+# Three photographs per destination: the existing hero image plus two scenes
+# that show something different about the place.
+GALLERY = {
+    "maasai-mara": [
+        {"image": "mara-1.jpg", "alt": "Hot air balloon over the Maasai Mara at sunrise",
+         "caption": "Balloon safari at first light"},
+        {"image": "mara-2.jpg", "alt": "Wildebeest crossing the Mara River",
+         "caption": "River crossings, July to October"},
+    ],
+    "diani-mombasa": [
+        {"image": "diani-1.jpg", "alt": "Palm trees and loungers on Diani Beach",
+         "caption": "Barefoot afternoons on Diani"},
+        {"image": "diani-2.jpg", "alt": "Kitesurfer on turquoise water off Diani",
+         "caption": "Kitesurfing, snorkelling, dhow cruises"},
+    ],
+    "amboseli": [
+        {"image": "amboseli-1.jpg", "alt": "Elephant mother and calf in Amboseli",
+         "caption": "Families with calves, up close"},
+        {"image": "amboseli-2.jpg", "alt": "Maasai guide beside a safari vehicle below Kilimanjaro",
+         "caption": "Guide-trackers who read the plains"},
+    ],
+    "nakuru-naivasha": [
+        {"image": "nakuru-1.jpg", "alt": "White rhino grazing in Lake Nakuru National Park",
+         "caption": "Rhino country"},
+        {"image": "nakuru-2.jpg", "alt": "Cyclists in the gorge at Hell's Gate",
+         "caption": "Hell's Gate by bicycle"},
+    ],
+    "samburu": [
+        {"image": "samburu-1.jpg", "alt": "Grevy's zebra in Samburu",
+         "caption": "Grevy's zebra, one of the Special Five"},
+        {"image": "samburu-2.jpg", "alt": "Samburu community at a singing well",
+         "caption": "Singing wells and Samburu hospitality"},
+    ],
+    "mount-kenya-laikipia": [
+        {"image": "mount-kenya-1.jpg", "alt": "Hikers on the Mount Kenya summit ridge at sunrise",
+         "caption": "Point Lenana, 4,985 m"},
+        {"image": "mount-kenya-2.jpg", "alt": "Horseback safari on the Laikipia plateau",
+         "caption": "Laikipia on horseback"},
+    ],
+    "lamu": [
+        {"image": "lamu-1.jpg", "alt": "Carved doors and alley in Lamu Old Town",
+         "caption": "Seven centuries of Swahili stone town"},
+        {"image": "lamu-2.jpg", "alt": "White sand and palms at Shela beach, Lamu",
+         "caption": "Shela beach, no cars, no hurry"},
+    ],
+    "nairobi": [
+        {"image": "nairobi-1.jpg",
+         "alt": "The Kenyatta International Convention Centre tower above its plaza in Nairobi city centre",
+         "caption": "KICC and the city centre",
+         "credit": "Photo: Francis Akuka / Wikimedia Commons (CC0)"},
+        {"image": "nairobi-2.jpg", "alt": "Baby elephants at the Sheldrick Wildlife Trust",
+         "caption": "Elephant orphanage, 11am daily"},
+    ],
+}
+
+_IMG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "img")
+for _pkg in PACKAGES:
+    # Only offer photos that are actually on disk, so a missing file never
+    # shows a broken tile.
+    _pkg["gallery"] = [
+        photo
+        for photo in GALLERY.get(_pkg["slug"], [])
+        if os.path.exists(os.path.join(_IMG_DIR, photo["image"]))
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Booking form choices — kept here so the form, the stored record and the
+# team's emails all speak the same language.
+PICKUP_POINTS = [
+    "JKIA — Nairobi airport (arrivals)",
+    "Wilson Airport — Nairobi",
+    "Nairobi hotel or residence",
+    "SGR Nairobi Terminus",
+    "Moi International Airport — Mombasa",
+    "Ukunda / Diani airstrip",
+    "Namanga border post",
+    "Not sure yet — advise me",
+]
+
+ROOM_TYPES = [
+    "No preference",
+    "Single room",
+    "Double — one big bed",
+    "Twin — two beds",
+    "Triple room",
+    "Family room (2 adults + children)",
+    "Suite",
+]

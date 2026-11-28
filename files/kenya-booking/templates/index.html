@@ -1,0 +1,172 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="hero" style="--hero:url('{{ url_for('static', filename='img/hero.jpg') }}'); --hero-sm:url('{{ url_for('static', filename='img/hero-sm.jpg') }}')">
+  <div class="wrap hero-inner">
+    <p class="eyebrow">Kenya · ticketing &amp; tours</p>
+    <h1>Your Kenya<br>Starts Here.</h1>
+    <p class="lede">Flights. SGR. Safaris. One trusted team from the moment you land — or the moment you decide to go. Magical Kenya, ticketed properly and travelled beautifully.</p>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('book') }}">Plan my trip</a>
+      <a class="btn btn-ghost" href="{{ url_for('tickets') }}">Book a flight or SGR ticket</a>
+    </div>
+    <ul class="trust-chips">
+      <li>Licensed ticketing agent</li>
+      <li>Hand-picked camps</li>
+      <li>24/7 real humans</li>
+      <li>4,000+ travellers hosted</li>
+    </ul>
+  </div>
+
+  <form class="quick-search wrap" action="{{ url_for('book') }}" method="get">
+    <div class="field">
+      <label for="qs-package">Where to?</label>
+      <select id="qs-package" name="package">
+        <option value="">Anywhere — surprise me</option>
+        {% for p in packages %}
+          <option value="{{ p.slug }}">{{ p.name }}</option>
+        {% endfor %}
+      </select>
+    </div>
+    <div class="field">
+      <label for="qs-adults">Travellers</label>
+      <select id="qs-adults" name="adults">
+        <option value="1">1 traveller</option>
+        <option value="2" selected>2 travellers</option>
+        <option value="3">3 travellers</option>
+        <option value="4">4 travellers</option>
+        <option value="5">5+ travellers</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="qs-residency">Rates for</label>
+      <select id="qs-residency" name="residency">
+        <option value="resident">Kenya resident (KES)</option>
+        <option value="international">International visitor (USD)</option>
+      </select>
+    </div>
+    <button class="btn" type="submit">Check availability</button>
+  </form>
+</section>
+
+<section class="stat-band">
+  <div class="wrap stat-grid">
+    <div><strong>8</strong><span>signature destinations</span></div>
+    <div><strong>24h</strong><span>quote turnaround</span></div>
+    <div><strong>30%</strong><span>deposit to confirm</span></div>
+    <div><strong>24/7</strong><span>support in country</span></div>
+  </div>
+</section>
+
+<section class="section" id="destinations">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Where to go</p>
+      <h2>Eight places that will ruin every other holiday for you</h2>
+      <p class="lede">Coral reefs and snow-capped peaks. Elephant herds under Kilimanjaro and thousand-year-old Swahili stone towns. Choose one, or let us string them together.</p>
+    </div>
+
+    <div class="grid cards">
+      {% for p in packages %}
+      <article class="card">
+        <a class="card-media" href="{{ url_for('package_detail', slug=p.slug) }}">
+          <img src="{{ url_for('static', filename='img/sm/' ~ p.image) }}"
+               srcset="{{ url_for('static', filename='img/sm/' ~ p.image) }} 640w, {{ url_for('static', filename='img/md/' ~ p.image) }} 960w, {{ url_for('static', filename='img/' ~ p.image) }} 1248w"
+               sizes="(max-width: 640px) 92vw, (max-width: 1100px) 44vw, 300px"
+               alt="{{ p.alt }}" loading="lazy" decoding="async" width="1248" height="832">
+          {% if p.badge %}<span class="badge">{{ p.badge }}</span>{% endif %}
+          <span class="card-duration">{{ p.duration }}</span>
+        </a>
+        <div class="card-body">
+          <p class="card-region">{{ p.region }}</p>
+          <h3><a href="{{ url_for('package_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
+          <p class="card-copy">{{ p.summary }}</p>
+          <div class="price-row">
+            <div>
+              <span class="price-label">Residents, from</span>
+              <span class="price">{{ p.kes|kes }}</span>
+            </div>
+            <div>
+              <span class="price-label">International, from</span>
+              <span class="price">{{ p.usd|usd }}</span>
+            </div>
+          </div>
+          <div class="card-actions">
+            <a class="btn btn-small" href="{{ url_for('book', package=p.slug) }}">Book this trip</a>
+            <a class="link" href="{{ url_for('package_detail', slug=p.slug) }}">Details</a>
+          </div>
+          <p class="fineprint">per person sharing · park fees included</p>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section section-sand" id="how">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">How it works</p>
+      <h2>Booked in three steps, no card required</h2>
+    </div>
+    <div class="grid steps">
+      {% for number, title, text in steps %}
+      <div class="step">
+        <span class="step-number">{{ number }}</span>
+        <h3>{{ title }}</h3>
+        <p class="muted">{{ text }}</p>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="center"><a class="btn" href="{{ url_for('book') }}">Start my booking</a></p>
+  </div>
+</section>
+
+<section class="section band-dark">
+  <div class="wrap band-grid">
+    <div>
+      <p class="eyebrow light">More than safari</p>
+      <h2>Flights. Trains. Transfers. Sorted.</h2>
+      <p class="lede">Tell us where you're going. We'll handle the boring part — and make sure nothing on your itinerary has a gap in it.</p>
+      <a class="btn btn-light" href="{{ url_for('tickets') }}">See ticketing &amp; transfers</a>
+    </div>
+    <ul class="plain tick-list">
+      <li><span>✈️</span> Domestic flights — Wilson to the Mara, Diani, Lamu &amp; beyond</li>
+      <li><span>🌍</span> International flights into Nairobi &amp; Mombasa</li>
+      <li><span>🚄</span> SGR tickets — Nairobi–Mombasa &amp; Nairobi–Kisumu</li>
+      <li><span>🚐</span> Airport transfers with meet-and-greet at JKIA</li>
+      <li><span>💍</span> Honeymoons, groups and custom itineraries</li>
+    </ul>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Why book with us</p>
+      <h2>Kenya is our backyard</h2>
+      <p class="lede">We're Kenyan, we live here, and we've slept in the camps we sell. That means the guide who knows where the leopard is denning this week, the camp that's genuinely good for a five-year-old, and the SGR departure that won't leave you sprinting down the platform.</p>
+    </div>
+    <div class="grid why">
+      {% for title, text in why_us %}
+      <div class="why-item">
+        <h3>{{ title }}</h3>
+        <p class="muted">{{ text }}</p>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+
+<section class="section cta-band">
+  <div class="wrap center">
+    <h2>Ready when you are.</h2>
+    <p class="lede">Send us your dates, your people and your budget. We'll take it from there.</p>
+    <div class="hero-actions center-actions">
+      <a class="btn" href="{{ url_for('book') }}">Get my free quote</a>
+      <a class="btn btn-ghost" href="https://wa.me/254793847917" target="_blank" rel="noopener">WhatsApp us</a>
+    </div>
+    <p class="fineprint">Quotes within 24 hours · pay in KES, USD or by card</p>
+  </div>
+</section>
+{% endblock %}

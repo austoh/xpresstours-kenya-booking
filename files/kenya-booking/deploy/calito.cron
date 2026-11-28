@@ -1,0 +1,25 @@
+# Calito Tours scheduled work.
+#
+# Install with  ./deploy/install-cron.sh  (it fills in PROJECT for you), or copy
+# this file's lines into `crontab -e` and edit the path.
+#
+# The jobs load .env themselves — no shell `source` of .env, because a value with
+# spaces or angle brackets (SMTP_FROM) stops bash part-way through the file.
+
+SHELL=/bin/bash
+PROJECT=/path/to/kenya-booking
+
+# 02:15 — one compressed dump a day, kept in backups/
+15 2 * * * $PROJECT/deploy/backup.sh >> $PROJECT/logs/backup.log 2>&1
+
+# 02:30 — delete dumps older than 14 days
+30 2 * * * find $PROJECT/backups -name 'calito-*.dump' -mtime +14 -delete
+
+# every 15 minutes — chase unpaid deposits (skipped when email isn't configured)
+*/15 * * * * cd $PROJECT && ./.venv/bin/python app.py --reminders >> $PROJECT/logs/reminders.log 2>&1
+
+# every 10 minutes — retire OPEN quotes that have expired
+*/10 * * * * cd $PROJECT && ./.venv/bin/python quote_expiry.py >> $PROJECT/logs/quotes.log 2>&1
+
+# 10:20 daily — pull the CBK USD→KES daily mean (safe to re-run; it skips days it has)
+20 10 * * * cd $PROJECT && ./.venv/bin/python fx_job.py >> $PROJECT/logs/fx.log 2>&1

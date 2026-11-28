@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img">
+  <title>XpressTours</title>
+  <circle cx="32" cy="32" r="32" fill="#1f4634"/>
+  <circle cx="32" cy="32" r="28.4" fill="none" stroke="#d9a441" stroke-opacity="0.5" stroke-width="1.1"/>
+  <g stroke="#eebc56" stroke-width="2.2" stroke-linecap="round">
+    <path d="M32 24.5 V18.5"/>
+    <path d="M40.2 27.4 L43.8 23.2"/>
+    <path d="M23.8 27.4 L20.2 23.2"/>
+  </g>
+  <path d="M18.5 41.5 A13.5 13.5 0 0 1 45.5 41.5 Z" fill="#eebc56"/>
+  <path d="M9.5 41.5 H54.5" stroke="#fbf8f1" stroke-width="2.4" stroke-linecap="round"/>
+  <path d="M14 47.5 H50" stroke="#fbf8f1" stroke-opacity="0.55" stroke-width="2.2" stroke-linecap="round"/>
+  <path d="M19 53.2 H45" stroke="#fbf8f1" stroke-opacity="0.32" stroke-width="2.2" stroke-linecap="round"/>
+</svg>

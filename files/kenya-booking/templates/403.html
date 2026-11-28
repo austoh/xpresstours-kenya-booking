@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block title %}Not allowed · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap center narrow">
+    <p class="eyebrow">Team</p>
+    <h1 class="h2">That part is for the main admin</h1>
+    <p class="muted">
+      {% if actor %}You are signed in as {{ actor.name }}{% if not actor.owner %} ({{ actor.level|capitalize }}){% endif %}. {% endif %}
+      This account can look, but not change this. Ask the main admin if you need it.
+    </p>
+    <p>
+      <a class="btn" href="{{ url_for('admin') }}">Back to booking requests</a>
+    </p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,18 @@
+DEPOSIT PAID — KES 25,960
+----------------------------------------------------
+Reference:         SSK-261126-Q08R
+Received:          26 Nov 2026, 22:58
+Package:           Maasai Mara Safari
+Travel date:       Thursday 10 December 2026
+Travellers:        2 adults + 1 child
+Trip total:        KES 86,520
+Deposit received:  KES 25,960
+M-Pesa receipt:    DEMO0027
+Paid from:         0712345678
+Still owed:        KES 60,560
+Customer:          Achieng Oduor
+Email:             achieng@example.com
+Phone:             +254 712 345 678
+
+Balance due by 10 November 2026.
+Team page: http://localhost:3000/admin

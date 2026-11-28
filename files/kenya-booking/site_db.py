@@ -1,0 +1,255 @@
+"""The site's PostgreSQL connection — one database for bookings and quotes.
+
+Bookings used to live in a local SQLite file beside the app. They now live in
+the engine's own PostgreSQL database, in the spec's ``booking`` table, so a
+booking and the ``quote`` row it was priced from sit in one database and can be
+joined (``booking.quote_id``).
+
+The spec's ``booking`` table models a confirmed stay, while the website takes
+enquiries (some with no travel date, some for a train ticket). A handful of
+site-specific columns are added to it below rather than kept in a second
+database: the service asked for, the site package slug, the country, both
+published totals, the team's pipeline status, the deposit/balance flags, the
+pinned FX snapshot and reminders. Everything the spec already models — the
+contact, the party, the money in minor units, the quote link, ``notes_internal``
+for the team's notes — is written to the spec's own columns.
+
+``payments`` and ``reconciliation_items`` came along too, because money has to
+reference the booking it settled. They keep the shape the site has always used:
+``site_payment`` is the M-Pesa attempt log for the web front end (the spec's
+``payment_intent``/``payment_attempt`` split arrives with the agent tooling), and
+reconciliation items are stored in the spec's ``reconciliation_item`` table with
+the extra columns the callback needs.
+
+Connections are request-scoped (``get_db`` below caches one per Flask request)
+and translate the site's ``?`` placeholders to psycopg's ``%s``. Rows come back
+as plain dicts, which is what the templates and the helpers already expect.
+"""
+
+from __future__ import annotations
+
+import os
+from typing import Any
+
+try:
+    import psycopg
+    from psycopg.rows import dict_row, tuple_row
+except ImportError:  # pragma: no cover - psycopg is required to store anything
+    psycopg = None
+    dict_row = None
+    tuple_row = None
+
+CONNECT_TIMEOUT_SECONDS = 3
+
+
+DatabaseError = psycopg.Error if psycopg is not None else Exception
+
+
+class StoreUnavailable(RuntimeError):
+    """The booking database cannot be reached (no DSN, no psycopg, down)."""
+
+
+def dsn() -> str:
+    return os.environ.get("DATABASE_URL", "").strip()
+
+
+def available() -> bool:
+    return bool(dsn()) and psycopg is not None
+
+
+def connect() -> "Database":
+    """Open a connection to the booking database, or raise ``StoreUnavailable``."""
+    if psycopg is None:
+        raise StoreUnavailable("psycopg is not installed")
+    if not dsn():
+        raise StoreUnavailable("DATABASE_URL is not configured")
+    try:
+        conn = psycopg.connect(
+            dsn(), connect_timeout=CONNECT_TIMEOUT_SECONDS, row_factory=dict_row
+        )
+    except Exception as exc:  # psycopg.Error, DNS, refused socket
+        raise StoreUnavailable(str(exc)[:200]) from exc
+    return Database(conn)
+
+
+class TupleRows:
+    """The pricing engine reads rows by position (``dict(zip(columns, row))``,
+    ``id, reference, expires_at = cursor.fetchone()``). This adapter hands it
+    tuple cursors on the site's dict-row connection, so the promo claim, the
+    quote and the booking are written in one transaction on one connection.
+    """
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def cursor(self, *args, **kwargs):
+        kwargs.setdefault("row_factory", tuple_row)
+        return self.conn.cursor(*args, **kwargs)
+
+
+class Database:
+    """A thin wrapper: ``?`` placeholders in, dictionaries out."""
+
+    def __init__(self, conn):
+        self.conn = conn
+
+    def execute(self, sql: str, params: Any = ()):
+        return self.conn.execute(sql.replace("?", "%s"), params or None)
+
+    def commit(self) -> None:
+        self.conn.commit()
+
+    def rollback(self) -> None:
+        self.conn.rollback()
+
+    def close(self) -> None:
+        self.conn.close()
+
+
+# --------------------------------------------------------------------------- DDL
+# Idempotent: run at every start. Adding columns is cheap and makes an existing
+# database (built from db/schema.sql before the site used it) usable as-is.
+_SCHEMA = """
+CREATE TABLE IF NOT EXISTS site_payment (
+    id                  bigserial PRIMARY KEY,
+    booking_id          uuid REFERENCES booking(id) ON DELETE CASCADE,
+    reference           text NOT NULL,
+    checkout_request_id text,
+    merchant_request_id text,
+    phone               text NOT NULL,
+    amount              bigint NOT NULL,
+    status              text NOT NULL DEFAULT 'pending',
+    result_code         text,
+    result_desc         text,
+    receipt             text,
+    mode                text NOT NULL DEFAULT 'live',
+    receipt_sent        boolean NOT NULL DEFAULT false,
+    purpose             text NOT NULL DEFAULT 'deposit',
+    fx_rate_id          uuid REFERENCES fx_rate(id),
+    fx_rate             numeric(14,6),
+    created_at          timestamptz NOT NULL DEFAULT now(),
+    updated_at          timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS site_payment_reference_idx
+    ON site_payment (reference, id DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS site_payment_checkout_idx
+    ON site_payment (checkout_request_id)
+    WHERE checkout_request_id IS NOT NULL AND checkout_request_id <> '';
+
+-- Named back-office accounts, below the main admin key (see team.py).
+CREATE TABLE IF NOT EXISTS team_user (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    email            citext UNIQUE NOT NULL,
+    full_name        text NOT NULL,
+    password_hash    text NOT NULL,
+    permission_level text NOT NULL DEFAULT 'staff'
+                     CHECK (permission_level IN ('staff', 'manager', 'owner')),
+    is_active        boolean NOT NULL DEFAULT true,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    last_login_at    timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS team_user_active_idx
+    ON team_user (is_active, created_at);
+
+-- Wrong-password counters for the team sign-in form (see team.py). Kept in the
+-- database so a restart cannot hand somebody a fresh set of guesses.
+CREATE TABLE IF NOT EXISTS team_login_attempt (
+    email          citext PRIMARY KEY,
+    failures       int NOT NULL DEFAULT 0,
+    last_failed_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS team_login_attempt_recent_idx
+    ON team_login_attempt (last_failed_at);
+"""
+
+_COLUMNS = """
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS service text NOT NULL DEFAULT 'package';
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS package_slug text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS contact_country text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS total_kes_minor bigint;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS total_usd_minor bigint;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS pipeline_status text NOT NULL DEFAULT 'new';
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS notified boolean NOT NULL DEFAULT false;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS deposit_status text NOT NULL DEFAULT 'unpaid';
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS deposit_kes bigint;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS mpesa_receipt text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS balance_status text NOT NULL DEFAULT 'unpaid';
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS balance_receipt text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS reminder_sent boolean NOT NULL DEFAULT false;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS last_contacted timestamptz;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS quote_snapshot jsonb;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS addons_requested text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS addons_note text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate_id uuid REFERENCES fx_rate(id);
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate numeric(14,6);
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate_source text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate_fetched_at timestamptz;
+
+ALTER TABLE reconciliation_item ADD COLUMN IF NOT EXISTS expected_minor bigint;
+ALTER TABLE reconciliation_item ADD COLUMN IF NOT EXISTS payment_id bigint;
+ALTER TABLE reconciliation_item ADD COLUMN IF NOT EXISTS booking_reference text;
+ALTER TABLE reconciliation_item ADD COLUMN IF NOT EXISTS fx_rate_id uuid REFERENCES fx_rate(id);
+ALTER TABLE reconciliation_item ADD COLUMN IF NOT EXISTS fx_rate numeric(14,6);
+
+ALTER TABLE media_asset ADD COLUMN IF NOT EXISTS package_slug text;
+ALTER TABLE media_asset ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
+ALTER TABLE media_asset ADD COLUMN IF NOT EXISTS is_hero boolean NOT NULL DEFAULT false;
+
+-- Who is doing what for a booked trip, plus the details the driver and the
+-- ticketing desk need. The team fills them in on the booking's briefing page
+-- (see briefings.py) and nothing is filled in automatically.
+ALTER TABLE team_user ADD COLUMN IF NOT EXISTS job_role text NOT NULL DEFAULT 'office';
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS driver_user_id uuid REFERENCES team_user(id) ON DELETE SET NULL;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS ticketing_user_id uuid REFERENCES team_user(id) ON DELETE SET NULL;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS trip_departure_time text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS trip_meet_point text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS trip_program text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS accommodation_note text;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS driver_briefed_at timestamptz;
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS ticketing_briefed_at timestamptz;
+"""
+
+# An enquiry for a transfer or a custom itinerary can arrive without a date;
+# the spec's booking models a dated stay, so the column has to allow NULL.
+_RELAX = "ALTER TABLE booking ALTER COLUMN check_in DROP NOT NULL;"
+
+# The owner's own named sign-in is a third level (see team.py); tables created
+# before it allowed only staff and manager.
+_LEVELS = """
+ALTER TABLE team_user DROP CONSTRAINT IF EXISTS team_user_permission_level_check;
+ALTER TABLE team_user ADD CONSTRAINT team_user_permission_level_check
+    CHECK (permission_level IN ('staff', 'manager', 'owner'));
+"""
+
+_INDEXES = """
+CREATE INDEX IF NOT EXISTS site_booking_pipeline_idx
+    ON booking (pipeline_status, created_at DESC);
+CREATE INDEX IF NOT EXISTS site_booking_email_idx ON booking (contact_email);
+CREATE INDEX IF NOT EXISTS site_media_package_idx
+    ON media_asset (package_slug, sort_order) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS site_media_hero_idx
+    ON media_asset (package_slug) WHERE is_hero AND deleted_at IS NULL;
+"""
+
+
+def ensure_schema() -> None:
+    """Create/upgrade everything the site needs. Safe to run on every start."""
+    db = connect()
+    try:
+        with db.conn:
+            db.execute("SELECT 1").fetchone()  # fail fast on a closed socket
+            exists = db.execute("SELECT to_regclass('public.booking') AS name").fetchone()
+            if exists is None or exists["name"] is None:
+                raise StoreUnavailable(
+                    "the booking table is missing — load db/schema.sql into DATABASE_URL"
+                )
+            for statement in (
+                _SCHEMA + _COLUMNS + _RELAX + _LEVELS + _INDEXES
+            ).split(";"):
+                if statement.strip():
+                    db.execute(statement)
+    finally:
+        db.close()

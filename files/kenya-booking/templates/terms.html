@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Terms of service · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Legal</p>
+    <h1>Terms of service</h1>
+    <p class="lede">The agreement between you and XpressTours when you book flights, SGR seats, transfers or a safari with us.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap legal">
+    <p class="fineprint">Last updated: November 2026</p>
+
+    <h2>1. Who these terms are with</h2>
+    <p>These terms govern every booking made with XpressTours ("we", "us"), a ticketing and tours company based in Nairobi, Kenya. By submitting a booking request, paying a deposit or travelling with us, you accept these terms on behalf of everyone named on the booking. If you are booking for other people, you confirm you have their authority to share their details and accept these terms for them.</p>
+
+    <h2>2. How a booking is formed</h2>
+    <ul class="plain">
+      <li>A booking request on this website is an <strong>enquiry, not a confirmed booking</strong>. It creates no obligation on either side until we send you a written confirmation.</li>
+      <li>We reply with a quote and itinerary. A contract exists once you accept that quote in writing and pay the deposit, and we confirm availability in return.</li>
+      <li>Prices shown on the website are indicative from-rates per person sharing. The price that applies to you is the one in your written quote.</li>
+      <li>We may decline a booking — for example where a supplier has no availability, a rate has changed, or the request is for something we cannot deliver safely.</li>
+    </ul>
+
+    <h2>3. Payment</h2>
+    <ul class="plain">
+      <li>A <strong>30% deposit</strong> confirms your booking; the balance is due <strong>30 days before travel</strong> unless your quote says otherwise.</li>
+      <li>Payments are accepted by M-Pesa, card or bank transfer. M-Pesa payments are collected through the payment prompt we send to your phone — never to a personal number.</li>
+      <li>If the balance is not paid by the due date, we may treat the booking as cancelled and apply the cancellation terms in our <a href="{{ url_for('refund_policy') }}">refund &amp; cancellation policy</a>.</li>
+      <li>Bank charges, card fees and Safaricom transaction charges are not refundable by us.</li>
+    </ul>
+
+    <h2>4. Your responsibilities</h2>
+    <ul class="plain">
+      <li>Give us <strong>full names exactly as they appear on the passport or ID</strong> used for travel, plus correct dates of birth and contact details. Airline and SGR tickets cannot always be corrected later, and corrections may cost money.</li>
+      <li>Tell us about anything that affects your trip: medical conditions, mobility needs, dietary requirements, pregnancy, or travelling with an infant.</li>
+      <li>Arrive on time for flights, trains and transfers, and reconfirm departure times 24 hours ahead. We are not responsible for missed departures caused by late arrival.</li>
+      <li>Behave responsibly towards wildlife, guides, other guests and local communities, and follow park rules and the reasonable instructions of your guide. We may end someone's participation, without refund, where behaviour endangers people, wildlife or property.</li>
+    </ul>
+
+    <h2>5. Passports, visas and health documents</h2>
+    <p><strong>These are your responsibility, not ours.</strong> We will give general guidance where we can, but we are not a visa or immigration service and we cannot guarantee entry to any country.</p>
+    <ul class="plain">
+      <li>Carry a passport valid for at least <strong>six months beyond your date of return</strong>, with blank pages for stamps.</li>
+      <li>Obtain any <strong>visa or electronic travel authorisation</strong> required for Kenya or for countries you transit through, before departure. Requirements change and depend on your nationality.</li>
+      <li>Carry any required <strong>vaccination or health certificates</strong> (for example yellow fever where you are arriving from an endemic country), and check current health advice for the areas you will visit.</li>
+      <li>Carry proof of <strong>onward or return travel</strong> and accommodation where immigration may ask for it.</li>
+      <li>If you are refused boarding or entry for want of documents, no refund is due for unused services.</li>
+    </ul>
+
+    <h2>6. Insurance</h2>
+    <p>Comprehensive travel insurance is a condition of travelling with us on safari packages. It should cover cancellation, curtailment, medical treatment, emergency evacuation, repatriation and luggage. Safari areas are remote and evacuation can be costly.</p>
+
+    <h2>7. Changes we may make</h2>
+    <ul class="plain">
+      <li>Itineraries, lodges, routes and timings may change for reasons outside our control — weather, road conditions, park closures, wildlife movement, airline schedules or supplier decisions. Where a change is significant, we will offer a comparable alternative or discuss the options with you.</li>
+      <li>Wildlife is wild. We cannot guarantee sightings of any particular animal, river crossing or migration event, and no refund is due because wildlife did not appear.</li>
+      <li>Prices may change before you pay your deposit, typically because of park fee revisions, fuel costs, taxes or exchange rates. Once your deposit is paid and confirmed, the price is fixed unless a government levy or park fee changes.</li>
+    </ul>
+
+    <h2>8. Flights, SGR and third-party suppliers</h2>
+    <p>We act as a booking agent for airlines, Kenya Railways, hotels, camps and ground handlers. Their own terms, conditions and fare rules apply to the service they provide, including cancellation, change and baggage rules, and in some cases their liability limits. We will show you the key terms before ticketing. Where an airline or train is delayed or cancelled, we will help you rebook and pursue the carrier's compensation process, but the carrier is responsible for the transport itself.</p>
+
+    <h2>9. Our liability</h2>
+    <ul class="plain">
+      <li>We take reasonable care in selecting suppliers and in arranging your trip. We are responsible for our own acts and omissions in making those arrangements.</li>
+      <li>We are <strong>not liable</strong> for loss, injury, delay or expense caused by circumstances outside our reasonable control, by the acts or omissions of third-party suppliers, or by your own acts or failure to follow these terms.</li>
+      <li>We are not liable for personal belongings lost, stolen or damaged during your trip. Please use hotel safes and keep valuables with you.</li>
+      <li>Where liability cannot lawfully be excluded, our liability is limited to the total amount you paid us for the affected booking, except in cases of death, personal injury or fraud, where the law provides otherwise.</li>
+      <li>Nothing in these terms limits your rights under the Consumer Protection Act, 2012 or any other applicable Kenyan law.</li>
+    </ul>
+
+    <h2>10. Cancellations</h2>
+    <p>Cancellations by you or by us are handled under our <a href="{{ url_for('refund_policy') }}">refund &amp; cancellation policy</a>, which forms part of these terms.</p>
+
+    <h2>11. Force majeure</h2>
+    <p>Neither party is in breach of these terms where a failure to perform is caused by events beyond reasonable control — including natural disaster, extreme weather, epidemic or pandemic, civil unrest, terrorism, strike, government restriction or park closure. In those circumstances we will work with you on alternative dates or a comparable itinerary, and refund what we can recover from suppliers, as set out in the refund policy.</p>
+
+    <h2>12. Photography and privacy</h2>
+    <p>We may occasionally photograph or film trips for our own marketing. If you would rather not appear, tell your guide or email us and we will exclude you. We handle your personal data as described in our <a href="{{ url_for('privacy') }}">privacy policy</a>.</p>
+
+    <h2>13. Complaints</h2>
+    <p>If something goes wrong during your trip, tell your guide or call us straight away so we have a chance to fix it. If a problem is not resolved, email calitoshots@gmail.com with your booking reference within 28 days of returning, and we will respond within five working days.</p>
+
+    <h2>14. Governing law</h2>
+    <p>These terms are governed by the laws of Kenya, and the courts of Kenya have jurisdiction over any dispute. If any part of these terms is found unenforceable, the rest continues to apply.</p>
+
+    <h2>15. Contact</h2>
+    <p>XpressTours · Langata Carnivore, Nairobi, Kenya<br>
+    calitoshots@gmail.com · +254 793 847 917</p>
+
+    <p class="fineprint">These terms are a working template for a Kenyan tours business. Have them reviewed by a Kenyan lawyer before publishing. Where your supplier contracts impose stricter terms than these, your customer terms should reflect them.</p>
+  </div>
+</section>
+{% endblock %}

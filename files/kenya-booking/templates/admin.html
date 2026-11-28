@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+{% block title %}Bookings · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Booking requests</h1>
+      <p class="muted">{{ total }} in the system · newest first · showing {{ bookings|length }}</p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos_outdated', key=key) }}">Outdated images</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('reconciliation_list', key=key) }}">Money differences{% if open_differences %} <span class="pill pill-cancelled">{{ open_differences }}</span>{% endif %} →</a>
+        {% if can_team %}<a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Team accounts</a>{% endif %}
+        <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
+          <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
+        </form>
+      </p>
+      {% if actor %}
+      <p class="muted">Signed in as {{ actor.name }}{% if not actor.owner %} · {{ actor.level|capitalize }}{% endif %}</p>
+      {% endif %}
+      {% if open_differences %}
+      <p class="muted">
+        {{ open_differences }} payment{{ '' if open_differences == 1 else 's' }} came in over or short and still need{{ 's' if open_differences == 1 else '' }} a decision.
+      </p>
+      {% endif %}
+    </div>
+
+    <form class="admin-filters" method="get" action="{{ url_for('admin') }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      {% if active_status %}<input type="hidden" name="status" value="{{ active_status }}">{% endif %}
+      <div class="field grow">
+        <label for="q">Search customer</label>
+        <input type="search" id="q" name="q" value="{{ query }}" placeholder="Name, email or reference">
+      </div>
+      <div class="field">
+        <label for="from">Travelling from</label>
+        <input type="date" id="from" name="from" value="{{ date_from }}">
+      </div>
+      <div class="field">
+        <label for="to">Travelling until</label>
+        <input type="date" id="to" name="to" value="{{ date_to }}">
+      </div>
+      <button class="btn btn-small" type="submit">Search</button>
+      {% if filtering %}
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">Clear</a>
+      {% endif %}
+    </form>
+
+    {% if filtering %}
+    <p class="filter-summary">
+      {{ bookings|length }} result{{ '' if bookings|length == 1 else 's' }}
+      {% if query %}for “{{ query }}”{% endif %}
+      {% if date_from or date_to %}
+        · travel {% if date_from %}from {{ date_from }}{% endif %}{% if date_from and date_to %} to {% endif %}{% if date_to %}{{ date_to[:10] }}{% endif %}
+      {% endif %}
+      {% if active_status %}· status {{ status_labels.get(active_status) }}{% endif %}
+    </p>
+    {% endif %}
+
+    <nav class="status-tabs" aria-label="Filter by status">
+      <a class="status-tab{% if not active_status %} is-active{% endif %}"
+         href="{{ url_for('admin', key=key) }}">All <span>{{ total }}</span></a>
+      {% for slug, label in statuses %}
+      <a class="status-tab{% if active_status == slug %} is-active{% endif %}"
+         href="{{ url_for('admin', key=key, status=slug) }}">
+        {{ label }} <span>{{ counts.get(slug, 0) }}</span>
+      </a>
+      {% endfor %}
+    </nav>
+
+    {% if bookings %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Customer</th>
+            <th>Booking</th>
+            <th>Travel</th>
+            <th>Estimate</th>
+            <th>Deposit</th>
+            <th>Status &amp; follow-up</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for b in bookings %}
+          <tr>
+            <td>
+              <strong>{{ b.reference }}</strong><br>
+              <small>{{ b.created_at[:10] }}</small><br>
+              <small>{{ b.service|capitalize }}</small>
+            </td>
+            <td>
+              {{ b.full_name }}<br>
+              <small><a href="mailto:{{ b.email }}">{{ b.email }}</a></small><br>
+              <small><a href="https://wa.me/{{ b.phone|replace(' ', '')|replace('+', '')|replace('-', '') }}" target="_blank" rel="noopener">{{ b.phone }}</a></small>
+              {% if b.previous %}
+              <br><span class="pill pill-confirmed">Repeat guest · booking {{ b.booking_number }}</span>
+              {% if not b.matched_email %}
+              <br><small class="muted">Known by phone number only</small>
+              {% endif %}
+              <details class="team-notes">
+                <summary>{{ b.previous|length }} earlier booking{{ '' if b.previous|length == 1 else 's' }}</summary>
+                <ul class="plain">
+                  {% for h in b.previous %}
+                  <li>
+                    {{ h.travel_date or 'Flexible' }} · {{ h.package_name }}
+                    <small>({{ h.reference }}, {{ status_labels.get(h.status, h.status) }})</small>
+                    {% if not h.same_email or not h.same_phone %}
+                    <br><small>booked as {{ h.email }}{% if not h.same_phone %} · {{ h.contact_phone }}{% endif %}</small>
+                    {% endif %}
+                  </li>
+                  {% endfor %}
+                </ul>
+              </details>
+              {% else %}
+              <br><small class="muted">First booking</small>
+              {% endif %}
+            </td>
+            <td>
+              {{ b.package_name }}
+              {% if b.pickup_point %}<br><small>Pickup: {{ b.pickup_point }}</small>{% endif %}
+              <br><small>Room: {{ b.room_type or 'No preference' }}</small>
+              {% if b.extras %}
+              <br><small class="extras-line">
+                <strong>Extras:</strong>
+                {% for e in b.extras %}{{ e.name }} {{ e.price }}{% if not loop.last %} · {% endif %}{% endfor %} per day
+                {% if b.extras|length > 1 %}<br><strong>{{ b.extras_day_total }}</strong> per day for all{% endif %}
+              </small>
+              {% endif %}
+              {% if b.addons_note %}
+              <br><small class="extras-line"><strong>Extras note:</strong> “{{ b.addons_note }}”</small>
+              {% endif %}
+              {% if b.notes %}<br><small class="note-cell">“{{ b.notes }}”</small>{% endif %}
+            </td>
+            <td>
+              {{ b.travel_date or 'Flexible' }}<br>
+              <small>{{ b.adults }}A{% if b.children %} + {{ b.children }}C{% endif %}</small>
+            </td>
+            <td>
+              {% if b.total_display %}
+                <strong>{{ b.total_display }}</strong>
+                {% if b.extras_total_display %}<br><small class="extras-line">incl. {{ b.extras_total_display }} extras</small>{% endif %}
+              {% else %}On request{% endif %}
+            </td>
+            <td>
+              {% if b.deposit_status == 'paid' %}
+                <strong class="pill pill-paid">Deposit paid</strong><br>
+                <small>{{ b.mpesa_receipt or '—' }}</small>
+              {% else %}
+                <span class="pill">Deposit due</span><br>
+                <small>{{ b.deposit_display or '—' }}</small>
+              {% endif %}
+              {% if b.balance_status == 'paid' %}
+                <br><strong class="pill pill-confirmed">Balance paid</strong>
+                <br><small>{{ b.balance_receipt or '—' }}</small>
+              {% elif b.balance_display %}
+                <br><span class="pill pill-quoted">Balance due</span>
+                <br><small>{{ b.balance_display }}</small>
+              {% endif %}
+            </td>
+            <td>
+              <span class="pill pill-{{ b.status }}">{{ status_labels.get(b.status, b.status) }}</span>
+              {% if b.last_contacted %}
+                <br><small>last touch {{ b.last_contacted[:10] }}</small>
+              {% endif %}
+
+              <form class="status-form" method="post" action="{{ url_for('admin_update') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="reference" value="{{ b.reference }}">
+                <input type="hidden" name="view_status" value="{{ active_status }}">
+                <input type="hidden" name="view_q" value="{{ query }}">
+                <input type="hidden" name="view_from" value="{{ date_from }}">
+                <input type="hidden" name="view_to" value="{{ date_to }}">
+                <label class="sr-only" for="status-{{ b.reference }}">Status</label>
+                <select id="status-{{ b.reference }}" name="status">
+                  {% for slug, label in statuses %}
+                  <option value="{{ slug }}" {% if b.status == slug %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <input type="text" name="note" placeholder="What happened? (optional)">
+                <button class="btn btn-small" type="submit">Save</button>
+              </form>
+
+              <p class="fineprint">
+                <a href="{{ url_for('admin_booking_brief', reference=b.reference, key=key) }}">Brief the crew →</a>
+                {% if b.driver_briefed_at or b.ticketing_briefed_at %}
+                <br><small>briefed{% if b.driver_briefed_at %} · driver {{ b.driver_briefed_at }}{% endif %}{% if b.ticketing_briefed_at %} · ticketing {{ b.ticketing_briefed_at }}{% endif %}</small>
+                {% endif %}
+              </p>
+
+              {% if b.team_notes %}
+              <details class="team-notes">
+                <summary>History ({{ b.team_notes.split('\n')|length }})</summary>
+                <ul class="plain">
+                  {% for line in b.team_notes.split('\n') %}
+                  <li>{{ line }}</li>
+                  {% endfor %}
+                </ul>
+              </details>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>Nothing here yet. Submit the form on the <a href="{{ url_for('book') }}">booking page</a> to see a request appear.</p>
+    </div>
+    {% endif %}
+
+    <p class="fineprint">Status changes are internal only — customers are not emailed by saving here. Marking a booking "No response" or "Cancelled" stops the unpaid-deposit reminders for it.</p>
+  </div>
+</section>
+{% endblock %}

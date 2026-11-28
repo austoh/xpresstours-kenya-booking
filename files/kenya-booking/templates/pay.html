@@ -1,0 +1,151 @@
+{% extends "base.html" %}
+{% block title %}Pay deposit · {{ booking.reference }} · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Secure your booking</p>
+    <h1>Pay your {{ deposit_percent }}% deposit</h1>
+    <p class="lede">Reference {{ booking.reference }} · {{ booking.package_name }}{% if booking.travel_date %} · {{ booking.travel_date }}{% endif %}</p>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap confirm-grid">
+    <div class="card confirm-card">
+      {% if paid %}
+        <div class="paid-banner">
+          <span class="paid-tick">✓</span>
+          <div>
+            <strong>Deposit received</strong>
+            <p class="fineprint">Receipt {{ booking.mpesa_receipt or '—' }} · we've got your booking and will be in touch within 24 hours.</p>
+            {% if receipt_sent %}
+            <p class="fineprint">📧 Your receipt has been emailed to {{ booking.email }}.</p>
+            {% endif %}
+          </div>
+        </div>
+        <dl class="summary-list">
+          <div><dt>Confirmed</dt><dd>{{ booking.package_name }}</dd></div>
+          <div><dt>Travel date</dt><dd>{{ booking.travel_date or 'Flexible' }}</dd></div>
+          <div><dt>Travellers</dt><dd>{{ booking.adults }} adult{{ '' if booking.adults == 1 else 's' }}{% if booking.children %} · {{ booking.children }} child{{ '' if booking.children == 1 else 'ren' }}{% endif %}</dd></div>
+          <div><dt>Deposit paid</dt><dd>KES {{ '{:,}'.format(booking.deposit_kes or 0) }}</dd></div>
+          {% if balance_paid %}
+          <div><dt>Balance</dt><dd>Paid · {{ booking.balance_receipt or 'receipted' }}</dd></div>
+          {% elif balance %}
+          <div><dt>Balance due</dt><dd>KES {{ '{:,}'.format(balance) }}</dd></div>
+          {% else %}
+          <div><dt>Balance</dt><dd>Due {{ balance_phrase }}</dd></div>
+          {% endif %}
+        </dl>
+        {% if balance_paid %}
+        <div class="paid-banner">
+          <span class="paid-tick">✓</span>
+          <div>
+            <strong>Fully paid</strong>
+            <p class="fineprint">Balance receipt {{ booking.balance_receipt or '—' }} · nothing further to pay. Asante sana!</p>
+          </div>
+        </div>
+        {% elif balance %}
+        <div class="deposit-box">
+          <div>
+            <span class="price-label">Balance still due</span>
+            <strong class="deposit-amount">KES {{ '{:,}'.format(balance) }}</strong>
+            <span class="fineprint">Due {{ balance_phrase }} — you can settle it any time and forget about it.</span>
+          </div>
+          <a class="btn" href="{{ url_for('pay_balance', reference=booking.reference) }}">Pay balance</a>
+        </div>
+        {% endif %}
+        <a class="btn btn-block" href="{{ url_for('home') }}">Back to destinations</a>
+      {% else %}
+        <h2 class="h3" style="margin-top:0">Booking summary</h2>
+        <dl class="summary-list">
+          <div><dt>Reference</dt><dd>{{ booking.reference }}</dd></div>
+          <div><dt>Package</dt><dd>{{ booking.package_name }}</dd></div>
+          <div><dt>Travel date</dt><dd>{{ booking.travel_date or 'Flexible' }}</dd></div>
+          <div><dt>Travellers</dt><dd>{{ booking.adults }} adult{{ '' if booking.adults == 1 else 's' }}{% if booking.children %} · {{ booking.children }} child{{ '' if booking.children == 1 else 'ren' }}{% endif %}</dd></div>
+          <div>
+            <dt>Trip total{% if extras_included %} (incl. extras){% endif %} ({{ 'USD' if booking.residency == 'international' else 'KES' }})</dt>
+            <dd>
+              {% if booking.residency == 'international' %}USD {{ '{:,}'.format(total_usd or 0) }}
+              {% else %}KES {{ '{:,}'.format(total_kes or 0) }}{% endif %}
+            </dd>
+          </div>
+        </dl>
+
+        <div class="deposit-box">
+          <div>
+            <span class="price-label">Deposit due now</span>
+            <strong class="deposit-amount">
+              {% if amount %}KES {{ '{:,}'.format(amount) }}{% else %}On request{% endif %}
+            </strong>
+            <span class="fineprint">Balance due {{ balance_phrase }}</span>
+            {% if fx_rate and deposit_usd %}
+            <span class="fineprint">
+              USD {{ '{:,}'.format(deposit_usd) }} converted at KES {{ '{:,.2f}'.format(fx_rate.rate) }} per USD
+              ({{ 'CBK mean' if fx_rate.source == 'CBK' else fx_rate.source }}{% if fx_rate.fetched_at %}, {{ fx_rate.fetched_at[:10] }}{% endif %}).
+              This rate is fixed for your booking, so paying later won't change the shilling amount.
+            </span>
+            {% endif %}
+          </div>
+        </div>
+
+        {% if demo %}
+        <div class="alert alert-warn">
+          <strong>Test mode</strong>
+          <p>No M-Pesa credentials are configured yet, so no real payment is requested and no money moves. Add your Safaricom Daraja details to <code>.env</code> to take live deposits.</p>
+        </div>
+        {% endif %}
+
+        {% if error %}
+        <div class="alert alert-error"><strong>That didn't work</strong><p>{{ error }}</p></div>
+        {% endif %}
+
+        {% if amount %}
+        <form method="post" action="{{ url_for('pay_mpesa', reference=booking.reference) }}">
+          <div class="field">
+            <label for="phone">Safaricom number for the M-Pesa prompt</label>
+            <input type="tel" id="phone" name="phone" value="{{ phone_default }}" placeholder="0712 345 678" autocomplete="tel" required>
+            <span class="fineprint">We'll send the payment prompt to this phone. Approve it with your M-Pesa PIN.</span>
+          </div>
+          <button class="btn btn-block" type="submit">
+            Send M-Pesa prompt for KES {{ '{:,}'.format(amount) }}
+          </button>
+          <p class="fineprint center">By paying you accept our
+            <a href="{{ url_for('terms') }}">terms of service</a>,
+            <a href="{{ url_for('refund_policy') }}">refund &amp; cancellation policy</a>
+            and <a href="{{ url_for('privacy') }}">privacy policy</a>.
+          </p>
+        </form>
+        {% else %}
+        <p class="muted">Your trip needs a written quote first. We'll email it to {{ booking.email }} and you can pay the deposit from that email.</p>
+        {% endif %}
+
+        {% if card_available and card_ready and amount %}
+        <div class="deposit-box compact">
+          <div>
+            <span class="price-label">Or pay by card</span>
+            <strong class="deposit-amount">KES {{ '{:,}'.format(amount) }}</strong>
+            <span class="fineprint">Visa, Mastercard or American Express — you finish on Paystack's secure page, and we never see your card details. The charge is in shillings at the rate locked on your booking.</span>
+          </div>
+          <form method="post" action="{{ url_for('pay_card', reference=booking.reference) }}">
+            <button class="btn" type="submit">Pay by card</button>
+          </form>
+        </div>
+        {% endif %}
+      {% endif %}
+    </div>
+
+    <aside class="booking-box">
+      <h3>How the deposit works</h3>
+      <ol class="steps-list">
+        <li><strong>{{ deposit_percent }}% now</strong> secures your dates, beds and seats.</li>
+        <li><strong>The balance</strong> is due 30 days before travel — or straight away if your trip is closer than that — by M-Pesa, card or bank.</li>
+        <li><strong>Instant confirmation</strong> — your payment receipt number appears here straight away.</li>
+      </ol>
+      <p class="fineprint">Pay in two steps if you like: {{ deposit_percent }}% now to hold your dates, the rest any time before it's due — by M-Pesa, or by card for international guests.</p>
+      <p class="fineprint">Paying by M-Pesa is safest through the prompt we send your phone. We will never ask you to send money to a personal number.</p>
+      <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20question%20about%20deposit%20for%20{{ booking.reference }}" target="_blank" rel="noopener">Question about this payment?</a>
+    </aside>
+  </div>
+</section>
+{% endblock %}

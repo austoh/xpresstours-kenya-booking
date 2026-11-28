@@ -1,0 +1,158 @@
+{% extends "base.html" %}
+{% block title %}Outdated images · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Outdated images</h1>
+      <p class="muted">Everything here has stopped earning its place: photos the team took off a page, posted photos nobody has looked at for {{ days }} days, and built-in photographs no page mentions any more.</p>
+      <p class="muted">Nothing on this page is deleted on its own. Every image goes only when you press <strong>Delete for good</strong> on that row.</p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">← Photos</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">Booking requests</a>
+        <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
+          <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
+        </form>
+      </p>
+    </div>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    {% if done %}<p class="fineprint">{{ done }}</p>{% endif %}
+    {% if not can_purge %}
+    <p class="fineprint">You can see what is outdated here. Deleting files for good is the main admin's job.</p>
+    {% endif %}
+
+    <h2 class="h3">Removed from the site</h2>
+    <p class="muted">These were taken off a trip page but their records are still on file.</p>
+    {% if removed %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Photo</th>
+            <th>Trip</th>
+            <th>Caption</th>
+            <th>Posted</th>
+            <th>Removed</th>
+            {% if can_purge %}<th></th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for photo in removed %}
+          <tr>
+            <td><img class="photo-thumb" src="{{ url_for('static', filename=photo.storage_key) }}" alt="" loading="lazy"></td>
+            <td>{{ photo.package_name }}</td>
+            <td>{{ photo.caption or '—' }}<br><small>{{ (photo.byte_size / 1024) | round | int }} KB</small></td>
+            <td><small>{{ photo.created_at }}</small></td>
+            <td><small>{{ photo.removed_at }}</small></td>
+            {% if can_purge %}
+            <td>
+              <form method="post" action="{{ url_for('admin_photos_outdated_remove') }}"
+                    onsubmit="return confirm('Delete this photo for good? It cannot be undone.');">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="action" value="purge">
+                <input type="hidden" name="photo_id" value="{{ photo.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Delete for good</button>
+              </form>
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><p>Nothing removed — every posted photo is still on a page.</p></div>
+    {% endif %}
+
+    <h2 class="h3">Posted photos nobody has used for {{ days }} days</h2>
+    <p class="muted">Not a trip's main photo, and older than {{ days }} days. Season photos usually go stale here.</p>
+    {% if aged %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Photo</th>
+            <th>Trip</th>
+            <th>Caption</th>
+            <th>Posted</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for photo in aged %}
+          <tr>
+            <td><img class="photo-thumb" src="{{ url_for('static', filename=photo.storage_key) }}" alt="{{ photo.alt_text }}" loading="lazy"></td>
+            <td>{{ photo.package_name }}</td>
+            <td>{{ photo.caption or '—' }}<br><small>{{ (photo.byte_size / 1024) | round | int }} KB</small></td>
+            <td><small>{{ photo.created_at }}</small></td>
+            <td>
+              {% if can_purge %}
+              <form method="post" action="{{ url_for('admin_photos_outdated_remove') }}"
+                    onsubmit="return confirm('Delete this photo for good? It cannot be undone.');">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="action" value="aged_purge">
+                <input type="hidden" name="photo_id" value="{{ photo.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Delete for good</button>
+              </form>
+              {% elif can_photos %}
+              <form method="post" action="{{ url_for('admin_photo_delete') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="photo_id" value="{{ photo.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Remove from site</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><p>Nothing that old. Posted photos are all recent or set as a trip's main photo.</p></div>
+    {% endif %}
+
+    <h2 class="h3">Built-in photos no page uses</h2>
+    <p class="muted">Files in <code>static/img/</code> whose name no page, template or stylesheet mentions. Deleting one cannot change the site, because nothing shows it.</p>
+    {% if unused %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>File</th>
+            <th>Size</th>
+            <th>Last changed</th>
+            {% if can_purge %}<th></th>{% endif %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for file in unused %}
+          <tr>
+            <td><strong>{{ file.name }}</strong><br><small>{{ file.rel }}</small></td>
+            <td><small>{{ (file.bytes / 1024) | round | int }} KB</small></td>
+            <td><small>{{ file.modified }}</small></td>
+            {% if can_purge %}
+            <td>
+              <form method="post" action="{{ url_for('admin_photos_outdated_remove') }}"
+                    onsubmit="return confirm('Delete this file for good? It cannot be undone.');">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="action" value="builtin">
+                <input type="hidden" name="rel" value="{{ file.rel }}">
+                <button class="btn btn-small btn-ghost" type="submit">Delete file</button>
+              </form>
+            </td>
+            {% endif %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty"><p>Every built-in photograph is still used somewhere.</p></div>
+    {% endif %}
+
+    <p class="fineprint">Deleting for good removes the database row and the file from disk — it cannot be undone. To take a photo off the site but keep it on file, use <strong>Remove</strong> on the Photos page instead.</p>
+  </div>
+</section>
+{% endblock %}

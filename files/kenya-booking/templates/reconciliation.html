@@ -1,0 +1,108 @@
+{% extends "base.html" %}
+{% block title %}Money differences · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Money differences</h1>
+      <p class="muted">
+        {% if totals.count %}
+          {{ totals.count }} open item{{ '' if totals.count == 1 else 's' }}
+          {% if totals.shortfall %}· shortfalls {{ 'KES {:,.2f}'.format(totals.shortfall) }}{% endif %}
+          {% if totals.overpayment %}· overpayments {{ 'KES {:,.2f}'.format(totals.overpayment) }}{% endif %}
+        {% else %}
+          Nothing waiting — every payment matched what we asked for.
+        {% endif %}
+      </p>
+    </div>
+
+    <p>
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+      <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
+        <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
+      </form>
+    </p>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    {% if items %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>M-Pesa receipt</th>
+            <th>Booking &amp; customer</th>
+            <th>Received vs expected</th>
+            <th>Resolve</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in items %}
+          <tr>
+            <td>
+              <small>{{ item.created_at.replace('T', ' ') }}</small><br>
+              <small>{{ reasons.get(item.reason, item.reason) }}</small>
+            </td>
+            <td>
+              <strong>{{ item.provider_txn_id }}</strong><br>
+              <small>{{ item.provider }}</small>
+              {% if item.notes %}<br><small class="note-cell">“{{ item.notes }}”</small>{% endif %}
+            </td>
+            <td>
+              <strong>{{ item.booking_reference or item.account_reference or '—' }}</strong>
+              {% if item.customer_name %}<br>{{ item.customer_name }}{% endif %}
+              {% if item.package_name %}<br><small>{{ item.package_name }}</small>{% endif %}
+              {% if item.customer_phone %}
+              <br><small><a href="https://wa.me/{{ item.customer_phone|replace(' ', '')|replace('+', '')|replace('-', '') }}" target="_blank" rel="noopener">{{ item.customer_phone }}</a></small>
+              {% endif %}
+            </td>
+            <td>
+              {{ item.currency }} {{ '{:,.2f}'.format(item.amount) }} received<br>
+              <small>
+                expected
+                {% if item.expected %}{{ item.currency }} {{ '{:,.2f}'.format(item.expected) }}{% else %}unknown{% endif %}
+              </small><br>
+              {% if item.difference is not none and item.difference < 0 %}
+                <span class="pill pill-cancelled">Short {{ '{:,.2f}'.format(-item.difference) }}</span>
+              {% elif item.difference %}
+                <span class="pill pill-quoted">Over {{ '{:,.2f}'.format(item.difference) }}</span>
+              {% else %}
+                <span class="pill">Difference none</span>
+              {% endif %}
+              {% if item.fx_rate %}<br><small>at {{ item.fx_rate }} KES/USD</small>{% endif %}
+            </td>
+            <td>
+              {% if can_money %}
+              <form class="status-form" method="post" action="{{ url_for('reconciliation_resolve') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="item_id" value="{{ item.id }}">
+                <label class="sr-only" for="resolution-{{ item.id }}">Resolution</label>
+                <select id="resolution-{{ item.id }}" name="resolution">
+                  {% for slug, label in resolutions %}
+                  <option value="{{ slug }}">{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <input type="text" name="note" placeholder="What happened? (optional)">
+                <button class="btn btn-small" type="submit">Resolve</button>
+              </form>
+              {% else %}
+              <small>Ask a manager or the main admin to settle this.</small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>No open differences. Payments that arrive within ±2% of the ask are accepted quietly; anything further out shows up here.</p>
+    </div>
+    {% endif %}
+
+    <p class="fineprint">Resolving an item records the decision and who did nothing else — no refund is sent and the customer is not emailed. Pay refunds through M-Pesa as usual, then mark the item “Refunded to the customer”.</p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+{% block title %}Page not found · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap center narrow">
+    <p class="eyebrow">404</p>
+    <h1 class="h2">That track leads nowhere.</h1>
+    <p class="muted">The page you're after has moved or never existed. Let's get you back to the good stuff.</p>
+    <div class="hero-actions center-actions">
+      <a class="btn" href="{{ url_for('home') }}#destinations">See destinations</a>
+      <a class="btn btn-ghost" href="{{ url_for('book') }}">Plan a trip</a>
+    </div>
+  </div>
+</section>
+{% endblock %}

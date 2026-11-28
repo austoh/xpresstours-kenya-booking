@@ -1,0 +1,85 @@
+{% extends "base.html" %}
+{% block title %}Confirm your M-Pesa payment · XpressTours{% endblock %}
+{% block content %}
+
+<section class="section">
+  <div class="wrap narrow center">
+    <p class="eyebrow">Waiting for M-Pesa</p>
+    <h1 class="h2">Check your phone</h1>
+    <p class="lede">We've sent a payment request for <strong>KES {{ '{:,}'.format(attempt.amount) }}</strong> to <strong>{{ attempt.phone }}</strong>. Enter your M-Pesa PIN to approve the deposit for {{ booking.reference }}.</p>
+
+    {% if demo %}
+    <div class="alert alert-warn left">
+      <strong>Test mode</strong>
+      <p>No real prompt was sent. This page will approve itself in a few seconds so you can see the whole flow.</p>
+    </div>
+    {% endif %}
+
+    <div class="status-card" id="status-card">
+      <span class="spinner" aria-hidden="true"></span>
+      <p id="status-text">Waiting for confirmation…</p>
+    </div>
+
+    <div id="status-actions" class="hero-actions center-actions" hidden>
+      <a class="btn" id="status-primary" href="{{ url_for('pay', reference=booking.reference) }}">Continue</a>
+      <a class="btn btn-ghost" href="{{ url_for('book') }}">Start a new request</a>
+    </div>
+
+    <p class="fineprint">Don't see the prompt? Dial <strong>*334#</strong> on your phone, or <a href="{{ url_for('pay', reference=booking.reference) }}">try again</a>.</p>
+  </div>
+</section>
+
+<script>
+  (function () {
+    var statusUrl = "{{ url_for('pay_status', reference=booking.reference) }}";
+    var redirectUrl = "{{ url_for('pay', reference=booking.reference) }}";
+    var card = document.getElementById('status-card');
+    var text = document.getElementById('status-text');
+    var actions = document.getElementById('status-actions');
+    var primary = document.getElementById('status-primary');
+    var attempts = 0;
+
+    function setState(state, message) {
+      card.classList.remove('is-pending', 'is-paid', 'is-failed');
+      card.classList.add('is-' + state);
+      text.textContent = message;
+    }
+
+    function poll() {
+      attempts += 1;
+      fetch(statusUrl, { headers: { 'Accept': 'application/json' } })
+        .then(function (response) { return response.json(); })
+        .then(function (data) {
+          if (data.status === 'paid') {
+            card.querySelector('.spinner').style.display = 'none';
+            setState('paid', data.receipt ? 'Deposit received — receipt ' + data.receipt : 'Deposit received. Asante sana!');
+            actions.hidden = false;
+            primary.textContent = 'View your receipt';
+            setTimeout(function () { window.location = redirectUrl; }, 2200);
+            return;
+          }
+          if (data.status === 'failed') {
+            card.querySelector('.spinner').style.display = 'none';
+            setState('failed', data.message || 'The payment was not completed.');
+            actions.hidden = false;
+            primary.textContent = 'Try again';
+            return;
+          }
+          if (data.message) { text.textContent = data.message; }
+          if (attempts < 40) { setTimeout(poll, 3000); }
+          else {
+            card.querySelector('.spinner').style.display = 'none';
+            setState('failed', "We haven't heard back from M-Pesa yet. If you approved the payment, don't pay twice — message us with your reference and we'll check.");
+            actions.hidden = false;
+            primary.textContent = 'Check again';
+          }
+        })
+        .catch(function () {
+          if (attempts < 40) { setTimeout(poll, 4000); }
+        });
+    }
+
+    setTimeout(poll, 2000);
+  })();
+</script>
+{% endblock %}

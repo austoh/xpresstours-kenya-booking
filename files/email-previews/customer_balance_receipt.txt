@@ -1,0 +1,29 @@
+Jambo Achieng,
+
+We've received your KES 60,560 balance for Maasai Mara Safari. Your trip is now paid in full.
+This email is your receipt — please keep it.
+
+YOUR RECEIPT
+----------------------------------------------------
+M-Pesa receipt:     DEMO0028
+Amount paid:        KES 60,560
+Paid on:            26 November 2026
+Paid from:          0712345678
+Trip total:         KES 86,520
+Balance remaining:  Paid in full
+Booking reference:  SSK-261126-Q08R
+Package:            Maasai Mara Safari
+Travel date:        Thursday 10 December 2026
+Travellers:         2 adults + 1 child
+
+WHAT HAPPENS NEXT
+Look out for your travel pack and driver details before you fly.
+Need anything changed? Just reply to this email.
+
+Your booking: http://localhost:3000/booking/SSK-261126-Q08R
+
+Asante sana,
+The Calito Tours team
++254 793 847 917 · WhatsApp welcome
+
+Paying by M-Pesa is safest through the prompt we send to your phone. We never ask you to send money to a personal number.

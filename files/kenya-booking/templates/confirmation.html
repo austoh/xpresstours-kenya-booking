@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Booking {{ booking.reference }} · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Request received</p>
+    <h1>Asante sana, {{ booking.full_name.split(' ')[0] }}.</h1>
+    <p class="lede">Your request is with our Nairobi team. A specialist will reply to {{ booking.email }} within 24 hours with your full itinerary and a fixed quote.</p>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap confirm-grid">
+    <div class="card confirm-card">
+      <div class="ref-block">
+        <span class="price-label">Your reference</span>
+        <strong>{{ booking.reference }}</strong>
+        <p class="fineprint">Quote this reference when you call or WhatsApp us.</p>
+        {% if booking.notified %}
+        <p class="fineprint">✓ Your request has been emailed to our team in Nairobi.</p>
+        {% endif %}
+      </div>
+
+      <dl class="summary-list">
+        <div><dt>Booking</dt><dd>{{ booking.package_name }}</dd></div>
+        <div><dt>Service</dt><dd>{{ booking.service|capitalize }}</dd></div>
+        <div><dt>Travel date</dt><dd>{{ booking.travel_date or 'Flexible' }}</dd></div>
+        <div><dt>Travellers</dt><dd>{{ booking.adults }} adult{{ '' if booking.adults == 1 else 's' }}{% if booking.children %} · {{ booking.children }} child{{ '' if booking.children == 1 else 'ren' }}{% endif %}</dd></div>
+        <div><dt>Rates</dt><dd>{{ 'International (USD)' if booking.residency == 'international' else 'Kenya resident (KES)' }}</dd></div>
+        {% if booking.pickup_point %}<div><dt>Pickup point</dt><dd>{{ booking.pickup_point }}</dd></div>{% endif %}
+        <div><dt>Room type</dt><dd>{{ booking.room_type or 'No preference' }}</dd></div>
+        <div><dt>Phone</dt><dd>{{ booking.phone }}</dd></div>
+      </dl>
+
+      {% if engine_quote %}
+      <div class="quote-block">
+        <p class="price-label">How this price is built</p>
+        <table class="quote-table">
+          <thead>
+            <tr><th>Included</th><th>Qty</th><th>{{ engine_quote.currency }}</th></tr>
+          </thead>
+          <tbody>
+            {% for line in engine_quote.lines %}
+            <tr{% if line.type == 'DISCOUNT' %} class="quote-discount"{% endif %}>
+              <td>{{ line.label }}</td>
+              <td>{{ line.quantity }}</td>
+              <td>{{ '{:,.2f}'.format(line.amount) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <p class="quote-meta">
+          Quote {{ engine_quote.reference }} · park fees {{ engine_quote.fees_mode|lower }}
+          · deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}
+          · balance due {{ engine_quote.totals.balance_due_at|due_when }}
+        </p>
+      </div>
+      {% endif %}
+
+      {% if extras_items %}
+      <div class="quote-block">
+        <p class="price-label">Optional extras on this booking</p>
+        <table class="quote-table">
+          <thead>
+            <tr><th>Extra</th><th>Days</th><th>{{ 'USD' if booking.residency == 'international' else 'KES' }}</th></tr>
+          </thead>
+          <tbody>
+            {% for e in extras_items %}
+            <tr>
+              <td>{{ e.name }} — {{ e.per_day_display }} per day</td>
+              <td>{{ extras_days_count }}</td>
+              <td>{{ '{:,.2f}'.format(e.amount) }}</td>
+            </tr>
+            {% endfor %}
+            <tr class="quote-extras-total">
+              <th colspan="2">Extras added to your invoice</th>
+              <th>{{ '{:,.2f}'.format(extras_total_usd if booking.residency == 'international' else extras_total_kes) }}</th>
+            </tr>
+          </tbody>
+        </table>
+        <p class="quote-meta">
+          Priced per day for the whole group, for {{ extras_days_count }} day{{ '' if extras_days_count == 1 else 's' }}
+          on this trip · added to your total and to the 30% deposit below.
+        </p>
+      </div>
+      {% endif %}
+
+      <div class="summary-total">
+        <span>Estimated total{% if extras_items %} (incl. extras){% endif %}</span>
+        {% if booking.total_kes %}
+          <strong>
+            {% if booking.residency == 'international' %}{{ total_usd|usd }}{% else %}{{ total_kes|kes }}{% endif %}
+          </strong>
+          <small>
+            {% if booking.residency == 'international' %}≈ {{ total_kes|kes }}{% else %}≈ {{ total_usd|usd }}{% endif %}
+            · per person sharing rates
+          </small>
+          {% if extras_items %}
+          <small class="extras-total-line">
+            Includes {{ extras_items|map(attribute='name')|join(' + ') }}:
+            {% if booking.residency == 'international' %}{{ extras_total_usd|usd }}{% else %}{{ extras_total_kes|kes }}{% endif %}
+            for {{ extras_days_count }} day{{ '' if extras_days_count == 1 else 's' }}
+          </small>
+          {% endif %}
+        {% else %}
+          <strong>On request</strong>
+          <small>We'll price this once we've checked your dates</small>
+        {% endif %}
+      </div>
+
+      {% if booking.notes %}
+      <div class="note">
+        <strong>Your notes</strong>
+        <p>{{ booking.notes }}</p>
+      </div>
+      {% endif %}
+
+      {% if booking.deposit_status == 'paid' %}
+      <div class="paid-banner">
+        <span class="paid-tick">✓</span>
+        <div>
+          <strong>Deposit paid</strong>
+          <p class="fineprint">Receipt {{ booking.mpesa_receipt or '—' }} · KES {{ '{:,}'.format(booking.deposit_kes or 0) }}. Balance due {{ balance_phrase }}.</p>
+        </div>
+      </div>
+      {% elif deposit %}
+      <div class="deposit-box compact">
+        <div>
+          <span class="price-label">Secure your dates with {{ deposit_percent }}%</span>
+          <strong class="deposit-amount">KES {{ '{:,}'.format(deposit) }}</strong>
+          <span class="fineprint">Pay by M-Pesa now — instant confirmation, balance due {{ balance_phrase }}.{% if extras_items %} Includes your extras.{% endif %}</span>
+        </div>
+        <a class="btn" href="{{ url_for('pay', reference=booking.reference) }}">Pay deposit</a>
+      </div>
+      {% endif %}
+    </div>
+
+    <aside class="booking-box">
+      <h3>What happens next</h3>
+      <ol class="steps-list">
+        <li><strong>We check availability</strong> with the camps, airline or Kenya Railways.</li>
+        <li><strong>You get a written quote</strong> and a day-by-day itinerary within 24 hours.</li>
+        <li><strong>Confirm with 30%</strong> when you're happy. We ticket everything and send your travel pack.</li>
+      </ol>
+      {% if booking.deposit_status != 'paid' and deposit %}
+      <a class="btn btn-block" href="{{ url_for('pay', reference=booking.reference) }}">Pay {{ deposit_percent }}% deposit by M-Pesa</a>
+      {% endif %}
+      <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20my%20booking%20reference%20is%20{{ booking.reference }}" target="_blank" rel="noopener">WhatsApp us about this trip</a>
+      <a class="btn btn-ghost btn-block" href="{{ url_for('home') }}">Back to destinations</a>
+    </aside>
+  </div>
+</section>
+
+<section class="section tight" id="extras">
+  <div class="wrap">
+    <div class="card confirm-card">
+      <p class="price-label">Optional extras</p>
+      <h2>Add our own drone pilot, photographer or videographer</h2>
+      <p class="lede">They are part of our Nairobi crew, so they can join the trip you have just booked. Prices are per day for the whole group, for every day of your trip. Tick what you would like and we add it to your total and to your deposit at the price shown — your booking stays exactly as it is, and nothing is charged until you pay.</p>
+
+      {% if extras_saved %}
+      <div class="alert alert-ok">
+        <strong>Saved</strong>
+        <p>
+          {% if extras_chosen_names %}
+            Noted for {{ booking.reference }}: {{ extras_chosen_names|join(', ') }}. It is now part of your total and your deposit at the price shown.
+          {% else %}
+            No extras added — you can come back to this page any time.
+          {% endif %}
+        </p>
+      </div>
+      {% endif %}
+
+      <form method="post" action="{{ url_for('booking_extras', reference=booking.reference) }}">
+        <div class="extras-grid">
+          {% for slug, name, blurb in extra_services %}
+          {% set price = extra_prices[slug] %}
+          <label class="extra-choice">
+            <input type="checkbox" name="extra" value="{{ slug }}"{% if slug in extras_chosen %} checked{% endif %}>
+            <span>
+              <strong>{{ name }}</strong>
+              <span class="extra-price">{{ (price.usd|usd) if booking.residency == 'international' else (price.kes|kes) }} <span class="per">per day</span></span>
+              <span class="blurb">{{ blurb }}</span>
+            </span>
+          </label>
+          {% endfor %}
+        </div>
+
+        <div class="field">
+          <label for="extras_note">Anything we should know? (optional)</label>
+          <textarea id="extras_note" name="extras_note" rows="2" maxlength="500" placeholder="e.g. aerials of the balloon ride, or a one-minute film for Instagram">{{ booking.addons_note or '' }}</textarea>
+        </div>
+
+        <button class="btn" type="submit">Save my extras</button>
+        <p class="fineprint">This step is optional — skip it and your trip is unchanged. Prices are per day and cover the crew member for your whole group; they go into your total and your 30% deposit, not charged now.</p>
+      </form>
+    </div>
+  </div>
+</section>
+{% endblock %}

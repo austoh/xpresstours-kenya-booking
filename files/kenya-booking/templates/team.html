@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+{% block title %}Team accounts · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Accounts</h1>
+      <p class="muted">Named sign-ins for the people who help with bookings. Staff and Manager are deliberately narrower than the main admin key; Owner is for you, and matches the key.</p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>
+        <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
+          <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
+        </form>
+      </p>
+    </div>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    {% if created %}<p class="fineprint">{{ created }} can sign in now, with the password you set below.</p>{% endif %}
+    {% if changed %}<p class="fineprint">{{ changed }}</p>{% endif %}
+
+    <form class="admin-filters" method="post" action="{{ url_for('admin_team', key=key) }}">
+      <div class="field grow">
+        <label for="full_name">Name</label>
+        <input type="text" id="full_name" name="full_name" placeholder="Wanjiru Kamau" required>
+      </div>
+      <div class="field grow">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" placeholder="wanjiru@example.com" required>
+      </div>
+      <div class="field grow">
+        <label for="password">First password</label>
+        <input type="text" id="password" name="password" minlength="10" placeholder="At least 10 characters" autocomplete="new-password" required>
+      </div>
+      <div class="field">
+        <label for="level">Permission level</label>
+        <select id="level" name="level">
+          {% for slug, label in levels.items() %}<option value="{{ slug }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="role">Job</label>
+        <select id="role" name="role">
+          {% for slug, label in job_roles.items() %}<option value="{{ slug }}">{{ label }}</option>{% endfor %}
+        </select>
+      </div>
+      <button class="btn btn-small" type="submit">Create account</button>
+    </form>
+
+    {% if members %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Person</th>
+            <th>Permission level</th>
+            <th>Status</th>
+            <th>Last signed in</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for member in members %}
+          <tr>
+            <td>
+              <strong>{{ member.full_name }}</strong><br>
+              <small>{{ member.email }}</small><br>
+              <small>added {{ member.created_at }}</small>
+            </td>
+            <td>
+              <form class="status-form" method="post" action="{{ url_for('admin_team_update') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="user_id" value="{{ member.id }}">
+                <input type="hidden" name="action" value="level">
+                <label class="sr-only" for="level-{{ member.id }}">Permission level</label>
+                <select id="level-{{ member.id }}" name="level">
+                  {% for slug, label in levels.items() %}
+                  <option value="{{ slug }}"{% if member.permission_level == slug %} selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <button class="btn btn-small btn-ghost" type="submit">Save</button>
+              </form>
+              <form class="status-form" method="post" action="{{ url_for('admin_team_update') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="user_id" value="{{ member.id }}">
+                <input type="hidden" name="action" value="role">
+                <label class="sr-only" for="role-{{ member.id }}">Job</label>
+                <select id="role-{{ member.id }}" name="role">
+                  {% for slug, label in job_roles.items() %}
+                  <option value="{{ slug }}"{% if member.job_role == slug %} selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <button class="btn btn-small btn-ghost" type="submit">Save job</button>
+              </form>
+            </td>
+            <td>
+              {% if member.is_active %}
+              <span class="pill pill-confirmed">Active</span>
+              {% else %}
+              <span class="pill pill-cancelled">Paused</span>
+              {% endif %}
+            </td>
+            <td><small>{{ member.last_login_at or 'never' }}</small></td>
+            <td>
+              <form class="inline-form" method="post" action="{{ url_for('admin_team_update') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="user_id" value="{{ member.id }}">
+                <input type="hidden" name="action" value="{{ 'pause' if member.is_active else 'resume' }}">
+                <button class="btn btn-small btn-ghost" type="submit">{{ 'Pause' if member.is_active else 'Switch back on' }}</button>
+              </form>
+
+              <details class="team-notes">
+                <summary>Set a new password</summary>
+                <form method="post" action="{{ url_for('admin_team_update') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="user_id" value="{{ member.id }}">
+                  <input type="hidden" name="action" value="password">
+                  <label class="sr-only" for="pw-{{ member.id }}">New password</label>
+                  <input type="text" id="pw-{{ member.id }}" name="password" minlength="10" placeholder="At least 10 characters" autocomplete="new-password" required>
+                  <button class="btn btn-small" type="submit">Save password</button>
+                </form>
+              </details>
+
+              <form class="inline-form" method="post" action="{{ url_for('admin_team_update') }}"
+                    onsubmit="return confirm('Delete this account? They lose access immediately.');">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="user_id" value="{{ member.id }}">
+                <input type="hidden" name="action" value="delete">
+                <button class="btn btn-small btn-ghost" type="submit">Delete</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>No named accounts yet. Create one above and that person can sign in at the team login straight away.</p>
+    </div>
+    {% endif %}
+
+    <p class="fineprint">
+      <strong>Staff</strong> can read booking requests, add follow-up notes and look at photos and money differences.
+      <strong>Manager</strong> can also post and remove gallery photos and settle money differences.
+      <strong>Owner</strong> matches the main admin key: managing accounts and deleting images for good. Give that level only to yourself — an owner account deletes only the images chosen on the Outdated images screen, one at a time.
+      <br>
+      <strong>Job</strong> decides the briefing that person is emailed for a booking: a <strong>Driver</strong> or <strong>Guide</strong> gets the day, departure time, meeting point and route; <strong>Ticketing &amp; accommodation</strong> gets the rooms, party and nights to book with the hotels. Only the people you pick on a booking are emailed — nothing goes out on its own.
+    </p>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Team sign-in · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap center narrow">
+    <p class="eyebrow">Team</p>
+    <h1 class="h2">Sign in</h1>
+    <p class="muted">Booking requests, money differences and follow-ups are behind this door.</p>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <h2 class="h3">Your account</h2>
+    <p class="muted">Everyone on the team signs in with their own email and password. The main admin can pause an account at any time.</p>
+    <form class="admin-filters" method="post" action="{{ url_for('admin_login') }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field grow">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" autocomplete="username" required>
+      </div>
+      <div class="field grow">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+    <p class="fineprint">{{ max_tries }} wrong passwords in a row and that account rests for {{ lock_minutes }} minutes — that is what stops anyone sitting here guessing. If you are locked out, wait it out, or ask the main admin to set a new password.</p>
+
+    <h2 class="h3">Main admin</h2>
+    <p class="muted">The owner signs in with the access key. It can do everything, including creating accounts and deleting images for good.</p>
+    <form class="admin-filters" method="post" action="{{ url_for('admin_login') }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field grow">
+        <label for="key">Access key</label>
+        <input type="password" id="key" name="key" autocomplete="current-password">
+      </div>
+      <button class="btn btn-ghost" type="submit">Sign in as owner</button>
+    </form>
+
+    <p class="fineprint">Named accounts are created by the main admin under <strong>Team → Accounts</strong>. Passwords are stored hashed — nobody, not even the owner, can read one back.</p>
+    <a class="btn btn-ghost" href="{{ url_for('home') }}">Back to site</a>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,31 @@
+NEW BOOKING REQUEST
+----------------------------------------------------
+Reference:    SSK-261126-Q08R
+Received:     26 Nov 2026, 22:58
+Service:      A safari package
+Trip:         Maasai Mara Safari · 3 days / 2 nights
+Travel date:  Thursday 10 December 2026
+Travellers:   2 adults + 1 child
+Rates:        Kenya resident (KES)
+Promo code:   MARA5K
+Estimate:     KES 86,520 ≈ USD 1,926
+Deposit:      30% due to confirm
+Pickup:       Nairobi hotel or residence
+Room:         No preference
+
+CUSTOMER
+Name:             Achieng Oduor
+Email:            achieng@example.com
+Phone:            +254 712 345 678
+Travelling from:  Kenya
+
+NOTES
+One vegetarian guest.
+Please call before 6pm.
+
+WHAT TO DO NOW
+1. Confirm lodge and vehicle availability for these dates.
+2. Reply to this email — it goes straight to the customer.
+3. Take the 30% deposit, then send the itinerary.
+
+Team page: https://bookings.example.com/admin

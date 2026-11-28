@@ -1,0 +1,18 @@
+# Runtime and personal data — none of this belongs in version control.
+.env
+.venv/
+__pycache__/
+*.pyc
+
+# Database dumps hold customer names, emails and phone numbers.
+backups/
+logs/
+
+# Old SQLite copies of the same personal data.
+bookings.db
+
+server.log
+server.pid
+tunnel.log
+tunnel.pid
+tunnel.provider

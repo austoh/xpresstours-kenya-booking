@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+{% block title %}Photos · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Photos</h1>
+      <p class="muted">A photo posted here appears in that trip's gallery on the public page, beside the built-in photographs. One photo per trip can also be its <strong>main photo</strong> — the big image at the top of that trip's page.</p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('reconciliation_list', key=key) }}">Money differences</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos_outdated', key=key) }}">Outdated images</a>
+        <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
+          <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
+        </form>
+      </p>
+    </div>
+
+    {% if uploaded %}<p class="fineprint">Photo posted — it is on the trip's page now.</p>{% endif %}
+    {% if hero_changed %}<p class="fineprint">{{ hero_changed }}'s main photo updated — it is at the top of that trip's page.</p>{% endif %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    {% if can_photos %}
+    <form class="admin-filters" method="post" action="{{ url_for('admin_photos', key=key) }}" enctype="multipart/form-data">
+      <div class="field">
+        <label for="package_slug">Trip</label>
+        <select id="package_slug" name="package_slug" required>
+          {% for slug, name in packages %}<option value="{{ slug }}">{{ name }}</option>{% endfor %}
+        </select>
+      </div>
+      <div class="field grow">
+        <label for="image">Photo (JPEG, PNG or WebP, up to 8 MB)</label>
+        <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp" required>
+      </div>
+      <div class="field grow">
+        <label for="caption">Caption</label>
+        <input type="text" id="caption" name="caption" placeholder="Balloon over the Mara at dawn">
+      </div>
+      <div class="field grow">
+        <label for="alt_text">Description for screen readers</label>
+        <input type="text" id="alt_text" name="alt_text" placeholder="Optional — the caption is used if blank">
+      </div>
+      <button class="btn btn-small" type="submit">Post photo</button>
+    </form>
+    {% else %}
+    <p class="fineprint">Posting and removing photos is for managers and the main admin.</p>
+    {% endif %}
+
+    {% if photos %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Photo</th>
+            <th>Trip</th>
+            <th>Caption</th>
+            <th>Main photo</th>
+            <th>Posted</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for photo in photos %}
+          <tr>
+            <td>
+              <img class="photo-thumb" src="{{ url_for('static', filename=photo.storage_key) }}"
+                   alt="{{ photo.alt_text }}" loading="lazy">
+            </td>
+            <td>{{ photo.package_name }}</td>
+            <td>
+              {{ photo.caption or '—' }}
+              <br><small>{{ (photo.byte_size / 1024) | round | int }} KB · {{ photo.mime_type }}</small>
+            </td>
+            <td>
+              {% if can_photos %}
+              {% if photo.is_hero %}
+              <strong>Main photo</strong>
+              <br><small>At the top of the trip page</small>
+              <form method="post" action="{{ url_for('admin_photo_hero') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="package_slug" value="{{ photo.package_slug }}">
+                <button class="btn btn-small btn-ghost" type="submit">Use built-in instead</button>
+              </form>
+              {% else %}
+              <form method="post" action="{{ url_for('admin_photo_hero') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="photo_id" value="{{ photo.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Make main photo</button>
+              </form>
+              {% endif %}
+              {% else %}
+              {% if photo.is_hero %}<strong>Main photo</strong>{% else %}—{% endif %}
+              {% endif %}
+            </td>
+            <td><small>{{ photo.created_at.replace('T', ' ') }}</small></td>
+            <td>
+              {% if can_photos %}
+              <form method="post" action="{{ url_for('admin_photo_delete') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="photo_id" value="{{ photo.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Remove</button>
+              </form>
+              {% else %}
+              <small>View only</small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>No photos posted yet. Upload one above and it shows up in that trip's gallery.</p>
+    </div>
+    {% endif %}
+
+    <p class="fineprint">Photos are kept in <code>static/uploads/</code> and listed in the database. Removing one takes it off the site and deletes the file. If it was a trip's main photo, that trip goes back to its built-in photograph.</p>
+  </div>
+</section>
+{% endblock %}

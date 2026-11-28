@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Flights, SGR & transfers · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head tall">
+  <div class="wrap">
+    <p class="eyebrow">Ticketing &amp; transfers</p>
+    <h1>Flights. Trains. Transfers. Sorted.</h1>
+    <p class="lede">Tell us where you're going. We'll handle the boring part — and make sure nothing on your itinerary has a gap in it.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    <div class="grid services">
+      <article class="card service">
+        <span class="service-icon">✈️</span>
+        <h3>Domestic flights</h3>
+        <p class="muted">Nairobi Wilson to the Mara, Amboseli, Samburu, Lamu, Diani, Kisumu and Eldoret. Same-day confirmations, flexible rebooking, and honest advice on which airstrip puts you closest to your camp.</p>
+        <a class="link" href="{{ url_for('book', service='flight') }}">Request a flight →</a>
+      </article>
+      <article class="card service">
+        <span class="service-icon">🌍</span>
+        <h3>International flights</h3>
+        <p class="muted">Economy to business on major carriers into Nairobi and Mombasa. We compare routes and fare rules so you don't pay for flexibility you'll never use.</p>
+        <a class="link" href="{{ url_for('book', service='international') }}">Request an international fare →</a>
+      </article>
+      <article class="card service">
+        <span class="service-icon">🚄</span>
+        <h3>SGR train tickets</h3>
+        <p class="muted">Nairobi–Mombasa and Nairobi–Kisumu, first and economy class. Booked early before the popular departures sell out, with station transfers on request.</p>
+        <a class="link" href="{{ url_for('book', service='sgr') }}">Book SGR seats →</a>
+      </article>
+      <article class="card service">
+        <span class="service-icon">🚐</span>
+        <h3>Airport &amp; hotel transfers</h3>
+        <p class="muted">Private, air-conditioned vehicles with professional drivers. Meet-and-greet at JKIA and late-night arrivals handled without drama.</p>
+        <a class="link" href="{{ url_for('book', service='transfer') }}">Arrange a transfer →</a>
+      </article>
+      <article class="card service">
+        <span class="service-icon">💍</span>
+        <h3>Custom itineraries</h3>
+        <p class="muted">Honeymoons, multi-generational family trips, corporate retreats, school groups, conservation and photography tours. Send dates and budget — we'll send two or three routes that work.</p>
+        <a class="link" href="{{ url_for('book', service='custom') }}">Build my itinerary →</a>
+      </article>
+      <article class="card service service-cta">
+        <h3>One team, one invoice</h3>
+        <p class="muted">No booking fees on packaged trips. Quotes within 24 hours. Pay in KES, USD or by card — and get a real person on the phone if anything changes.</p>
+        <a class="btn" href="{{ url_for('book') }}">Start a request</a>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section section-sand">
+  <div class="wrap two-col">
+    <div>
+      <h2 class="h3">What every package includes</h2>
+      <ul class="tick tick-good">
+        {% for item in included %}<li>{{ item }}</li>{% endfor %}
+      </ul>
+    </div>
+    <div>
+      <h2 class="h3">Questions, answered</h2>
+      <div class="faq">
+        {% for q, a in faqs %}
+        <details>
+          <summary>{{ q }}</summary>
+          <p>{{ a }}</p>
+        </details>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="section cta-band">
+  <div class="wrap center">
+    <h2>Send us your dates.</h2>
+    <p class="lede">We'll come back with a plan, a price and no obligation.</p>
+    <a class="btn" href="{{ url_for('book') }}">Get my free quote</a>
+  </div>
+</section>
+{% endblock %}

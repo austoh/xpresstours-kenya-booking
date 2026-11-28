@@ -1,0 +1,96 @@
+{% extends "base.html" %}
+{% block title %}Brief the crew · {{ booking.reference }} · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Booking {{ booking.reference }}</p>
+      <h1 class="h2">Brief the crew</h1>
+      <p class="muted">{{ booking.full_name }} · {{ booking.package_name }}{% if booking.travel_date %} · {{ booking.travel_date }}{% endif %} · {{ booking.adults }} adult{{ '' if booking.adults == 1 else 's' }}{% if booking.children %} + {{ booking.children }} child{{ 'ren' if booking.children != 1 else '' }}{% endif %}</p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
+      </p>
+    </div>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    {% if done %}<p class="fineprint">{{ done }}</p>{% endif %}
+
+    <p class="muted">Fill in the day the driver needs, then email each person their own briefing. Nothing is sent until you press an email button, and nothing is sent automatically when a guest books.</p>
+
+    <form method="post" action="{{ url_for('admin_booking_brief', reference=booking.reference) }}">
+      <input type="hidden" name="key" value="{{ key }}">
+
+      <h2 class="h3">Who does what</h2>
+      <div class="admin-filters">
+        <div class="field grow">
+          <label for="driver_id">Driver</label>
+          <select id="driver_id" name="driver_id">
+            <option value="">— not chosen —</option>
+            {% for member in drivers %}
+            <option value="{{ member.id }}"{% if sheet.driver_id == member.id %} selected{% endif %}>{{ member.full_name }} · {{ job_roles.get(member.job_role, member.job_role) }}</option>
+            {% endfor %}
+          </select>
+          {% if not drivers %}<span class="fineprint">No drivers yet. Give someone the Driver or Guide role on the <a href="{{ url_for('admin_team', key=key) }}">Accounts</a> page.</span>{% endif %}
+        </div>
+        <div class="field grow">
+          <label for="ticketing_id">Ticketing &amp; accommodation</label>
+          <select id="ticketing_id" name="ticketing_id">
+            <option value="">— not chosen —</option>
+            {% for member in ticketing %}
+            <option value="{{ member.id }}"{% if sheet.ticketing_id == member.id %} selected{% endif %}>{{ member.full_name }}</option>
+            {% endfor %}
+          </select>
+          {% if not ticketing %}<span class="fineprint">Nobody has the Ticketing &amp; accommodation role yet — set it on the <a href="{{ url_for('admin_team', key=key) }}">Accounts</a> page.</span>{% endif %}
+        </div>
+        <div class="field grow">
+          <label for="office_names">Office &amp; bookings</label>
+          <input type="text" id="office_names" value="{{ office_names or '— nobody yet —' }}" disabled>
+          <span class="fineprint">The people the crew ring with questions. Set it on the <a href="{{ url_for('admin_team', key=key) }}">Accounts</a> page.</span>
+        </div>
+      </div>
+
+      <h2 class="h3">The driver's day</h2>
+      <div class="admin-filters">
+        <div class="field">
+          <label for="departure_time">Departure time</label>
+          <input type="text" id="departure_time" name="departure_time" value="{{ sheet.departure_time }}" placeholder="07:30">
+        </div>
+        <div class="field grow">
+          <label for="meet_point">Meeting point</label>
+          <input type="text" id="meet_point" name="meet_point" value="{{ sheet.meet_point }}" placeholder="Lobby, Sarova Panafric, Nairobi">
+        </div>
+        <div class="field grow">
+          <label for="trip_day">Trip day</label>
+          <input type="text" id="trip_day" value="{{ trip_day or 'Date not given yet' }}" disabled>
+        </div>
+      </div>
+      <div class="field">
+        <label for="program">Route and programme</label>
+        <textarea id="program" name="program" rows="5" placeholder="Nairobi → Narok (A104) → Mara gate by 12:30; lunch at the camp; afternoon game drive 16:00–18:30;">{{ sheet.program }}</textarea>
+        <span class="fineprint">The roads, the stops and the times for the day. The driver gets this exactly as written.</span>
+      </div>
+
+      <h2 class="h3">What ticketing should book</h2>
+      <div class="field">
+        <label for="accommodation_note">Accommodation and other bookings</label>
+        <textarea id="accommodation_note" name="accommodation_note" rows="4" placeholder="{{ suggested }}">{{ sheet.accommodation_note }}</textarea>
+        <span class="fineprint">Beds, park fees, flights, transfers — whatever has to be booked with the hotels and suppliers.</span>
+      </div>
+
+      <p>
+        <button class="btn btn-small" type="submit" name="action" value="save">Save details</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="driver">Email the driver</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="ticketing">Email ticketing</button>
+        <button class="btn btn-small btn-ghost" type="submit" name="action" value="both">Email both</button>
+      </p>
+    </form>
+
+    <p class="fineprint">
+      Driver briefing: {% if booking.driver_briefed_at %}last emailed {{ booking.driver_briefed_at }} UTC{% else %}not sent yet{% endif %}.
+      Ticketing briefing: {% if booking.ticketing_briefed_at %}last emailed {{ booking.ticketing_briefed_at }} UTC{% else %}not sent yet{% endif %}.
+      Emails go to the address on the person's account.
+    </p>
+  </div>
+</section>
+{% endblock %}
