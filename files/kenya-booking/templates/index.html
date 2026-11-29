@@ -66,7 +66,7 @@
       <p class="lede">Coral reefs and snow-capped peaks. Elephant herds under Kilimanjaro, thousand-year-old Swahili stone towns, and five short escapes close enough for a weekend: Ngong Hills, Limuru, Machakos, Lake Naivasha and Nanyuki. Choose one, or let us string them together.</p>
     </div>
 
-    <div class="filters" role="group" aria-label="Filter destinations">
+    <div class="filters" role="group" aria-label="Filter destinations" data-initial="{{ 'short' if short_only else 'all' }}">
       <button class="chip is-on" type="button" data-filter="all" aria-pressed="true">All {{ packages|length }} places</button>
       <button class="chip" type="button" data-filter="short" aria-pressed="false">Staycations &amp; day trips · {{ short_escapes|length }}</button>
     </div>
@@ -185,6 +185,15 @@
   var cards = Array.prototype.slice.call(document.querySelectorAll('#destinations .card'));
   var summary = document.getElementById('destination-count');
 
+  function setMode(mode) {
+    Array.prototype.forEach.call(bar.querySelectorAll('.chip'), function (chip) {
+      var active = chip.getAttribute('data-filter') === mode;
+      chip.classList.toggle('is-on', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    apply(mode);
+  }
+
   function apply(mode) {
     var shown = 0;
     cards.forEach(function (card) {
@@ -202,14 +211,10 @@
 
   bar.addEventListener('click', function (event) {
     var chip = event.target.closest('.chip');
-    if (!chip) return;
-    Array.prototype.forEach.call(bar.querySelectorAll('.chip'), function (other) {
-      var active = other === chip;
-      other.classList.toggle('is-on', active);
-      other.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    apply(chip.getAttribute('data-filter'));
+    if (chip) setMode(chip.getAttribute('data-filter'));
   });
+
+  if (bar.getAttribute('data-initial') === 'short') setMode('short');
 })();
 </script>
 {% endblock %}

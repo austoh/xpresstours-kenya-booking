@@ -2224,6 +2224,9 @@ def format_due_when(value):
 
 @app.route("/")
 def home():
+    # The menu's Staycations link lands here with ?short=1 so the grid opens
+    # already filtered to the one-day and one-night trips.
+    short_only = request.args.get("short") in ("1", "true", "yes")
     return render_template(
         "index.html",
         packages=PACKAGES,
@@ -2231,6 +2234,7 @@ def home():
         why_us=WHY_US,
         featured=PACKAGES[0],
         short_escapes=SHORT_ESCAPES,
+        short_only=short_only,
         occasions=occasion_cards(),
     )
 
