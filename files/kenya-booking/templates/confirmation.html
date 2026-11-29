@@ -124,6 +124,11 @@
           <p class="fineprint">Receipt {{ booking.mpesa_receipt or '—' }} · KES {{ '{:,}'.format(booking.deposit_kes or 0) }}. Balance due {{ balance_phrase }}.</p>
         </div>
       </div>
+      {% elif not priced %}
+      <div class="note">
+        <strong>Priced by hand</strong>
+        <p>This trip has no fixed rate plan, so we price it for your exact dates. You'll have a written quote within 24 hours — nothing to pay yet.</p>
+      </div>
       {% elif deposit %}
       <div class="deposit-box compact">
         <div>
@@ -143,7 +148,7 @@
         <li><strong>You get a written quote</strong> and a day-by-day itinerary within 24 hours.</li>
         <li><strong>Confirm with 30%</strong> when you're happy. We ticket everything and send your travel pack.</li>
       </ol>
-      {% if booking.deposit_status != 'paid' and deposit %}
+      {% if booking.deposit_status != 'paid' and deposit and priced %}
       <a class="btn btn-block" href="{{ url_for('pay', reference=booking.reference) }}">Pay {{ deposit_percent }}% deposit by M-Pesa</a>
       {% endif %}
       <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20my%20booking%20reference%20is%20{{ booking.reference }}" target="_blank" rel="noopener">WhatsApp us about this trip</a>

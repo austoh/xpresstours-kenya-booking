@@ -2755,6 +2755,7 @@ def booking_confirmation(reference):
         ),
         balance_phrase=balance_due_phrase(booking),
         engine_quote=engine_quote,
+        priced=engine_quote is not None,
         extra_services=EXTRA_SERVICES,
         extra_prices=EXTRA_PRICES,
         extras_chosen=chosen,
@@ -2921,6 +2922,11 @@ def render_pay_page(booking, error=None, code=200, phone_default=None):
 @app.route("/pay/<reference>")
 def pay(reference):
     booking = fetch_booking(reference)
+    # A trip with no engine quote is priced by hand, so there is no agreed
+    # amount to collect yet. Send the guest back to the confirmation instead
+    # of inviting a deposit against a marketing estimate.
+    if not booking["quote_json"]:
+        return redirect(url_for("booking_confirmation", reference=reference))
     if booking["deposit_kes"] is None:
         amount = deposit_due(booking)
         if amount:
