@@ -202,6 +202,9 @@ ALTER TABLE media_asset ADD COLUMN IF NOT EXISTS is_hero boolean NOT NULL DEFAUL
 -- ticketing desk need. The team fills them in on the booking's briefing page
 -- (see briefings.py) and nothing is filled in automatically.
 ALTER TABLE team_user ADD COLUMN IF NOT EXISTS job_role text NOT NULL DEFAULT 'office';
+-- The number a guest can ring on the day. Only shown on a booking once the
+-- office has picked this person as its driver.
+ALTER TABLE team_user ADD COLUMN IF NOT EXISTS phone text;
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS driver_user_id uuid REFERENCES team_user(id) ON DELETE SET NULL;
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS ticketing_user_id uuid REFERENCES team_user(id) ON DELETE SET NULL;
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS trip_departure_time text;

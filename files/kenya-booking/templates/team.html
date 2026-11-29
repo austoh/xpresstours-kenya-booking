@@ -40,6 +40,10 @@
         </select>
       </div>
       <div class="field">
+        <label for="phone">Phone (shown to the guest)</label>
+        <input type="tel" id="phone" name="phone" placeholder="+254 793 847 917">
+      </div>
+      <div class="field">
         <label for="role">Job (decides the briefing)</label>
         <select id="role" name="role">
           {% for slug, label in job_roles.items() %}<option value="{{ slug }}" title="{{ job_notes.get(slug, '') }}">{{ label }}</option>{% endfor %}
@@ -76,6 +80,7 @@
               <strong>{{ member.full_name }}</strong><br>
               <small>{{ member.email }}</small><br>
               <small>{{ job_roles.get(member.job_role, member.job_role) }}</small><br>
+              <small>{{ member.phone or 'no phone number yet' }}</small><br>
               <small>added {{ member.created_at }}</small>
             </td>
             <td>
@@ -119,6 +124,18 @@
                 <input type="hidden" name="action" value="{{ 'pause' if member.is_active else 'resume' }}">
                 <button class="btn btn-small btn-ghost" type="submit">{{ 'Pause' if member.is_active else 'Switch back on' }}</button>
               </form>
+
+              <details class="team-notes">
+                <summary>Phone the guest can ring</summary>
+                <form method="post" action="{{ url_for('admin_team_update') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="user_id" value="{{ member.id }}">
+                  <input type="hidden" name="action" value="phone">
+                  <label class="sr-only" for="phone-{{ member.id }}">Phone number</label>
+                  <input type="tel" id="phone-{{ member.id }}" name="phone" value="{{ member.phone or '' }}" placeholder="+254 793 847 917">
+                  <button class="btn btn-small" type="submit">Save phone</button>
+                </form>
+              </details>
 
               <details class="team-notes">
                 <summary>Set a new password</summary>

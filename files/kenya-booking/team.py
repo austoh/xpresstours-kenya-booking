@@ -151,6 +151,7 @@ SELECT id::text AS id,
        full_name,
        permission_level,
        job_role,
+       phone,
        is_active,
        to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS created_at,
        to_char(last_login_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI') AS last_login_at
@@ -188,6 +189,24 @@ def clean_email(email) -> str:
     return (email or "").strip().lower()
 
 
+def clean_phone(phone) -> str:
+    """A phone number as the team types it: +254 793 847 917."""
+    return " ".join(str(phone or "").split())
+
+
+def phone_problem(phone) -> str | None:
+    """The reason a number cannot be used, or None (empty is allowed)."""
+    phone = clean_phone(phone)
+    if not phone:
+        return None
+    if len(re.sub(r"\D", "", phone)) < 9:
+        return (
+            "That phone number looks too short — give it in full, with the "
+            "country code, so a guest can ring it from abroad."
+        )
+    return None
+
+
 def password_problem(password) -> str | None:
     """The reason a password cannot be used, or None if it is fine."""
     if len(password or "") < MIN_PASSWORD:
@@ -222,7 +241,14 @@ def by_email(conn, email: str) -> dict | None:
 
 
 def create(
-    conn, *, email, full_name, password, level: str = "staff", role: str = "office"
+    conn,
+    *,
+    email,
+    full_name,
+    password,
+    level: str = "staff",
+    role: str = "office",
+    phone=None,
 ) -> dict:
     """Add an account. Raises ``TeamError`` with a message for the owner."""
     email = clean_email(email)
@@ -239,6 +265,10 @@ def create(
     problem = role_problem(role)
     if problem:
         raise TeamError(problem)
+    phone = clean_phone(phone)
+    problem = phone_problem(phone)
+    if problem:
+        raise TeamError(problem)
     problem = password_problem(password)
     if problem:
         raise TeamError(problem)
@@ -248,12 +278,12 @@ def create(
     return conn.execute(
         """
         INSERT INTO team_user (
-            email, full_name, password_hash, permission_level, job_role
-        ) VALUES (%s, %s, %s, %s, %s)
+            email, full_name, password_hash, permission_level, job_role, phone
+        ) VALUES (%s, %s, %s, %s, %s, %s)
         RETURNING id::text AS id, email::text AS email, full_name, permission_level,
-                  job_role
+                  job_role, phone
         """,
-        (email, full_name, generate_password_hash(password), level, role),
+        (email, full_name, generate_password_hash(password), level, role, phone or None),
     ).fetchone()
 
 
@@ -373,6 +403,37 @@ def set_role(conn, user_id: str, role: str) -> bool:
         (role, (user_id or "").strip()),
     )
     return cursor.rowcount > 0
+
+
+def set_phone(conn, user_id: str, phone) -> bool:
+    """Save the number a guest can ring on the day; empty clears it."""
+    phone = clean_phone(phone)
+    problem = phone_problem(phone)
+    if problem:
+        raise TeamError(problem)
+    cursor = conn.execute(
+        "UPDATE team_user SET phone = %s WHERE id = %s::uuid",
+        (phone or None, (user_id or "").strip()),
+    )
+    return cursor.rowcount > 0
+
+
+def driver_card(conn, user_id):
+    """The name and number a guest sees for the driver on their booking.
+
+    Only a switched-on account is shown: a paused driver is not going to answer
+    the phone, so the guest is better off with the office number.
+    """
+    if not user_id:
+        return None
+    try:
+        return conn.execute(
+            "SELECT full_name, phone FROM team_user "
+            " WHERE id = %s::uuid AND is_active",
+            (user_id,),
+        ).fetchone()
+    except Exception:  # not a uuid, or the account is gone
+        return None
 
 
 def set_password(conn, user_id: str, password: str) -> bool:

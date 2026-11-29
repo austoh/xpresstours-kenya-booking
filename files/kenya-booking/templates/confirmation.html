@@ -147,6 +147,16 @@
       <a class="btn btn-block" href="{{ url_for('pay', reference=booking.reference) }}">Pay {{ deposit_percent }}% deposit by M-Pesa</a>
       {% endif %}
       <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20my%20booking%20reference%20is%20{{ booking.reference }}" target="_blank" rel="noopener">WhatsApp us about this trip</a>
+      {% if driver %}
+      <h3>Your driver</h3>
+      <p class="fineprint"><strong>{{ driver.full_name }}</strong>{% if driver.phone %} · {{ driver.phone }}{% endif %}</p>
+      {% if driver.phone %}
+      <a class="btn btn-ghost btn-block" href="tel:{{ driver.phone|replace(' ', '') }}">Call {{ driver.full_name.split(' ')[0] }}</a>
+      <a class="btn btn-ghost btn-block" href="https://wa.me/{{ driver.phone|replace('+', '')|replace(' ', '')|replace('-', '') }}" target="_blank" rel="noopener">WhatsApp {{ driver.full_name.split(' ')[0] }}</a>
+      {% else %}
+      <p class="fineprint">The office will add their number here before you travel.</p>
+      {% endif %}
+      {% endif %}
       {% if trip_map.pickup or trip_map.destination %}
       <h3>Maps and locations</h3>
       <p class="fineprint">Tap a pin and your phone's maps app opens the exact spot — the same links go to your driver, so you meet at the same gate.</p>

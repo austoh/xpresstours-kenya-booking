@@ -2666,6 +2666,7 @@ def booking_confirmation(reference):
     return render_template(
         "confirmation.html",
         booking=booking,
+        driver=team.driver_card(get_db(), booking["driver_user_id"]),
         trip_map=places.trip_maps(booking),
         deposit=paid_deposit or deposit_due(booking) or booking["deposit_kes"],
         total_kes=(
@@ -4149,6 +4150,7 @@ def admin_team():
                 password=request.form.get("password"),
                 level=request.form.get("level"),
                 role=request.form.get("role"),
+                phone=request.form.get("phone"),
             )
             db.commit()
             app.logger.info("Team account created for %s", created["email"])
@@ -4216,6 +4218,14 @@ def admin_team_update():
                 None: "they are not emailed crew briefings.",
             }[briefing]
             done = f"Job changed to {team.JOB_ROLES.get(role, role)} — {when}"
+        elif action == "phone":
+            if not team.set_phone(db, user_id, request.form.get("phone")):
+                db.rollback()
+                abort(404)
+            done = (
+                "Phone number saved — the guest sees it on their booking page "
+                "when this person is their driver."
+            )
         elif action == "password":
             if not team.set_password(db, user_id, request.form.get("password")):
                 db.rollback()
