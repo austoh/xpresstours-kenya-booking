@@ -246,6 +246,70 @@ PACKAGES = [
         "best_time": "Year-round · book ahead for the elephant orphanage",
         "badge": "Layover friendly",
     },
+    {
+        "slug": "naivasha",
+        "variant": "NAIVASHA-2D1N-ROAD",
+        "nights": 1,
+        "name": "Lake Naivasha",
+        "region": "Nakuru County, Rift Valley",
+        "tagline": "Hippos at breakfast, Hell's Gate on two wheels, and 90 minutes from Nairobi.",
+        "duration": "2 days / 1 night",
+        "image": "naivasha.jpg",
+        "kes": 13900,
+        "usd": 255,
+        "alt": "A zebra grazing beneath yellow-barked acacia trees on Crescent Island, Lake Naivasha",
+        "summary": "A proper weekend away without a flight: boat safari, a walking safari on Crescent Island and a bicycle ride through Hell's Gate.",
+        "blurb": (
+            "Naivasha is the easiest escape in Kenya — far enough that the city lets go, close enough "
+            "that you are at the lodge before lunch. You come for the water: a boat safari past "
+            "hippo pods and fish eagles, then a guided walk on Crescent Island where giraffe, zebra "
+            "and wildebeest wander with no predators at all. Next door, Hell's Gate can be done on a "
+            "bicycle between cliffs and steam vents, with the Ol Njorowa gorge cut through the middle "
+            "of it. Sleep on the lake edge, wake up to hippos honking, and be back in Nairobi for "
+            "Sunday evening."
+        ),
+        "highlights": [
+            "Boat safari past hippo pods and fish eagles on Lake Naivasha",
+            "Crescent Island walking safari — giraffe and zebra on the waterline",
+            "Hell's Gate cycling safari and the Ol Njorowa gorge walk",
+            "Lake-edge lodge with dinner, breakfast and a late checkout",
+            "Door-to-door road transfer from Nairobi, about 90 minutes each way",
+        ],
+        "best_time": "Year-round · best birdlife Nov–Mar; the lake is greenest Jun–Aug",
+        "badge": "Staycation",
+    },
+    {
+        "slug": "nanyuki",
+        "variant": "NANYUKI-3D2N-ROAD",
+        "nights": 2,
+        "name": "Nanyuki & Mount Kenya",
+        "region": "Laikipia County, Mount Kenya",
+        "tagline": "Mount Kenya out of one window, rhino out of the other — and the Equator at your feet.",
+        "duration": "3 days / 2 nights",
+        "image": "nanyuki.jpg",
+        "kes": 26500,
+        "usd": 480,
+        "alt": "Mount Kenya rising behind forest above Nanyuki town",
+        "summary": "Mount Kenya views, Ol Pejeta's rhino conservancy and chimpanzee sanctuary, and the Ngare Ndare forest canopy walk.",
+        "blurb": (
+            "Nanyuki sits where the highlands start climbing towards Africa's second-highest mountain, "
+            "and it is the best base in Kenya for a short conservation safari. Ol Pejeta Conservancy "
+            "next door holds the largest black rhino population in East Africa, a boma of rescued "
+            "chimpanzees at Sweetwaters, and lions on the open plains. Add the Ngare Ndare forest, "
+            "where a canopy walkway crosses old cedar trees and blue pools form under the waterfalls, "
+            "and you have a weekend that feels like three holidays. On a clear morning Mount Kenya "
+            "fills the sky from the middle of town."
+        ),
+        "highlights": [
+            "Ol Pejeta Conservancy: black and white rhino, lion and a day with the rangers",
+            "Sweetwaters chimpanzee sanctuary and the resident orphaned chimpanzee troop",
+            "Ngare Ndare forest canopy walk and waterfall swims",
+            "Mount Kenya views and a photo at the Equator crossing",
+            "Farm-to-table lunches and a Nanyuki town morning at the market",
+        ],
+        "best_time": "Jan–Feb and Jun–Oct for the clearest mountain views and dry tracks",
+        "badge": "Staycation",
+    },
 ]
 
 PACKAGE_BY_SLUG = {p["slug"]: p for p in PACKAGES}
@@ -254,7 +318,7 @@ SERVICES = [
     {"slug": "package", "label": "A safari package", "note": "One of the trips below"},
     {"slug": "flight", "label": "Domestic flight", "note": "Wilson to the Mara, Diani, Lamu & more"},
     {"slug": "international", "label": "International flight", "note": "Into Nairobi or Mombasa"},
-    {"slug": "sgr", "label": "SGR train ticket", "note": "Nairobi–Mombasa or Nairobi–Kisumu"},
+    {"slug": "sgr", "label": "SGR train ticket", "note": "Nairobi–Mombasa, or the weekend Suswa train"},
     {"slug": "transfer", "label": "Airport transfer", "note": "Private, meet-and-greet at JKIA"},
     {"slug": "custom", "label": "Custom itinerary", "note": "Honeymoon, group or multi-stop"},
 ]
@@ -372,6 +436,26 @@ GALLERY = {
         {"image": "nairobi-2.jpg", "alt": "Baby elephants at the Sheldrick Wildlife Trust",
          "caption": "Elephant orphanage, 11am daily"},
     ],
+    "naivasha": [
+        {"image": "naivasha-1.jpg",
+         "alt": "Hippos standing in the shallow water at Lake Naivasha",
+         "caption": "Hippo pods along the shoreline, seen from the boat",
+         "credit": "Photo: Daniel Case / Wikimedia Commons (CC BY-SA 4.0)"},
+        {"image": "naivasha-2.jpg",
+         "alt": "Cliffs and rock towers in Hell's Gate National Park",
+         "caption": "Hell's Gate — cycle the gorge, walk the canyon",
+         "credit": "Photo: Superchilum / Wikimedia Commons (CC BY-SA 4.0)"},
+    ],
+    "nanyuki": [
+        {"image": "nanyuki-1.jpg",
+         "alt": "A herd of impala grazing on the grassland at Ol Pejeta Conservancy",
+         "caption": "Ol Pejeta, a rhino conservancy that also runs a chimpanzee sanctuary",
+         "credit": "Photo: Ray in Manila / Wikimedia Commons (CC BY 2.0)"},
+        {"image": "nanyuki-2.jpg",
+         "alt": "Zebra grazing on green grass at Ol Pejeta Conservancy near Nanyuki",
+         "caption": "Game drives a short drive from Nanyuki town",
+         "credit": "Photo: Kibengado / Wikimedia Commons (CC0)"},
+    ],
 }
 
 _IMG_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "static", "img")
@@ -433,9 +517,9 @@ OCCASIONS = [
     {
         "slug": "staycation",
         "label": "Staycation",
-        "blurb": "One or two nights close to home: a Nairobi day out, a Rift Valley weekend, "
-                 "no flights and no packing drama.",
-        "packages": ["nairobi", "nakuru-naivasha"],
+        "blurb": "One or two nights close to home: a Nairobi day out, a Lake Naivasha weekend, "
+                 "a Nanyuki conservation break — no flights and no packing drama.",
+        "packages": ["naivasha", "nanyuki", "nairobi", "nakuru-naivasha"],
         "tip": "Best Friday to Sunday · book a week or two ahead, longer in December.",
     },
     {
@@ -449,14 +533,14 @@ OCCASIONS = [
         "slug": "weekend",
         "label": "Weekend escape",
         "blurb": "Leave Nairobi on Friday evening, be back at your desk on Monday morning.",
-        "packages": ["nakuru-naivasha", "nairobi", "amboseli"],
+        "packages": ["naivasha", "nakuru-naivasha", "nanyuki", "nairobi"],
         "tip": "Two nights is the sweet spot; Naivasha works even in the long rains.",
     },
     {
         "slug": "family",
         "label": "Family trip",
         "blurb": "Short drives, calm water for small swimmers, and a guide who is good with children.",
-        "packages": ["nakuru-naivasha", "diani-mombasa", "nairobi"],
+        "packages": ["naivasha", "nakuru-naivasha", "diani-mombasa", "nairobi"],
         "tip": "Children under 12 travel at 60% of the adult rate on most packages.",
     },
     {
