@@ -26,6 +26,7 @@ from __future__ import annotations
 from datetime import date, datetime, timedelta
 
 import places
+import suppliers
 from data import PACKAGE_BY_SLUG
 
 
@@ -228,6 +229,24 @@ def ticketing_briefing(booking, staff_name, sheet) -> tuple[str, str, list]:
             ],
         ),
         ("What to book", [("Instructions", instructions)]),
+        *(
+            [
+                (
+                    "Where to book",
+                    [
+                        (
+                            supplier["name"],
+                            f"{supplier['phone']} · {supplier['email']}\n{supplier['website']}",
+                        )
+                        for supplier in suppliers.for_package(
+                            booking.get("package_slug")
+                        )
+                    ],
+                )
+            ]
+            if suppliers.for_package(booking.get("package_slug"))
+            else []
+        ),
         (
             "The guest",
             [

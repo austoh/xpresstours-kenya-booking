@@ -1,0 +1,288 @@
+"""The hotels and camps the ticketing desk books with, and how to reach them.
+
+Every number here was taken from the property's own website or its group's site
+and checked in November 2026 — not from a directory or a booking portal, because
+those go stale and sometimes point at somebody else's page entirely. Contacts do
+change: when a booking is refused or a number does not answer, correct the entry
+here rather than keeping a private list, so the next person gets the fix.
+
+``note`` carries what the desk needs before dialling: whether the address is a
+group reservations inbox rather than the lodge, a property that is closed for
+renovation, or a hotel that sits outside the park it is sold under.
+"""
+
+from __future__ import annotations
+
+# Checked: November 2026, against each property's own or group website.
+CHECKED = "November 2026"
+
+# Area order on the suppliers page, and the words shown for each.
+AREAS = [
+    ("maasai-mara", "Maasai Mara"),
+    ("amboseli", "Amboseli"),
+    ("nakuru-naivasha", "Lake Nakuru & Lake Naivasha"),
+    ("samburu", "Samburu"),
+    ("mount-kenya-laikipia", "Mount Kenya, Laikipia & the Aberdares"),
+    ("diani-mombasa", "Diani & Mombasa"),
+    ("lamu", "Lamu"),
+    ("nairobi", "Nairobi"),
+]
+AREA_LABELS = dict(AREAS)
+
+
+def _s(area, name, kind, phone, email, website, note=""):
+    return {
+        "area": area,
+        "area_label": AREA_LABELS.get(area, area),
+        "name": name,
+        "kind": kind,
+        "phone": phone,
+        "email": email,
+        "website": website,
+        "note": note,
+    }
+
+
+SUPPLIERS = [
+    # ---------------------------------------------------------------- Mara
+    _s(
+        "maasai-mara", "Mara Serena Safari Lodge", "Lodge",
+        "+254 736 595 900", "reservation.africa@serenahotels.com",
+        "https://www.serenahotels.com/mara",
+        "Group reservations inbox; the lodge also lists mara@serenahotels.com.",
+    ),
+    _s(
+        "maasai-mara", "Ashnil Mara Camp", "Camp",
+        "+254 730 870 400", "reservations@ashnilhotels.com",
+        "https://ashnilhotels.com/destinations/ashnil-mara-camp",
+        "Also +254 709 164 400.",
+    ),
+    _s(
+        "maasai-mara", "Sarova Mara Game Camp", "Camp",
+        "+254 728 606 583", "centralreservations@sarovahotels.com",
+        "https://www.sarovahotels.com/maracamp-masai-mara",
+        "Central reservations +254 709 111 000; the camp inbox mara@sarovahotels.com "
+        "appears on their fact sheet.",
+    ),
+    _s(
+        "maasai-mara", "Governors' Camp", "Camp",
+        "+254 703 097 500", "info@governorscamp.com",
+        "https://governorscamp.com",
+        "One Nairobi office books all the Governors' camps.",
+    ),
+    _s(
+        "maasai-mara", "Muthu Keekorok Lodge", "Lodge",
+        "+254 730 818 000", "reservations@africamuthuhotelsmgm.com",
+        "https://www.muthuhotelsmgm.com/muthu-keekorok-lodge-maasai-mara-kenya-hotel.html",
+        "Reception +254 730 818 030. The lodge was closed for renovation when "
+        "checked — confirm before offering it.",
+    ),
+    # ------------------------------------------------------------ Amboseli
+    _s(
+        "amboseli", "Amboseli Serena Safari Lodge", "Lodge",
+        "+254 727 622 500", "amboseli@serenahotels.com",
+        "https://www.serenahotels.com/amboseli",
+        "Group inbox reservation.africa@serenahotels.com replies from Nairobi.",
+    ),
+    _s(
+        "amboseli", "Ol Tukai Lodge", "Lodge",
+        "+254 721 363 163", "reservations@oltukailodge.com",
+        "https://oltukailodge.com",
+        "Lodge desk +254 726 249 697.",
+    ),
+    _s(
+        "amboseli", "Kibo Safari Camp", "Camp",
+        "+254 721 380 539", "info@kibosafaricamp.com",
+        "https://kibosafaricamp.com",
+        "About a kilometre outside Kimana Gate; only an info@ inbox is published.",
+    ),
+    _s(
+        "amboseli", "Elewana Tortilis Camp", "Camp",
+        "+254 730 127 000", "reservations@elewana.com",
+        "https://www.elewanacollection.com/tortilis-camp-amboseli/at-a-glance",
+        "In the Kitirua conservancy bordering the park, not inside it. Group line.",
+    ),
+    # --------------------------------------------- Lake Nakuru & Naivasha
+    _s(
+        "nakuru-naivasha", "Sarova Lion Hill Game Lodge", "Lodge",
+        "+254 728 606 584", "sarovalionhillreservations@sarovahotels.com",
+        "https://www.sarovahotels.com/lionhill-nakuru",
+        "Central reservations +254 709 111 000.",
+    ),
+    _s(
+        "nakuru-naivasha", "Lake Nakuru Lodge", "Lodge",
+        "+254 720 404 485", "reservations@lakenakurulodge.org",
+        "https://lakenakurulodge.com/contact-us",
+        "Inside the park. Their /contact-us-2 page is a broken theme demo — do not use it.",
+    ),
+    _s(
+        "nakuru-naivasha", "Enashipai Resort & Spa", "Resort",
+        "+254 719 051 000", "sales@enashipai.com",
+        "https://www.enashipai.com/contact-us",
+        "Naivasha town. No separate reservations inbox — the sales desk books.",
+    ),
+    _s(
+        "nakuru-naivasha", "Lake Naivasha Sopa Resort", "Resort",
+        "+254 709 080 080", "reservations@sopalodges.co.ke",
+        "https://www.lakenaivasha-soparesort.com/contact",
+        "Group reservations; mobile +254 722 206 328.",
+    ),
+    _s(
+        "nakuru-naivasha", "Great Rift Valley Lodge & Golf Resort", "Lodge",
+        "+254 735 705 008", "sales@heritagehotels.co.ke",
+        "https://www.heritage-eastafrica.com/greatriftvalleylodgeandgolfresort/hotel-contacts.html",
+        "Email unconfirmed — their booking inbox is listed as ecommerce@heritagehotels.co.ke.",
+    ),
+    _s(
+        "nakuru-naivasha", "Sawela Lodges", "Lodge",
+        "+254 712 215 434", "reservations@sawelalodges.com",
+        "https://www.sawelalodges.com/contact-us.html",
+        "Booked through their Nairobi sales office.",
+    ),
+    # ------------------------------------------------------------- Samburu
+    _s(
+        "samburu", "Samburu Sopa Lodge", "Lodge",
+        "+254 20 375 0235", "reservations@sopalodges.co.ke",
+        "https://www.sopalodges.com/samburu-sopa-lodge",
+        "Also +254 20 361 6000.",
+    ),
+    _s(
+        "samburu", "Elephant Bedroom Camp", "Camp",
+        "+254 704 418 651", "reservations@atua-enkop.com",
+        "https://www.atua-enkop.com/contact",
+        "Also +254 702 692 648.",
+    ),
+    _s(
+        "samburu", "Ashnil Samburu Camp", "Camp",
+        "+254 730 870 400", "reservations@ashnilhotels.com",
+        "https://ashnilhotels.com/destinations/ashnil-samburu-camp",
+        "Across the river in Buffalo Springs reserve, not inside Samburu.",
+    ),
+    _s(
+        "samburu", "Sarova Shaba Game Lodge", "Lodge",
+        "+254 709 111 000", "sarovashaba.reservations@sarovahotels.com",
+        "https://www.sarovahotels.com/shabalodge-samburu",
+        "In Shaba reserve, not Samburu. Open while it refurbishes in phases.",
+    ),
+    # ------------------------------------------- Mount Kenya & the Aberdares
+    _s(
+        "mount-kenya-laikipia", "The Ark", "Lodge",
+        "+254 20 210 1333", "reservations.kenya@marasa.africa",
+        "https://thearkkenya.com/contact",
+        "Aberdare National Park. Marasa's Nairobi office books; a legacy "
+        "reservations.ke@marasa.net also appears on their pages.",
+    ),
+    _s(
+        "mount-kenya-laikipia", "Aberdare Country Club", "Hotel",
+        "+254 20 210 1333", "reservations.kenya@marasa.africa",
+        "https://aberdarecountryclub.com/contact",
+        "Same Marasa reservations desk as The Ark.",
+    ),
+    _s(
+        "mount-kenya-laikipia", "Fairmont Mount Kenya Safari Club", "Hotel",
+        "+254 111 135 666", "mountkenya.reservations@fairmont.com",
+        "https://www.fairmont.com/en/hotels/nanyuki/fairmont-mount-kenya-safari-club/location-contact.html",
+        "Nanyuki, on the Mount Kenya slopes.",
+    ),
+    # ------------------------------------------------------ Diani & Mombasa
+    _s(
+        "diani-mombasa", "Baobab Beach Resort & Spa", "Resort",
+        "+254 709 154 000", "reservations@baobabbeachresort.com",
+        "https://www.baobabbeachresort.com/contact/",
+        "Diani. WhatsApp +254 740 543 247.",
+    ),
+    _s(
+        "diani-mombasa", "Leopard Beach Resort & Spa", "Resort",
+        "+254 724 255 280", "reservations@leopardbeachresort.com",
+        "https://www.leopardbeachresort.com/contact-us.html",
+        "Diani. Nairobi booking office +254 701 772 023.",
+    ),
+    _s(
+        "diani-mombasa", "Diani Reef Beach Resort & Spa", "Resort",
+        "+254 709 481 000", "info@dianireef.com",
+        "https://dianireef.com/contact-us",
+        "Diani. Only a general inbox is published — ask for reservations.",
+    ),
+    _s(
+        "diani-mombasa", "Sarova Whitesands Beach Resort", "Resort",
+        "+254 709 111 000", "whitesands@sarovahotels.com",
+        "https://www.sarovahotels.com/whitesands-mombasa",
+        "Bamburi, Mombasa north coast. Property line +254 719 022 500.",
+    ),
+    # ---------------------------------------------------------------- Lamu
+    _s(
+        "lamu", "The Majlis Resort", "Resort",
+        "+254 757 327 777", "welcome@themajlisresorts.com",
+        "https://themajlisresorts.com/contact/",
+        "Manda Island. Hotel line +254 702 690 555; boat transfer from Manda airport.",
+    ),
+    _s(
+        "lamu", "Peponi Hotel", "Hotel",
+        "+254 722 203 082", "reservations@peponihotel.com",
+        "https://www.peponihotel.com/contact-us",
+        "Shela, Lamu Island. WhatsApp +254 742 744 149.",
+    ),
+    _s(
+        "lamu", "Lamu House Hotel", "Hotel",
+        "+254 792 469 577", "info@lamuhouse.com",
+        "https://lamuhouse.com/reaching-us",
+        "Lamu Town. One line for phone and WhatsApp; no separate reservations desk.",
+    ),
+    # -------------------------------------------------------------- Nairobi
+    _s(
+        "nairobi", "Sarova Panafric", "Hotel",
+        "+254 20 276 7000", "panafric@sarovahotels.com",
+        "https://www.sarovahotels.com/panafric-nairobi",
+        "Valley Road. Expanding its meeting space through 2026 — check for noise.",
+    ),
+    _s(
+        "nairobi", "Fairmont The Norfolk", "Hotel",
+        "+254 20 226 5000", "norfolk.reservations@fairmont.com",
+        "https://www.fairmont.com/en/hotels/nairobi/fairmont-the-norfolk/location-contact.html",
+        "Harry Thuku Road, city centre.",
+    ),
+    _s(
+        "nairobi", "Hemingways Nairobi", "Hotel",
+        "+254 20 500 6200", "central.reservations@hemingways.co",
+        "https://www.hemingways-collection.com/nairobi/contact-us",
+        "Karen. Their own pages list three different booking addresses — confirm by phone.",
+    ),
+    _s(
+        "nairobi", "Tribe Hotel", "Hotel",
+        "+254 20 720 0000", "reservations@tribehotel-kenya.com",
+        "https://www.tribe-hotel.com/contact",
+        "Gigiri, at The Village Market. Airport transfers: +254 20 720 0304.",
+    ),
+]
+
+
+def for_package(package_slug) -> list[dict]:
+    """The suppliers that can fill the beds on this trip."""
+    slug = (package_slug or "").strip()
+    return [supplier for supplier in SUPPLIERS if supplier["area"] == slug]
+
+
+def grouped() -> list[tuple[str, list[dict]]]:
+    """Every supplier, area by area, in the order a trip runs."""
+    return [
+        (label, [s for s in SUPPLIERS if s["area"] == slug])
+        for slug, label in AREAS
+        if any(s["area"] == slug for s in SUPPLIERS)
+    ]
+
+
+def search(query) -> list[dict]:
+    """Everything matching a name, town or email — what the desk types in a hurry."""
+    needle = " ".join(str(query or "").split()).lower()
+    if not needle:
+        return SUPPLIERS
+    return [
+        supplier
+        for supplier in SUPPLIERS
+        if needle in " ".join(
+            [
+                supplier["name"], supplier["area_label"], supplier["kind"],
+                supplier["email"], supplier["note"],
+            ]
+        ).lower()
+    ]

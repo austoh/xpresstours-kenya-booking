@@ -55,6 +55,7 @@ import quote_store
 import reconciliation
 import site_bookings
 import site_db
+import suppliers
 import team
 from data import (
     FAQS,
@@ -4229,6 +4230,29 @@ def inject_team_actor():
         "can_team": can("team.manage"),
         **limits,
     }
+
+
+@app.route("/admin/suppliers")
+def admin_suppliers():
+    """The hotels and camps the reservations and ticketing desks book with."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    query = (request.args.get("q") or "").strip()
+    found = suppliers.search(query)
+    groups = [
+        (label, [row for row in found if row["area"] == slug])
+        for slug, label in suppliers.AREAS
+    ]
+    return render_template(
+        "suppliers.html",
+        groups=[(label, rows) for label, rows in groups if rows],
+        total=len(found),
+        query=query,
+        checked=suppliers.CHECKED,
+        key=key,
+    )
 
 
 @app.route("/admin/activity")

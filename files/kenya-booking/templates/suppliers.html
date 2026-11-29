@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+{% block title %}Hotel and camp contacts · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Hotel and camp contacts</h1>
+      <p class="muted">The properties we book beds with, and how to reach them. Every number and address here was taken from the property's own or group website and checked in {{ checked }}. When a line does not answer or a property changes hands, correct the entry rather than keeping a private list, so the next person gets the fix.</p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>
+      </p>
+
+      <form class="admin-filters" method="get" action="{{ url_for('admin_suppliers') }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <div class="field grow">
+          <label for="q">Search a property, area or email</label>
+          <input type="search" id="q" name="q" value="{{ query }}" placeholder="Diani, Sopa, reservations@…">
+        </div>
+        <button class="btn btn-small" type="submit">Search</button>
+      </form>
+      <p class="fineprint">
+        {{ total }} propert{{ 'y' if total == 1 else 'ies' }}{% if query %} matching “{{ query }}”{% endif %}{% if query %} · <a href="{{ url_for('admin_suppliers', key=key) }}">show all</a>{% endif %}
+      </p>
+    </div>
+
+    {% for label, rows in groups %}
+    <h2 class="h3">{{ label }}</h2>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Property</th>
+            <th>Phone</th>
+            <th>Email</th>
+            <th>Before you call</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for supplier in rows %}
+          <tr>
+            <td>
+              <strong>{{ supplier.name }}</strong><br>
+              <small>{{ supplier.kind }}{% if supplier.website %} · <a href="{{ supplier.website }}" target="_blank" rel="noopener">their website</a>{% endif %}</small>
+            </td>
+            <td><a href="tel:{{ supplier.phone|replace(' ', '') }}">{{ supplier.phone }}</a></td>
+            <td>{% if supplier.email %}<a href="mailto:{{ supplier.email }}">{{ supplier.email }}</a>{% else %}—{% endif %}</td>
+            <td><small>{{ supplier.note or '—' }}</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+
+    {% if not groups %}
+    <div class="empty">
+      <p>Nothing matches that search. Clear it and search by area instead.</p>
+    </div>
+    {% endif %}
+
+    <p class="fineprint">The ticketing briefing email for a booking now lists the properties for that trip with the same numbers, so the desk has them without opening this page.</p>
+  </div>
+</section>
+{% endblock %}
