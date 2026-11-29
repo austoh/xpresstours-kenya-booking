@@ -66,9 +66,15 @@
       <p class="lede">Coral reefs and snow-capped peaks. Elephant herds under Kilimanjaro, thousand-year-old Swahili stone towns, and five short escapes close enough for a weekend: Ngong Hills, Limuru, Machakos, Lake Naivasha and Nanyuki. Choose one, or let us string them together.</p>
     </div>
 
+    <div class="filters" role="group" aria-label="Filter destinations">
+      <button class="chip is-on" type="button" data-filter="all" aria-pressed="true">All {{ packages|length }} places</button>
+      <button class="chip" type="button" data-filter="short" aria-pressed="false">Staycations &amp; day trips · {{ short_escapes|length }}</button>
+    </div>
+    <p class="filter-summary" id="destination-count" aria-live="polite">Showing all {{ packages|length }} places</p>
+
     <div class="grid cards">
       {% for p in packages %}
-      <article class="card">
+      <article class="card" data-nights="{{ p.nights }}">
         <a class="card-media" href="{{ url_for('package_detail', slug=p.slug) }}">
           <img src="{{ url_for('static', filename='img/sm/' ~ p.image) }}"
                srcset="{{ url_for('static', filename='img/sm/' ~ p.image) }} 640w, {{ url_for('static', filename='img/md/' ~ p.image) }} 960w, {{ url_for('static', filename='img/' ~ p.image) }} 1248w"
@@ -171,4 +177,39 @@
     <p class="fineprint">Quotes within 24 hours · pay in KES, USD or by card</p>
   </div>
 </section>
+
+<script>
+(function () {
+  var bar = document.querySelector('.filters');
+  if (!bar) return;
+  var cards = Array.prototype.slice.call(document.querySelectorAll('#destinations .card'));
+  var summary = document.getElementById('destination-count');
+
+  function apply(mode) {
+    var shown = 0;
+    cards.forEach(function (card) {
+      var nights = card.getAttribute('data-nights');
+      var short = nights === '0' || nights === '1';
+      card.hidden = mode === 'short' && !short;
+      if (!card.hidden) shown += 1;
+    });
+    if (summary) {
+      summary.textContent = mode === 'short'
+        ? 'Showing ' + shown + ' short escapes — one day or one night from Nairobi'
+        : 'Showing all ' + cards.length + ' places';
+    }
+  }
+
+  bar.addEventListener('click', function (event) {
+    var chip = event.target.closest('.chip');
+    if (!chip) return;
+    Array.prototype.forEach.call(bar.querySelectorAll('.chip'), function (other) {
+      var active = other === chip;
+      other.classList.toggle('is-on', active);
+      other.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    apply(chip.getAttribute('data-filter'));
+  });
+})();
+</script>
 {% endblock %}

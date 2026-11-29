@@ -70,6 +70,7 @@ from data import (
     ROOM_TYPES,
     SERVICE_BY_SLUG,
     SERVICES,
+    SHORT_ESCAPES,
     SGR_NOTES,
     SGR_SERVICES,
     SGR_SUSWA,
@@ -2229,6 +2230,7 @@ def home():
         steps=STEPS,
         why_us=WHY_US,
         featured=PACKAGES[0],
+        short_escapes=SHORT_ESCAPES,
         occasions=occasion_cards(),
     )
 
@@ -2260,6 +2262,7 @@ def tickets():
     return render_template(
         "tickets.html",
         services=SERVICES,
+        short_escapes=SHORT_ESCAPES,
         included=INCLUDED,
         faqs=FAQS,
     )

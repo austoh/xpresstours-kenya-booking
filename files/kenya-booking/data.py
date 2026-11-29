@@ -416,6 +416,13 @@ PACKAGES = [
 
 PACKAGE_BY_SLUG = {p["slug"]: p for p in PACKAGES}
 
+# The staycation shortlist: a day out or a single night, no flight needed.
+# Derived from the packages themselves so it can never drift out of date.
+SHORT_ESCAPES = sorted(
+    (p for p in PACKAGES if p["nights"] <= 1),
+    key=lambda p: (p["nights"], PACKAGES.index(p)),
+)
+
 SERVICES = [
     {"slug": "package", "label": "A safari package", "note": "One of the trips below"},
     {"slug": "flight", "label": "Domestic flight", "note": "Wilson to the Mara, Diani, Lamu & more"},

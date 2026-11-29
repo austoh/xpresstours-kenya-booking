@@ -52,6 +52,30 @@
   </div>
 </section>
 
+<section class="section" id="staycations">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">No flight required</p>
+      <h2>Short escapes from Nairobi</h2>
+      <p class="lede">A day out or a single night away, all within about three hours of the city. Pick one and we'll quote it with transport included — no flights, no long leave.</p>
+    </div>
+    <div class="escape-grid">
+      {% for p in short_escapes %}
+      <a class="escape" href="{{ url_for('package_detail', slug=p.slug) }}">
+        <img src="{{ url_for('static', filename='img/sm/' ~ p.image) }}"
+             alt="{{ p.alt }}" loading="lazy" decoding="async" width="640" height="427">
+        <span class="escape-body">
+          <span class="escape-meta">{{ p.duration }} · {{ p.region }}</span>
+          <strong>{{ p.name }}</strong>
+          <span class="escape-price">From {{ p.kes|kes }} <span class="muted">/ {{ p.usd|usd }}</span></span>
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="fineprint">Per person sharing, park fees included. <a class="link" href="{{ url_for('home') }}#destinations">See every destination →</a></p>
+  </div>
+</section>
+
 <section class="section section-sand">
   <div class="wrap two-col">
     <div>
