@@ -39,6 +39,7 @@ from flask import (
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import audit
 import booking
 import briefings
 import customers
@@ -3447,6 +3448,7 @@ def require_admin():
         session["admin"] = True
         session.pop(TEAM_SESSION_KEY, None)
         session.permanent = True
+        _start_visit(None, "Main admin (access key)")
         return None
     if current_actor() is not None:
         return None
@@ -3456,6 +3458,99 @@ def require_admin():
     else:
         target = url_for("admin")
     return redirect(url_for("admin_login", next=target), code=303)
+
+
+def _visitor_ip():
+    """The address the visit really came from, not the tunnel's edge server."""
+    forwarded = request.headers.get("X-Forwarded-For") or ""
+    return (forwarded.split(",")[0].strip() or request.remote_addr or "")[:80]
+
+
+def _start_visit(user_id, label):
+    """Open an activity visit for this browser, so the owner can read it later.
+
+    A report is never worth losing a sign-in over: if the database refuses the
+    row, the person still gets in and only the record is missing.
+    """
+    try:
+        visit_key = session.get("audit_key") or secrets.token_hex(16)
+        session["audit_key"] = visit_key
+        conn = site_db.connect()
+        try:
+            previous = session.get("audit_id")
+            if previous:
+                audit.end(conn, int(previous))
+            session["audit_id"] = audit.start(
+                conn,
+                session_key=visit_key,
+                user_id=user_id,
+                label=label,
+                ip=_visitor_ip(),
+            )
+            session["audit_user"] = user_id
+            session["audit_label"] = label
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - the sign-in matters more than the log
+        app.logger.warning("Could not open an activity visit: %s", exc)
+
+
+def _close_visit():
+    """Close the visit when somebody signs out, so its length is final."""
+    session_id = session.pop("audit_id", None)
+    session.pop("audit_user", None)
+    session.pop("audit_label", None)
+    if not session_id:
+        return
+    try:
+        conn = site_db.connect()
+        try:
+            audit.end(conn, int(session_id))
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001
+        app.logger.warning("Could not close an activity visit: %s", exc)
+
+
+@app.after_request
+def _record_visit(response):
+    """Keep the visit's clock running, and note every change it made.
+
+    This uses its own connection on purpose: the request's own transaction is
+    finished, and a booking form that failed must not take the record with it.
+    """
+    session_id = session.get("audit_id")
+    if not session_id or request.endpoint in audit.QUIET_ENDPOINTS:
+        return response
+    try:
+        conn = site_db.connect()
+        try:
+            audit.heartbeat(conn, int(session_id))
+            label = audit.WRITE_LABELS.get(request.endpoint)
+            if label and request.method in ("POST", "PUT", "PATCH", "DELETE"):
+                detail = ""
+                if request.view_args and request.view_args.get("reference"):
+                    detail = str(request.view_args["reference"])
+                chosen = (request.form.get("action") or "").strip()
+                if chosen:
+                    detail = f"{detail} · {chosen}".strip(" ·")
+                audit.note(
+                    conn,
+                    int(session_id),
+                    user_id=session.get("audit_user"),
+                    label=session.get("audit_label") or "Unknown",
+                    action=label,
+                    detail=detail,
+                    ip=_visitor_ip(),
+                )
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - a report must never break a page
+        app.logger.warning("Activity not recorded: %s", exc)
+    return response
 
 
 @app.route("/admin/login", methods=["GET", "POST"])
@@ -3491,6 +3586,9 @@ def admin_login():
                 session[TEAM_SESSION_KEY] = member["id"]
                 session.pop("admin", None)
                 session.permanent = True
+                _start_visit(
+                    member["id"], member["full_name"] or member["email"]
+                )
                 app.logger.info(
                     "Team member %s signed in from %s", member["email"], request.remote_addr
                 )
@@ -3530,6 +3628,7 @@ def admin_login():
             session["admin"] = True
             session.pop(TEAM_SESSION_KEY, None)
             session.permanent = True
+            _start_visit(None, "Main admin (access key)")
             app.logger.info("Main admin sign-in from %s", request.remote_addr)
             return redirect(target, code=303)
         app.logger.warning("Failed team sign-in from %s", request.remote_addr)
@@ -3552,6 +3651,7 @@ def admin_login():
 @app.route("/admin/logout", methods=["POST"])
 def admin_logout():
     """Forget this browser's team session."""
+    _close_visit()
     session.pop("admin", None)
     session.pop(TEAM_SESSION_KEY, None)
     return redirect(url_for("home"), code=303)
@@ -4129,6 +4229,36 @@ def inject_team_actor():
         "can_team": can("team.manage"),
         **limits,
     }
+
+
+@app.route("/admin/activity")
+def admin_activity():
+    """The owner's short report: who signed in, for how long, and what they changed."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    try:
+        days = int(request.args.get("days", "7"))
+    except (TypeError, ValueError):
+        days = 7
+    if days not in (1, 7, 30):
+        days = 7
+
+    db = get_db()
+    visits = audit.sessions(db, days=days)
+    events = audit.activity(db, days=days)
+    return render_template(
+        "activity.html",
+        visits=visits,
+        events=events,
+        totals=audit.summary(visits),
+        days=days,
+        days_options=(1, 7, 30),
+        time_on=audit.time_on,
+        still_here=audit.still_here,
+        key=key,
+    )
 
 
 @app.route("/admin/team", methods=["GET", "POST"])

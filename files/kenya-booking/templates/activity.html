@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Activity report · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Activity report</h1>
+      <p class="muted">Who signed in, how long they stayed and what they changed. A visit is one sign-in on one browser: the clock runs from the moment they signed in to the last page they opened or the moment they signed out. Only the team area is recorded — guests browsing the site are not tracked.</p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>
+      </p>
+      <p class="fineprint">
+        Showing the last {{ days }} day{{ '' if days == 1 else 's' }} —
+        {% for option in days_options %}{% if option == days %}<strong>{{ option }} day{{ '' if option == 1 else 's' }}</strong>{% else %}<a href="{{ url_for('admin_activity', key=key, days=option) }}">{{ option }} day{{ '' if option == 1 else 's' }}</a>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}
+      </p>
+    </div>
+
+    <div class="admin-filters">
+      <div class="field">
+        <label>Visits</label>
+        <strong>{{ totals.visits }}</strong>
+      </div>
+      <div class="field">
+        <label>People</label>
+        <strong>{{ totals.people }}</strong>
+      </div>
+      <div class="field">
+        <label>Time in the team area</label>
+        <strong>{{ totals.time }}</strong>
+      </div>
+      <div class="field">
+        <label>Changes saved</label>
+        <strong>{{ totals.changes }}</strong>
+      </div>
+    </div>
+
+    {% if visits %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Person</th>
+            <th>Signed in</th>
+            <th>Last page</th>
+            <th>Time on</th>
+            <th>Pages</th>
+            <th>What they changed</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for visit in visits %}
+          <tr>
+            <td>
+              <strong>{{ visit.label }}</strong><br>
+              <small>{{ visit.ip or 'address not recorded' }}</small>
+            </td>
+            <td><small>{{ visit.started_at.strftime('%d %b %Y, %H:%M') }}</small></td>
+            <td>
+              <small>{{ visit.last_seen_at.strftime('%d %b %Y, %H:%M') }}</small>
+              {% if still_here(visit) %}<br><span class="pill pill-confirmed">signed in now</span>{% elif visit.ended_at %}<br><small class="fineprint">signed out</small>{% endif %}
+            </td>
+            <td>{{ time_on(visit) }}</td>
+            <td>{{ visit.requests }}</td>
+            <td>
+              {% if visit.actions %}
+                <small>{{ visit.actions|join(' · ') }}</small>
+              {% else %}
+                <small class="fineprint">Looked around only — nothing saved.</small>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>No team visits in this window yet. The first sign-in on the team area will appear here.</p>
+    </div>
+    {% endif %}
+
+    {% if events %}
+    <h2 class="h3">Every change, newest first</h2>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>When</th><th>Who</th><th>What</th><th>On</th></tr>
+        </thead>
+        <tbody>
+          {% for event in events %}
+          <tr>
+            <td><small>{{ event.at.strftime('%d %b %Y, %H:%M') }}</small></td>
+            <td>{{ event.label }}</td>
+            <td>{{ event.action }}</td>
+            <td><small>{{ event.detail or '—' }}</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+
+    <p class="fineprint">Sign-ins with the main access key are listed as “Main admin (access key)” — the key itself is never recorded, only that it was used.</p>
+  </div>
+</section>
+{% endblock %}

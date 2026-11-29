@@ -227,6 +227,36 @@ ALTER TABLE team_user ADD CONSTRAINT team_user_permission_level_check
     CHECK (permission_level IN ('staff', 'manager', 'owner'));
 """
 
+# Who used the team area and what they did. Kept apart from team_user so a
+# deleted account still leaves an honest record of its visits, and so the
+# reports have one place to read (see audit.py).
+_AUDIT = """
+CREATE TABLE IF NOT EXISTS team_session (
+    id bigserial PRIMARY KEY,
+    session_key text,
+    user_id text,
+    label text NOT NULL,
+    ip text,
+    started_at timestamptz NOT NULL DEFAULT now(),
+    last_seen_at timestamptz NOT NULL DEFAULT now(),
+    ended_at timestamptz,
+    requests int NOT NULL DEFAULT 1
+);
+CREATE INDEX IF NOT EXISTS team_session_started_idx
+    ON team_session (started_at DESC);
+CREATE TABLE IF NOT EXISTS team_activity (
+    id bigserial PRIMARY KEY,
+    session_id bigint REFERENCES team_session(id) ON DELETE CASCADE,
+    user_id text,
+    label text NOT NULL,
+    action text NOT NULL,
+    detail text,
+    ip text,
+    at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS team_activity_at_idx ON team_activity (at DESC);
+"""
+
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS site_booking_pipeline_idx
     ON booking (pipeline_status, created_at DESC);
@@ -250,7 +280,7 @@ def ensure_schema() -> None:
                     "the booking table is missing — load db/schema.sql into DATABASE_URL"
                 )
             for statement in (
-                _SCHEMA + _COLUMNS + _RELAX + _LEVELS + _INDEXES
+                _SCHEMA + _COLUMNS + _AUDIT + _RELAX + _LEVELS + _INDEXES
             ).split(";"):
                 if statement.strip():
                     db.execute(statement)
