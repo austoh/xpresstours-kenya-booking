@@ -1,0 +1,21 @@
+<section class="section section-sand" id="occasions">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Any occasion</p>
+      <h2>Best destinations for whatever you're celebrating</h2>
+      <p class="lede">A staycation, a honeymoon, a birthday, a team retreat. Tell us the occasion and we'll match it to the places that actually work for it — not the other way round.</p>
+    </div>
+    <div class="occasion-grid">
+      {% for o in occasions %}
+      <article class="occasion">
+        <h3>{{ o.label }}</h3>
+        <p>{{ o.blurb }}</p>
+        <p class="occasion-links">
+          {% for d in o.destinations %}<a href="{{ url_for('package_detail', slug=d.slug) }}">{{ d.name }}</a>{% endfor %}
+        </p>
+        <p class="occasion-tip">{{ o.tip }}</p>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+</section>

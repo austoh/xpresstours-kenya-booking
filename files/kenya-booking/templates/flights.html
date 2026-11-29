@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}International flights from Nairobi · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head tall">
+  <div class="wrap">
+    <p class="eyebrow">International flights</p>
+    <h1>Out of Nairobi, on the right flight.</h1>
+    <p class="lede">Every international departure we sell, with the arrival time and the airport it lands at. Pick a route, send us a date, and we confirm the fare and the exact schedule before you pay anything.</p>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('book', service='international') }}">Book an international flight</a>
+      <a class="btn btn-light" href="{{ url_for('tickets') }}">All ticketing &amp; transfers</a>
+    </div>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap">
+    <p class="fineprint">{{ flight_note }}</p>
+
+    {% for region, routes in regions %}
+    <h2 class="h3">{{ region }}</h2>
+    <div class="table-wrap">
+      <table class="schedule">
+        <thead>
+          <tr>
+            <th>Flight</th>
+            <th>Airline</th>
+            <th>To</th>
+            <th>Departs Nairobi (NBO)</th>
+            <th>Arrives</th>
+            <th>Flight time</th>
+            <th>Days</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for r in routes %}
+          <tr>
+            <td><strong>{{ r.flight }}</strong></td>
+            <td>{{ r.airline }}</td>
+            <td>{{ r.city }} <span class="muted">({{ r.airport }})</span><br><span class="fineprint">{{ r.country }}</span></td>
+            <td class="nowrap">{{ r.dep }}</td>
+            <td class="nowrap">{{ r.arr }}</td>
+            <td class="nowrap">{{ r.duration }}</td>
+            <td>{{ r.days }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+
+    <p class="fineprint">Returning to Nairobi? We book both directions on one ticket, so a delay on the way out does not strand you on the way back.</p>
+  </div>
+</section>
+
+<section class="section section-sand">
+  <div class="wrap two-col">
+    <div>
+      <h2 class="h3">What we handle for you</h2>
+      <ul class="tick tick-good">
+        <li>Fare comparison across the carriers on your route, economy to business</li>
+        <li>Baggage, seat and meal requests added at the time of ticketing</li>
+        <li>Name corrections checked against your passport before the ticket is issued</li>
+        <li>Connections protected on a single ticket, and airport transfers at both ends</li>
+        <li>A visa and entry-requirement check for your passport and destination</li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="h3">Before you send the request</h2>
+      <p class="muted">Have your passport name exactly as printed, the date you want to fly, and how much flexibility you need. If you are connecting to a safari or the SGR, tell us the rest of the trip — we time the flight around it so nothing has a gap.</p>
+      <p><a class="btn" href="{{ url_for('book', service='international') }}">Send my flight request</a></p>
+      <p class="fineprint">Quotes within 24 hours · ticketed only after you approve the fare and the schedule.</p>
+    </div>
+  </div>
+</section>
+
+{% include "_occasions.html" %}
+
+<section class="section cta-band">
+  <div class="wrap center">
+    <h2>Flying somewhere we haven't listed?</h2>
+    <p class="lede">We ticket worldwide through our airline partners — send the route and we'll price it.</p>
+    <a class="btn" href="{{ url_for('book', service='international') }}">Ask for a fare</a>
+  </div>
+</section>
+{% endblock %}

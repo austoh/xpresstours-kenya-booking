@@ -423,3 +423,229 @@ ROOM_TYPES = [
     "Family room (2 adults + children)",
     "Suite",
 ]
+
+
+# ---------------------------------------------------------------------------
+# Occasions — the reason somebody is travelling, matched to the trips that
+# actually suit it. Every occasion points at packages we already sell, so a
+# guest can go from "it's our anniversary" to a real itinerary in two clicks.
+OCCASIONS = [
+    {
+        "slug": "staycation",
+        "label": "Staycation",
+        "blurb": "One or two nights close to home: a Nairobi day out, a Rift Valley weekend, "
+                 "no flights and no packing drama.",
+        "packages": ["nairobi", "nakuru-naivasha"],
+        "tip": "Best Friday to Sunday · book a week or two ahead, longer in December.",
+    },
+    {
+        "slug": "honeymoon",
+        "label": "Honeymoon",
+        "blurb": "Quiet coast, private dhow sunsets and a safari that earns its place in the album.",
+        "packages": ["lamu", "diani-mombasa", "maasai-mara"],
+        "tip": "Dec–Mar and Jul–Oct for calm seas; tell us it's a honeymoon when you book.",
+    },
+    {
+        "slug": "weekend",
+        "label": "Weekend escape",
+        "blurb": "Leave Nairobi on Friday evening, be back at your desk on Monday morning.",
+        "packages": ["nakuru-naivasha", "nairobi", "amboseli"],
+        "tip": "Two nights is the sweet spot; Naivasha works even in the long rains.",
+    },
+    {
+        "slug": "family",
+        "label": "Family trip",
+        "blurb": "Short drives, calm water for small swimmers, and a guide who is good with children.",
+        "packages": ["nakuru-naivasha", "diani-mombasa", "nairobi"],
+        "tip": "Children under 12 travel at 60% of the adult rate on most packages.",
+    },
+    {
+        "slug": "birthday",
+        "label": "Birthday or anniversary",
+        "blurb": "A cake on a beach, a balloon at dawn, a toast on a dhow — the small things done properly.",
+        "packages": ["diani-mombasa", "lamu", "maasai-mara"],
+        "tip": "Send the date and the surprise; we brief the camp or the crew, not the guest.",
+    },
+    {
+        "slug": "wildlife",
+        "label": "Wildlife & photography",
+        "blurb": "Big cats, big tuskers and the light photographers plan a year around.",
+        "packages": ["maasai-mara", "amboseli", "samburu"],
+        "tip": "Jul–Oct for the migration · Jan–Mar for big cats and clear mountain views.",
+    },
+    {
+        "slug": "adventure",
+        "label": "Adventure & hiking",
+        "blurb": "Summit a mountain, cycle a gorge, track rhino on foot in a private conservancy.",
+        "packages": ["mount-kenya-laikipia", "samburu", "nakuru-naivasha"],
+        "tip": "Jan–Feb and Jun–Oct for trekking conditions on Mount Kenya.",
+    },
+    {
+        "slug": "culture",
+        "label": "Culture & coast",
+        "blurb": "Seven centuries of Swahili stone town, carved doors, dhow sails and seafood.",
+        "packages": ["lamu", "diani-mombasa", "nairobi"],
+        "tip": "Avoid April–May long rains on the coast; the old towns are best early morning.",
+    },
+    {
+        "slug": "corporate",
+        "label": "Team retreat & corporate",
+        "blurb": "A Rift Valley lodge for the offsite, a Nairobi day for visiting colleagues, one invoice.",
+        "packages": ["nakuru-naivasha", "nairobi", "amboseli"],
+        "tip": "Weekdays are cheaper and quieter; we can hold rooms while your dates settle.",
+    },
+    {
+        "slug": "solo",
+        "label": "Solo travel",
+        "blurb": "A city day, a beach week or a shared safari vehicle — no single supplement surprises.",
+        "packages": ["nairobi", "lamu", "amboseli"],
+        "tip": "Ask us about sharing a vehicle; it is usually the cheapest way to safari alone.",
+    },
+]
+
+OCCASION_BY_SLUG = {o["slug"]: o for o in OCCASIONS}
+
+
+def occasion_cards():
+    """Occasions with their destinations resolved, ready for a template."""
+    cards = []
+    for occasion in OCCASIONS:
+        cards.append(
+            {
+                **occasion,
+                "destinations": [
+                    PACKAGE_BY_SLUG[slug]
+                    for slug in occasion["packages"]
+                    if slug in PACKAGE_BY_SLUG
+                ],
+            }
+        )
+    return cards
+
+
+# ---------------------------------------------------------------------------
+# International flights out of Nairobi (JKIA). Times are the airlines' current
+# published schedules, local time at each airport, and they are re-checked with
+# the airline before we ticket — carriers move them by a few minutes between
+# seasons. "+1" means the next day.
+INTERNATIONAL_FLIGHTS = [
+    # Middle East & Asia
+    {"region": "Middle East & Asia", "airline": "Emirates", "flight": "EK 718", "city": "Dubai", "airport": "DXB", "country": "UAE", "dep": "07:15", "arr": "13:15", "duration": "5h 00m", "days": "Daily"},
+    {"region": "Middle East & Asia", "airline": "Emirates", "flight": "EK 720", "city": "Dubai", "airport": "DXB", "country": "UAE", "dep": "16:45", "arr": "22:45", "duration": "5h 00m", "days": "Daily"},
+    {"region": "Middle East & Asia", "airline": "Emirates", "flight": "EK 722", "city": "Dubai", "airport": "DXB", "country": "UAE", "dep": "22:45", "arr": "04:45 +1", "duration": "5h 00m", "days": "Daily"},
+    {"region": "Middle East & Asia", "airline": "Kenya Airways", "flight": "KQ 310", "city": "Dubai", "airport": "DXB", "country": "UAE", "dep": "18:15", "arr": "00:30 +1", "duration": "5h 15m", "days": "Daily"},
+    {"region": "Middle East & Asia", "airline": "Qatar Airways", "flight": "QR 1336", "city": "Doha", "airport": "DOH", "country": "Qatar", "dep": "17:00", "arr": "22:00", "duration": "5h 00m", "days": "Daily"},
+    {"region": "Middle East & Asia", "airline": "Turkish Airlines", "flight": "TK 608", "city": "Istanbul", "airport": "IST", "country": "Türkiye", "dep": "01:10", "arr": "08:05", "duration": "6h 55m", "days": "Most days"},
+    {"region": "Middle East & Asia", "airline": "Kenya Airways", "flight": "KQ 202", "city": "Mumbai", "airport": "BOM", "country": "India", "dep": "16:45", "arr": "01:45 +1", "duration": "6h 30m", "days": "Daily"},
+    # Europe
+    {"region": "Europe", "airline": "Kenya Airways", "flight": "KQ 100", "city": "London", "airport": "LHR", "country": "United Kingdom", "dep": "09:10", "arr": "15:30", "duration": "9h 20m", "days": "Daily"},
+    {"region": "Europe", "airline": "British Airways", "flight": "BA 64", "city": "London", "airport": "LHR", "country": "United Kingdom", "dep": "23:50", "arr": "06:35 +1", "duration": "9h 45m", "days": "Daily"},
+    {"region": "Europe", "airline": "Kenya Airways", "flight": "KQ 116", "city": "Amsterdam", "airport": "AMS", "country": "Netherlands", "dep": "08:35", "arr": "15:35", "duration": "9h 00m", "days": "Daily"},
+    # Africa & the Indian Ocean
+    {"region": "Africa & the islands", "airline": "Kenya Airways", "flight": "KQ 760", "city": "Johannesburg", "airport": "JNB", "country": "South Africa", "dep": "07:45", "arr": "11:05", "duration": "4h 20m", "days": "Daily"},
+    {"region": "Africa & the islands", "airline": "Kenya Airways", "flight": "KQ 762", "city": "Johannesburg", "airport": "JNB", "country": "South Africa", "dep": "12:35", "arr": "15:55", "duration": "4h 20m", "days": "Daily"},
+    {"region": "Africa & the islands", "airline": "Kenya Airways", "flight": "KQ 470", "city": "Kigali", "airport": "KGL", "country": "Rwanda", "dep": "07:30", "arr": "09:00", "duration": "1h 30m", "days": "Daily"},
+    {"region": "Africa & the islands", "airline": "Kenya Airways", "flight": "KQ 482", "city": "Dar es Salaam", "airport": "DAR", "country": "Tanzania", "dep": "07:40", "arr": "09:10", "duration": "1h 30m", "days": "Daily"},
+    {"region": "Africa & the islands", "airline": "Kenya Airways", "flight": "KQ 490", "city": "Zanzibar", "airport": "ZNZ", "country": "Tanzania", "dep": "07:40", "arr": "09:15", "duration": "1h 35m", "days": "Daily"},
+    {"region": "Africa & the islands", "airline": "Kenya Airways", "flight": "KQ 400", "city": "Addis Ababa", "airport": "ADD", "country": "Ethiopia", "dep": "07:25", "arr": "09:25", "duration": "2h 00m", "days": "Daily"},
+]
+
+FLIGHT_NOTE = (
+    "Times are the airlines' published schedules for this season, in local time at each airport "
+    "(+1 means the next day). Carriers move them by a few minutes between seasons and on some "
+    "days of the week, so we re-check the exact time with the airline when we ticket."
+)
+
+
+# ---------------------------------------------------------------------------
+# SGR — the Madaraka Express as Kenya Railways currently runs it. Three trains
+# a day in each direction leave both termini at the same time, so a guest can
+# read either table and know what is moving. Intermediate times are the station
+# times published by Kenya Railways.
+SGR_TERMINI = [
+    {
+        "name": "Nairobi Terminus",
+        "place": "Syokimau, Machakos County",
+        "note": "About 40 minutes from the city centre and 25 from JKIA. Be at the station an hour before departure; the gates close 10 minutes before the train leaves.",
+    },
+    {
+        "name": "Mombasa Terminus",
+        "place": "Miritini, Mombasa County",
+        "note": "About 20 minutes from Mombasa island and 45 from Diani. Taxis and our transfers wait at the exit; agree the fare before you get in.",
+    },
+]
+
+SGR_SERVICES = [
+    {
+        "direction": "Nairobi → Mombasa",
+        "train": "N2",
+        "name": "Inter-County",
+        "dep": "08:00",
+        "arr": "14:00",
+        "stops": [
+            ("Athi River", "08:19"), ("Emali", "09:27"), ("Kibwezi", "10:14"),
+            ("Mtito Andei", "10:50"), ("Voi", "12:02"), ("Miasenyi", "12:41"),
+            ("Mariakani", "13:27"),
+        ],
+    },
+    {
+        "direction": "Nairobi → Mombasa",
+        "train": "E2",
+        "name": "Afternoon Express",
+        "dep": "15:00",
+        "arr": "20:08",
+        "stops": [("Voi", "18:48")],
+    },
+    {
+        "direction": "Nairobi → Mombasa",
+        "train": "E4",
+        "name": "Night Express",
+        "dep": "22:00",
+        "arr": "03:55 +1",
+        "stops": [("Voi", "02:05")],
+    },
+    {
+        "direction": "Mombasa → Nairobi",
+        "train": "N1",
+        "name": "Inter-County",
+        "dep": "08:00",
+        "arr": "14:10",
+        "stops": [
+            ("Mariakani", "08:26"), ("Miasenyi", "09:12"), ("Voi", "09:49"),
+            ("Mtito Andei", "11:18"), ("Kibwezi", "11:51"), ("Emali", "12:36"),
+            ("Athi River", "13:45"),
+        ],
+    },
+    {
+        "direction": "Mombasa → Nairobi",
+        "train": "E1",
+        "name": "Afternoon Express",
+        "dep": "15:00",
+        "arr": "20:08",
+        "stops": [("Voi", "16:38")],
+    },
+    {
+        "direction": "Mombasa → Nairobi",
+        "train": "E3",
+        "name": "Night Express",
+        "dep": "22:00",
+        "arr": "03:55 +1",
+        "stops": [("Voi", "23:45")],
+    },
+]
+
+SGR_SUSWA = {
+    "name": "Suswa Leisure Train",
+    "days": "Friday, Saturday and Sunday",
+    "out": "Departs Nairobi Terminus 08:50, arrives Suswa 11:10 (Ongata Rongai, Ngong and Maai Mahiu on the way).",
+    "back": "Leaves Suswa 16:05 and reaches Nairobi Terminus at 17:37.",
+    "note": "Suswa is Rift Valley escarpment country — a day trip rather than a beach run. Pair it with a Naivasha night.",
+}
+
+SGR_NOTES = [
+    "Three trains a day each way, leaving Nairobi Terminus and Mombasa Terminus at 08:00, 15:00 and 22:00. All are seated services — the 22:00 is overnight, not a sleeper.",
+    "The 08:00 Inter-County calls at Athi River, Emali, Kibwezi, Mtito Andei, Voi, Miasenyi and Mariakani. The 15:00 and 22:00 stop at Voi only.",
+    "Nairobi–Kisumu passenger trains have been suspended since July 2025 after rain damage on the line. We book flights or a private road transfer to Kisumu instead, and we will say so before you pay.",
+    "Tickets open 60 days ahead and sell out first for December, Easter and long weekends. Kenya Railways sometimes adds a 09:40 Nairobi departure over the festive season — ask us to check your dates.",
+    "Fares are per seat, one way: book early for first class, and carry the ID or passport the ticket was bought with — it is checked at the gate.",
+]

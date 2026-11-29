@@ -29,6 +29,8 @@
           {% endfor %}
         </div>
         {% if errors.service %}<p class="error">{{ errors.service }}</p>{% endif %}
+        <p class="fineprint" data-service-hint="international" hidden>Flying out? <a href="{{ url_for('flights') }}">See international departures and arrival times</a> before you send this.</p>
+        <p class="fineprint" data-service-hint="sgr" hidden>Taking the train? <a href="{{ url_for('sgr') }}">Check the SGR departure and arrival times</a> before you send this.</p>
       </fieldset>
 
       <div class="row-2">
@@ -228,12 +230,16 @@
   (function () {
     var packageField = document.getElementById('package-field');
     var radios = document.querySelectorAll('input[name="service"]');
+    var hints = document.querySelectorAll('[data-service-hint]');
     function sync() {
       var service = 'package';
       for (var i = 0; i < radios.length; i++) {
         if (radios[i].checked) service = radios[i].value;
       }
       packageField.style.display = service === 'package' ? '' : 'none';
+      for (var h = 0; h < hints.length; h++) {
+        hints[h].hidden = hints[h].getAttribute('data-service-hint') !== service;
+      }
     }
     for (var i = 0; i < radios.length; i++) {
       radios[i].addEventListener('change', sync);

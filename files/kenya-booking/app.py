@@ -59,7 +59,9 @@ import suppliers
 import team
 from data import (
     FAQS,
+    FLIGHT_NOTE,
     INCLUDED,
+    INTERNATIONAL_FLIGHTS,
     NOT_INCLUDED,
     PACKAGES,
     PACKAGE_BY_SLUG,
@@ -67,8 +69,13 @@ from data import (
     ROOM_TYPES,
     SERVICE_BY_SLUG,
     SERVICES,
+    SGR_NOTES,
+    SGR_SERVICES,
+    SGR_SUSWA,
+    SGR_TERMINI,
     STEPS,
     WHY_US,
+    occasion_cards,
 )
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -305,6 +312,21 @@ def _session_cookie_flags():
 # Uploads are capped here so a huge request is refused before it is buffered;
 # photos.py enforces the friendlier 8 MB limit inside that.
 app.config["MAX_CONTENT_LENGTH"] = 10 * 1024 * 1024
+
+
+@app.context_processor
+def asset_version():
+    """A stamp for the stylesheet link.
+
+    Static files are served with a long cache, so a returning visitor would keep
+    an old stylesheet for a year. The link carries the file's modification time
+    instead, and the URL changes whenever the CSS does.
+    """
+    try:
+        stamp = int(os.path.getmtime(os.path.join(BASE_DIR, "static", "css", "style.css")))
+    except OSError:
+        stamp = 0
+    return {"style_version": stamp}
 
 
 # --------------------------------------------------------------------------- db
@@ -2206,6 +2228,7 @@ def home():
         steps=STEPS,
         why_us=WHY_US,
         featured=PACKAGES[0],
+        occasions=occasion_cards(),
     )
 
 
@@ -2238,6 +2261,36 @@ def tickets():
         services=SERVICES,
         included=INCLUDED,
         faqs=FAQS,
+    )
+
+
+@app.route("/flights")
+def flights():
+    """International departures from Nairobi, with arrival times."""
+    by_region = {}
+    for route in INTERNATIONAL_FLIGHTS:
+        by_region.setdefault(route["region"], []).append(route)
+    return render_template(
+        "flights.html",
+        regions=list(by_region.items()),
+        flight_note=FLIGHT_NOTE,
+        occasions=occasion_cards(),
+    )
+
+
+@app.route("/sgr")
+def sgr():
+    """Every Madaraka Express departure, both directions, with station times."""
+    directions = {}
+    for service in SGR_SERVICES:
+        directions.setdefault(service["direction"], []).append(service)
+    return render_template(
+        "sgr.html",
+        directions=list(directions.items()),
+        termini=SGR_TERMINI,
+        suswa=SGR_SUSWA,
+        notes=SGR_NOTES,
+        occasions=occasion_cards(),
     )
 
 

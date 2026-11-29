@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}SGR train times — Nairobi, Mombasa &amp; Suswa · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head tall">
+  <div class="wrap">
+    <p class="eyebrow">SGR · Madaraka Express</p>
+    <h1>Every SGR departure, both directions.</h1>
+    <p class="lede">Nairobi Terminus to Mombasa Terminus three times a day, plus the weekend Suswa train. Departure times, station stops and arrival times — then we book the seats and the transfers at each end.</p>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('book', service='sgr') }}">Book SGR seats</a>
+      <a class="btn btn-light" href="{{ url_for('home') }}#occasions">Best destinations by occasion</a>
+    </div>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap">
+    <div class="occasion-grid">
+      {% for t in termini %}
+      <article class="occasion">
+        <h3>{{ t.name }}</h3>
+        <p class="occasion-tip">{{ t.place }}</p>
+        <p>{{ t.note }}</p>
+      </article>
+      {% endfor %}
+      <article class="occasion">
+        <h3>Which train to take</h3>
+        <p><strong>08:00</strong> is the daylight stopper — best through Tsavo and for intermediate towns. <strong>15:00</strong> gets you into Mombasa for a late dinner. <strong>22:00</strong> saves a hotel night but lands at an awkward hour, so book the transfer with it.</p>
+      </article>
+    </div>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap">
+    {% for direction, trains in directions %}
+    <h2 class="h3">{{ direction }}</h2>
+    <div class="table-wrap">
+      <table class="schedule">
+        <thead>
+          <tr>
+            <th>Train</th>
+            <th>Service</th>
+            <th>Departs</th>
+            <th>Intermediate stops</th>
+            <th>Arrives</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for t in trains %}
+          <tr>
+            <td><strong>{{ t.train }}</strong></td>
+            <td>{{ t.name }}</td>
+            <td class="nowrap">{{ t.dep }}</td>
+            <td>{% for station, time in t.stops %}{{ station }} {{ time }}{% if not loop.last %} · {% endif %}{% endfor %}</td>
+            <td class="nowrap">{{ t.arr }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+    <p class="fineprint">“+1” means the train arrives the next morning. All three are seated services — the 22:00 is overnight, not a sleeper cabin.</p>
+  </div>
+</section>
+
+<section class="section">
+  <div class="wrap two-col">
+    <div>
+      <h2 class="h3">{{ suswa.name }}</h2>
+      <p class="muted">{{ suswa.days }} only.</p>
+      <ul class="tick tick-good">
+        <li>{{ suswa.out }}</li>
+        <li>{{ suswa.back }}</li>
+      </ul>
+      <p class="fineprint">{{ suswa.note }}</p>
+    </div>
+    <div>
+      <h2 class="h3">Good to know</h2>
+      <ul class="tick">
+        {% for note in notes %}<li>{{ note }}</li>{% endfor %}
+      </ul>
+    </div>
+  </div>
+</section>
+
+{% include "_occasions.html" %}
+
+<section class="section cta-band">
+  <div class="wrap center">
+    <h2>Seats, transfers and the rest of the trip.</h2>
+    <p class="lede">Tell us the date and how many are travelling. We book the train, meet you at Syokimau or Miritini and carry on from there.</p>
+    <a class="btn" href="{{ url_for('book', service='sgr') }}">Book my SGR seats</a>
+  </div>
+</section>
+{% endblock %}

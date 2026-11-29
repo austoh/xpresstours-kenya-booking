@@ -492,11 +492,59 @@ legend {
 }
 .footer-bottom .muted { margin: 0; font-size: 0.78rem; max-width: 70ch; }
 
+/* Timetables — flights and SGR. Same quiet table language as the rest of the
+   site, with enough cell padding that times never run together. */
+.schedule { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.schedule th, .schedule td {
+  text-align: left; padding: 0.7rem 0.85rem;
+  border-bottom: 1px solid var(--line); vertical-align: top;
+}
+.schedule th {
+  background: var(--sand); font-size: 0.68rem; letter-spacing: 0.1em;
+  text-transform: uppercase; color: #78857e; font-weight: 600;
+}
+.schedule tr:last-child td { border-bottom: 0; }
+.schedule .nowrap { white-space: nowrap; }
+
+/* Occasion cards — the reason for the trip, matched to destinations. */
+.occasion-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1.4rem;
+}
+.occasion {
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 1.35rem 1.4rem 1.2rem;
+  box-shadow: var(--shadow-soft);
+  display: flex;
+  flex-direction: column;
+}
+.occasion h3 { font-size: 1.1rem; margin-bottom: 0.45rem; }
+.occasion p { font-size: 0.9rem; color: var(--ink-soft); margin: 0 0 0.75rem; }
+.occasion .occasion-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-bottom: 0.7rem; }
+.occasion .occasion-links a {
+  font-size: 0.86rem;
+  font-weight: 600;
+  color: var(--accent-dark);
+  border-bottom: 1px solid rgba(162, 68, 31, 0.28);
+}
+.occasion .occasion-links a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.occasion .occasion-tip {
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  margin: auto 0 0;
+  padding-top: 0.2rem;
+  font-style: italic;
+}
+
 /* ---------------------------------------------------------- responsive */
 @media (max-width: 1080px) {
   .cards { grid-template-columns: repeat(2, 1fr); }
   .why { grid-template-columns: repeat(2, 1fr); }
   .services { grid-template-columns: repeat(2, 1fr); }
+  .occasion-grid { grid-template-columns: repeat(2, 1fr); }
   .detail-grid { grid-template-columns: 1.4fr 1fr; gap: 2rem; }
 }
 
@@ -517,7 +565,7 @@ legend {
   body { font-size: 16px; }
   .hero { padding: 3.6rem 0 4rem; }
   .cards { grid-template-columns: 1fr; }
-  .services, .why { grid-template-columns: 1fr; }
+  .services, .why, .occasion-grid { grid-template-columns: 1fr; }
   .quick-search { grid-template-columns: 1fr; margin-top: -1.4rem; }
   .row-2, .row-3 { grid-template-columns: 1fr; }
   .choice-grid { grid-template-columns: 1fr; }
