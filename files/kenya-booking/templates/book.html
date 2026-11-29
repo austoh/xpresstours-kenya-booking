@@ -197,8 +197,12 @@
         <span>Estimated total</span>
         <strong>Quote on request</strong>
         <small>
+          {% if engine_quote.error.code in ('NO_RATE_PLAN', 'ENGINE_UNAVAILABLE') %}
+          We price this trip by hand for your dates.
+          {% else %}
           {{ engine_quote.error.detail or engine_quote.error.code }}
-          Send the request and a specialist will price it by hand.
+          {% endif %}
+          Send the request and a specialist will come back within 24 hours.
         </small>
       </div>
       {% elif selected_package %}
