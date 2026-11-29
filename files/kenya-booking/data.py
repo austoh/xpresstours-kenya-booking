@@ -228,17 +228,23 @@ PACKAGES = [
         "kes": 6900,
         "usd": 115,
         "alt": "Rothschild's giraffe at the Giraffe Centre with Nairobi in the background",
-        "summary": "Rhino against a skyline, hand-fed giraffe and Karen Blixen — perfect as a first or last day.",
+        "summary": "Rhino against a skyline, hand-fed giraffe, Karen Blixen and a bike ride through Karura Forest.",
         "blurb": (
             "Give Nairobi a day and it gives you rhino against a skyline of towers. Nairobi National "
             "Park sits minutes from the city centre — lions, giraffe and black rhino with office blocks "
             "on the horizon. Pair it with the Giraffe Centre, where you hand-feed Rothschild's giraffe "
             "at eye level, and the Karen Blixen Museum, the farmhouse where Out of Africa was written. "
+            "Then swap the vehicle for a bike: Karura Forest is a thousand hectares of indigenous "
+            "forest on Limuru Road, with singletrack trails under the canopy, a waterfall, the Mau Mau "
+            "caves and a river you can hear before you see it. Hire a bike at the gate and ride for an "
+            "hour or the whole afternoon — it is the calmest way to end a day in this city. "
             "It's the perfect first or last day in Kenya, and it works beautifully as a layover."
         ),
         "highlights": [
             "Half or full-day Nairobi National Park game drive",
             "Giraffe Centre, Sheldrick elephant orphanage and Karen Blixen Museum",
+            "Bike ride through Karura Forest: singletrack trails, the waterfall and the Mau Mau caves "
+            "(bikes hired at the gate)",
             "Nairobi city tour: KICC, Maasai Market, Kazuri beads",
             "Layover and transit packages with airport transfers",
             "Private vehicle and guide with flexible start times",
