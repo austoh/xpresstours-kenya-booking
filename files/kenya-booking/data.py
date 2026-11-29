@@ -258,6 +258,7 @@ PACKAGES = [
         "kes": 13900,
         "usd": 255,
         "alt": "A zebra grazing beneath yellow-barked acacia trees on Crescent Island, Lake Naivasha",
+        "credit": "Photo: Nina R / Wikimedia Commons (CC BY 2.0)",
         "summary": "A proper weekend away without a flight: boat safari, a walking safari on Crescent Island and a bicycle ride through Hell's Gate.",
         "blurb": (
             "Naivasha is the easiest escape in Kenya — far enough that the city lets go, close enough "
@@ -290,6 +291,7 @@ PACKAGES = [
         "kes": 26500,
         "usd": 480,
         "alt": "Mount Kenya rising behind forest above Nanyuki town",
+        "credit": "Photo: Don Elvis Muraya / Wikimedia Commons (CC BY-SA 4.0)",
         "summary": "Mount Kenya views, Ol Pejeta's rhino conservancy and chimpanzee sanctuary, and the Ngare Ndare forest canopy walk.",
         "blurb": (
             "Nanyuki sits where the highlands start climbing towards Africa's second-highest mountain, "
@@ -308,6 +310,106 @@ PACKAGES = [
             "Farm-to-table lunches and a Nanyuki town morning at the market",
         ],
         "best_time": "Jan–Feb and Jun–Oct for the clearest mountain views and dry tracks",
+        "badge": "Staycation",
+    },
+    {
+        "slug": "ngong-hills",
+        "variant": "NGONG-1D-HIKE",
+        "nights": 0,
+        "name": "Ngong Hills",
+        "region": "Kajiado County, Rift Valley",
+        "tagline": "Four summits above Nairobi, wind turbines on the skyline and a picnic with a view to Kilimanjaro.",
+        "duration": "1 day",
+        "image": "ngong.jpg",
+        "kes": 6900,
+        "usd": 130,
+        "alt": "Wind turbines along the green ridge of the Ngong Hills under a blue sky",
+        "credit": "Photo: Singularity Preparation / Wikimedia Commons (CC BY-SA 4.0)",
+        "summary": "A guided ridge hike an hour from the city: four peaks, Kajiado views and a sundowner on the last one.",
+        "blurb": (
+            "The Ngong Hills are the ridge you see on every Nairobi postcard — four green summits "
+            "running south towards Kajiado, with the wind farm standing along the spine and the Rift "
+            "Valley falling away on the far side. You climb early, before the heat, walk the crest from "
+            "peak to peak, and stop where the whole of Nairobi sits in the haze behind you and "
+            "Kilimanjaro shows on a clear morning ahead. It is a real walk rather than a stroll — "
+            "about four to five hours on the ridge — but the pace is yours, the guide carries the "
+            "flask, and the day ends with a late lunch on the way back. No flight, no packing, home "
+            "for dinner."
+        ),
+        "highlights": [
+            "Guided ridge walk over the four Ngong summits with a local guide",
+            "Wind farm, Kajiado plains and Rift Valley views on both sides of the ridge",
+            "Early start so the climb happens before the midday heat",
+            "Picnic and flask at the high point, with Kilimanjaro on a clear day",
+            "Door-to-door transfer from Nairobi, about an hour each way",
+        ],
+        "best_time": "Jun–Oct and Jan–Mar · start by 07:00, the ridge bakes by midday",
+        "badge": "Day trip",
+    },
+    {
+        "slug": "machakos",
+        "variant": "MACHAKOS-2D1N-ROAD",
+        "nights": 1,
+        "name": "Machakos & Mua Hills",
+        "region": "Machakos County, Eastern Kenya",
+        "tagline": "Green hills an hour down Mombasa Road, and a town that was a capital before Nairobi was.",
+        "duration": "2 days / 1 night",
+        "image": "machakos.jpg",
+        "kes": 12900,
+        "usd": 240,
+        "alt": "Green hills and farmland around Machakos seen from the air",
+        "credit": "Photo: Phillip Muema / Wikimedia Commons (CC BY-SA 4.0)",
+        "summary": "People's Park, the Mua Hills viewpoint, an Iveti forest walk and a proper market morning.",
+        "blurb": (
+            "Machakos is the easy escape nobody in Nairobi remembers. An hour down Mombasa Road and "
+            "the land lifts into green hills, cooler than the city and far quieter. The town itself is "
+            "one of Kenya's oldest administrative centres, with a wide market, old colonial buildings "
+            "and People's Park — a landscaped garden with a fountain, an arch and lawns that children "
+            "can actually run on. Above it, Mua Hills gives you the view back over the whole valley, "
+            "and a walk into the Iveti forest gets you under old trees and past small farms. Sleep "
+            "one night, wake to a market morning, and be home before Sunday lunch."
+        ),
+        "highlights": [
+            "People's Park: gardens, fountain and space for the children to run",
+            "Mua Hills viewpoint over the Machakos valley and the Iveti hills",
+            "Guided walk in the Iveti forest with a local guide",
+            "Saturday market morning — fruit, vegetables and craft stalls",
+            "One-hour road transfer from Nairobi on Mombasa Road",
+        ],
+        "best_time": "Year-round · clearest views Jun–Sep and Jan–Feb",
+        "badge": "Staycation",
+    },
+    {
+        "slug": "limuru",
+        "variant": "LIMURU-2D1N-ROAD",
+        "nights": 1,
+        "name": "Limuru & Tigoni",
+        "region": "Kiambu County, Central Highlands",
+        "tagline": "Tea fields, cold mornings and a lake the city forgets about — 45 minutes from Nairobi.",
+        "duration": "2 days / 1 night",
+        "image": "limuru.jpg",
+        "kes": 13500,
+        "usd": 250,
+        "alt": "A road winding through green tea fields and tall trees in Limuru",
+        "credit": "Photo: Faith Mwanyolo / Wikimedia Commons (CC BY-SA 4.0)",
+        "summary": "A tea-estate walk and tasting, Lake Tigoni, Brackenhurst forest and a farm lunch in the highlands.",
+        "blurb": (
+            "Limuru sits high enough that the mornings are cold and the tea grows in neat green rows "
+            "all the way to the skyline. This is a gentle weekend: a walk through a working tea estate "
+            "with someone who can tell you what happens between the bush and the cup, a tasting at "
+            "the end of it, and lunch from a farm kitchen. Lake Tigoni is a short drive away, quiet "
+            "and ringed with trees, and the Brackenhurst forest trails suit anyone who wants an hour "
+            "under canopy. It is close enough for a Friday-night dash and different enough that you "
+            "forget Nairobi is 30 kilometres behind you."
+        ),
+        "highlights": [
+            "Guided tea-estate walk and a tasting at a Tigoni tea farm",
+            "Lake Tigoni — a quiet shoreline walk and birdlife",
+            "Brackenhurst forest trails and the old colonial gardens",
+            "Farm-to-table lunch and a highlands dinner at the guesthouse",
+            "45-minute road transfer from Nairobi, no flight needed",
+        ],
+        "best_time": "Year-round · misty mornings Jun–Aug, greenest after the long rains",
         "badge": "Staycation",
     },
 ]
@@ -446,6 +548,40 @@ GALLERY = {
          "caption": "Hell's Gate — cycle the gorge, walk the canyon",
          "credit": "Photo: Superchilum / Wikimedia Commons (CC BY-SA 4.0)"},
     ],
+    "ngong-hills": [
+        {"image": "ngong-1.jpg",
+         "alt": "Wind turbines on the ridge of the Ngong Hills with walkers and parked cars below",
+         "caption": "The ridge walk, with the wind farm along the spine",
+         "credit": "Photo: safaritravelplus / Wikimedia Commons (CC0)"},
+        {"image": "ngong-2.jpg",
+         "alt": "The sun setting behind the Ngong Hills seen from the Nairobi side",
+         "caption": "Sundown over the ridge, the view from the Nairobi side",
+         "credit": "Photo: Stefan Magdalinski / Wikimedia Commons (CC BY 2.0)"},
+    ],
+    "machakos": [
+        {"image": "machakos-1.jpg",
+         "alt": "The flower-covered arch and fountain at the entrance to Machakos People's Park",
+         "caption": "People's Park — lawns, fountain and the arch",
+         "credit": "Photo: Nairobi123 / Wikimedia Commons (CC BY-SA 4.0)"},
+        {"image": "machakos-2.jpg",
+         "alt": "Green farmland and hills seen from the Mua Hills above Machakos",
+         "caption": "The view back over the valley from Mua Hills",
+         "credit": "Photo: Mugambeeh / Wikimedia Commons (CC BY-SA 4.0)"},
+    ],
+    "limuru": [
+        {"image": "limuru-1.jpg",
+         "alt": "Close-up of bright green tea bushes on a Limuru tea farm",
+         "caption": "A working tea estate — walk it, then taste it",
+         "credit": "Photo: SeanTwice / Wikimedia Commons (CC0)"},
+        {"image": "limuru-2.jpg",
+         "alt": "Still water and trees reflected in Lake Tigoni near Limuru",
+         "caption": "Lake Tigoni, quiet and ringed with trees",
+         "credit": "Photo: Ronsenseii / Wikimedia Commons (CC BY-SA 4.0)"},
+        {"image": "limuru-3.jpg",
+         "alt": "A road curving through tea fields and tall trees in Limuru",
+         "caption": "The drive between the tea farms, 45 minutes from Nairobi",
+         "credit": "Photo: Antony Trivet / Wikimedia Commons (CC BY-SA 4.0)"},
+    ],
     "nanyuki": [
         {"image": "nanyuki-1.jpg",
          "alt": "A herd of impala grazing on the grassland at Ol Pejeta Conservancy",
@@ -517,9 +653,9 @@ OCCASIONS = [
     {
         "slug": "staycation",
         "label": "Staycation",
-        "blurb": "One or two nights close to home: a Nairobi day out, a Lake Naivasha weekend, "
-                 "a Nanyuki conservation break — no flights and no packing drama.",
-        "packages": ["naivasha", "nanyuki", "nairobi", "nakuru-naivasha"],
+        "blurb": "A day or two close to home: Ngong Hills, Limuru tea country, Machakos, "
+                 "Lake Naivasha and Nanyuki — no flights and no packing drama.",
+        "packages": ["ngong-hills", "limuru", "machakos", "naivasha", "nanyuki", "nairobi", "nakuru-naivasha"],
         "tip": "Best Friday to Sunday · book a week or two ahead, longer in December.",
     },
     {
@@ -533,14 +669,14 @@ OCCASIONS = [
         "slug": "weekend",
         "label": "Weekend escape",
         "blurb": "Leave Nairobi on Friday evening, be back at your desk on Monday morning.",
-        "packages": ["naivasha", "nakuru-naivasha", "nanyuki", "nairobi"],
+        "packages": ["limuru", "machakos", "naivasha", "nanyuki", "nakuru-naivasha"],
         "tip": "Two nights is the sweet spot; Naivasha works even in the long rains.",
     },
     {
         "slug": "family",
         "label": "Family trip",
         "blurb": "Short drives, calm water for small swimmers, and a guide who is good with children.",
-        "packages": ["naivasha", "nakuru-naivasha", "diani-mombasa", "nairobi"],
+        "packages": ["machakos", "limuru", "naivasha", "nakuru-naivasha", "nairobi"],
         "tip": "Children under 12 travel at 60% of the adult rate on most packages.",
     },
     {
@@ -561,7 +697,7 @@ OCCASIONS = [
         "slug": "adventure",
         "label": "Adventure & hiking",
         "blurb": "Summit a mountain, cycle a gorge, track rhino on foot in a private conservancy.",
-        "packages": ["mount-kenya-laikipia", "samburu", "nakuru-naivasha"],
+        "packages": ["ngong-hills", "mount-kenya-laikipia", "samburu", "nakuru-naivasha"],
         "tip": "Jan–Feb and Jun–Oct for trekking conditions on Mount Kenya.",
     },
     {

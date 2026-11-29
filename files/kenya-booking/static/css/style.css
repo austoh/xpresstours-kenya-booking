@@ -525,6 +525,11 @@ legend {
 .occasion p { font-size: 0.9rem; color: var(--ink-soft); margin: 0 0 0.75rem; }
 .occasion .occasion-links { display: flex; flex-wrap: wrap; gap: 0.35rem 0.9rem; margin-bottom: 0.7rem; }
 .occasion .pill { margin-left: 0.35rem; vertical-align: middle; }
+.package-hero .hero-credit {
+  font-size: 0.68rem;
+  color: rgba(255, 255, 255, 0.55);
+  margin: 1.4rem 0 0;
+}
 .occasion .occasion-links a {
   font-size: 0.86rem;
   font-weight: 600;

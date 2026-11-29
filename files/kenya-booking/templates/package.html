@@ -12,6 +12,7 @@
     <p class="eyebrow light">{{ package.region }} · {{ package.duration }}</p>
     <h1>{{ package.name }}</h1>
     <p class="lede">{{ package.tagline }}</p>
+    {% if package.credit %}<p class="hero-credit">{{ package.credit }}</p>{% endif %}
   </div>
 </section>
 
