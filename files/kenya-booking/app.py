@@ -1500,6 +1500,11 @@ def _paystack_request(path, payload=None):
         headers={
             "Authorization": f"Bearer {PAYSTACK_SECRET_KEY}",
             "Content-Type": "application/json",
+            "Accept": "application/json",
+            # Paystack sits behind Cloudflare, which answers Python's default
+            # User-Agent ("Python-urllib/3.12") with 403 "error code: 1010"
+            # before it ever looks at the key. Naming ourselves gets through.
+            "User-Agent": "XpressTours-Booking/1.0",
         },
         method="POST" if body is not None else "GET",
     )

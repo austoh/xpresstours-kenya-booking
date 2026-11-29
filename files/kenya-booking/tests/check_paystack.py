@@ -71,22 +71,20 @@ def main():
         print("         the booking would not mark itself paid.")
 
     print("\nAsking Paystack to confirm the key…")
-    request = urllib.request.Request(
-        f"{app.PAYSTACK_API}/balance",
-        headers={"Authorization": f"Bearer {script}"},
-    )
+    # Go through the site's own Paystack call, so this checks the same request
+    # the card button makes — headers included, not just the key.
     try:
-        with urllib.request.urlopen(request, timeout=20) as response:
-            import json
-
-            body = json.loads(response.read().decode() or "{}")
-    except urllib.error.HTTPError as exc:
-        detail = exc.read().decode(errors="replace")[:200]
-        print(f"FAIL: Paystack said {exc.code}: {detail}")
-        if exc.code == 401:
+        body = app._paystack_request("/balance")
+    except RuntimeError as exc:
+        print(f"FAIL: {exc}")
+        text = str(exc)
+        if "401" in text:
             print("      The secret key was rejected. Copy it again from")
             print("      Paystack -> Settings -> API Keys & Webhooks. Test keys")
             print("      only work while the dashboard is in test mode.")
+        elif "1010" in text:
+            print("      Paystack's firewall refused this machine. The site's own")
+            print("      headers should prevent that; check its internet route.")
         return 1
     except Exception as exc:  # noqa: BLE001
         print(f"FAIL: could not reach Paystack: {exc}")
