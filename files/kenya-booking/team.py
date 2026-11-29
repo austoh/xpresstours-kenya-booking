@@ -32,15 +32,58 @@ from werkzeug.security import check_password_hash, generate_password_hash
 LEVELS = {"staff": "Staff", "manager": "Manager", "owner": "Owner"}
 
 # What the person actually does on a trip, which decides the briefing they get:
-# a driver is emailed the day, the departure time and the route; ticketing is
-# emailed the room, the party and the nights to book. This is separate from the
-# permission level — a driver signs in at the staff level, not above it.
+# the crew on the road are emailed the day, the departure time and the route;
+# the desks that buy beds are emailed the room, the party and the nights. The
+# list is the roster a tour and travel desk actually runs, so the owner picks a
+# job rather than a free-text title. This is separate from the permission level
+# — a driver signs in at the staff level, not above it.
 JOB_ROLES = {
     "office": "Office & bookings",
-    "driver": "Driver",
-    "guide": "Guide",
+    "reservations": "Reservations & sales",
     "ticketing": "Ticketing & accommodation",
+    "operations": "Operations & fleet",
+    "driver": "Driver",
+    "guide": "Tour guide",
+    "airport": "Airport meet & greet",
+    "accounts": "Accounts & payments",
 }
+
+# The briefing each job is sent on a booking. "driver" is the day, the
+# departure time, the meeting point and the route; "ticketing" is the rooms,
+# the party and the nights to book; None means the person works off the booking
+# list and is never emailed a crew briefing.
+JOB_BRIEFINGS = {
+    "office": None,
+    "reservations": "ticketing",
+    "ticketing": "ticketing",
+    "operations": "driver",
+    "driver": "driver",
+    "guide": "driver",
+    "airport": "driver",
+    "accounts": None,
+}
+
+# One line per job in the owner's own words, shown next to the picker so the
+# right role is obvious before the account is created.
+JOB_NOTES = {
+    "office": "Answers the phone and runs the booking list. Listed as the office contact on crew briefings.",
+    "reservations": "Sells trips and books beds, park fees and suppliers. Gets the ticketing & accommodation briefing.",
+    "ticketing": "Buys the beds, park fees and supplier confirmations. Gets the ticketing & accommodation briefing.",
+    "operations": "Runs the fleet and the crew's day. Gets the day, departure time, meeting point and route.",
+    "driver": "Drives the guest. Gets the day, departure time, meeting point and route.",
+    "guide": "Guides the trip. Gets the day, meeting point, travellers and the route programme.",
+    "airport": "Meets the guest on arrival. Gets the day, meeting point and transfer plan.",
+    "accounts": "Watches payments, refunds and supplier bills. No crew briefing.",
+}
+
+# Who appears in each picker on the "Brief the crew" screen.
+DRIVER_BRIEF_ROLES = frozenset(
+    role for role, briefing in JOB_BRIEFINGS.items() if briefing == "driver"
+)
+TICKETING_BRIEF_ROLES = frozenset(
+    role for role, briefing in JOB_BRIEFINGS.items() if briefing == "ticketing"
+)
+OFFICE_ROLES = frozenset({"office", "accounts"})
 
 # What each level may do. The owner holds every capability.
 CAPABILITIES = {
@@ -134,6 +177,13 @@ def permissions(level: str) -> frozenset:
     return CAPABILITIES.get(level, frozenset())
 
 
+def role_problem(role) -> str | None:
+    """The reason this job title cannot be used, or None if it is one of ours."""
+    if role not in JOB_ROLES:
+        return "Choose the job: " + ", ".join(JOB_ROLES.values()) + "."
+    return None
+
+
 def clean_email(email) -> str:
     return (email or "").strip().lower()
 
@@ -186,8 +236,9 @@ def create(
         raise TeamError("Give the account a name the team will recognise.")
     if level not in LEVELS:
         raise TeamError("Choose Staff, Manager or Owner.")
-    if role not in JOB_ROLES:
-        raise TeamError("Choose what this person does: Driver, Guide, Ticketing or Office.")
+    problem = role_problem(role)
+    if problem:
+        raise TeamError(problem)
     problem = password_problem(password)
     if problem:
         raise TeamError(problem)
@@ -314,8 +365,9 @@ def set_level(conn, user_id: str, level: str) -> bool:
 def set_role(conn, user_id: str, role: str) -> bool:
     """Change what this person does, which changes the briefing they are sent."""
     role = (role or "").strip().lower()
-    if role not in JOB_ROLES:
-        raise TeamError("Choose what this person does: Driver, Guide, Ticketing or Office.")
+    problem = role_problem(role)
+    if problem:
+        raise TeamError(problem)
     cursor = conn.execute(
         "UPDATE team_user SET job_role = %s WHERE id = %s::uuid",
         (role, (user_id or "").strip()),

@@ -31,17 +31,17 @@
             <option value="{{ member.id }}"{% if sheet.driver_id == member.id %} selected{% endif %}>{{ member.full_name }} · {{ job_roles.get(member.job_role, member.job_role) }}</option>
             {% endfor %}
           </select>
-          {% if not drivers %}<span class="fineprint">No drivers yet. Give someone the Driver or Guide role on the <a href="{{ url_for('admin_team', key=key) }}">Accounts</a> page.</span>{% endif %}
+          {% if not drivers %}<span class="fineprint">Nobody on the crew yet. Give someone the Driver, Tour guide, Airport meet &amp; greet or Operations role on the <a href="{{ url_for('admin_team', key=key) }}">Accounts</a> page.</span>{% endif %}
         </div>
         <div class="field grow">
           <label for="ticketing_id">Ticketing &amp; accommodation</label>
           <select id="ticketing_id" name="ticketing_id">
             <option value="">— not chosen —</option>
             {% for member in ticketing %}
-            <option value="{{ member.id }}"{% if sheet.ticketing_id == member.id %} selected{% endif %}>{{ member.full_name }}</option>
+            <option value="{{ member.id }}"{% if sheet.ticketing_id == member.id %} selected{% endif %}>{{ member.full_name }} · {{ job_roles.get(member.job_role, member.job_role) }}</option>
             {% endfor %}
           </select>
-          {% if not ticketing %}<span class="fineprint">Nobody has the Ticketing &amp; accommodation role yet — set it on the <a href="{{ url_for('admin_team', key=key) }}">Accounts</a> page.</span>{% endif %}
+          {% if not ticketing %}<span class="fineprint">Nobody has the Ticketing &amp; accommodation or Reservations &amp; sales job yet — set it on the <a href="{{ url_for('admin_team', key=key) }}">Accounts</a> page.</span>{% endif %}
         </div>
         <div class="field grow">
           <label for="office_names">Office &amp; bookings</label>

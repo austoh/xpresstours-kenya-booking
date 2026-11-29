@@ -40,13 +40,22 @@
         </select>
       </div>
       <div class="field">
-        <label for="role">Job</label>
+        <label for="role">Job (decides the briefing)</label>
         <select id="role" name="role">
-          {% for slug, label in job_roles.items() %}<option value="{{ slug }}">{{ label }}</option>{% endfor %}
+          {% for slug, label in job_roles.items() %}<option value="{{ slug }}" title="{{ job_notes.get(slug, '') }}">{{ label }}</option>{% endfor %}
         </select>
       </div>
       <button class="btn btn-small" type="submit">Create account</button>
     </form>
+
+    <details class="team-notes">
+      <summary>What each job is briefed on</summary>
+      <ul class="fineprint">
+        {% for slug, label in job_roles.items() %}
+        <li><strong>{{ label }}</strong> — {{ job_notes.get(slug, '') }}</li>
+        {% endfor %}
+      </ul>
+    </details>
 
     {% if members %}
     <div class="table-wrap">
@@ -66,6 +75,7 @@
             <td>
               <strong>{{ member.full_name }}</strong><br>
               <small>{{ member.email }}</small><br>
+              <small>{{ job_roles.get(member.job_role, member.job_role) }}</small><br>
               <small>added {{ member.created_at }}</small>
             </td>
             <td>
@@ -146,7 +156,7 @@
       <strong>Manager</strong> can also post and remove gallery photos and settle money differences.
       <strong>Owner</strong> matches the main admin key: managing accounts and deleting images for good. Give that level only to yourself — an owner account deletes only the images chosen on the Outdated images screen, one at a time.
       <br>
-      <strong>Job</strong> decides the briefing that person is emailed for a booking: a <strong>Driver</strong> or <strong>Guide</strong> gets the day, departure time, meeting point and route; <strong>Ticketing &amp; accommodation</strong> gets the rooms, party and nights to book with the hotels. Only the people you pick on a booking are emailed — nothing goes out on its own.
+      <strong>Job</strong> decides the briefing that person is emailed for a booking, and which picker they appear in on the booking's “Brief the crew” screen: <strong>Driver</strong>, <strong>Tour guide</strong>, <strong>Airport meet &amp; greet</strong> and <strong>Operations &amp; fleet</strong> get the day, departure time, meeting point and route; <strong>Ticketing &amp; accommodation</strong> and <strong>Reservations &amp; sales</strong> get the rooms, party and nights to book with the hotels; <strong>Office &amp; bookings</strong> is listed as the office contact on every briefing; <strong>Accounts &amp; payments</strong> is not emailed one. Only the people you pick on a booking are emailed — nothing goes out on its own.
     </p>
   </div>
 </section>

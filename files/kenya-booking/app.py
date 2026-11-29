@@ -3779,9 +3779,9 @@ def admin_booking_brief(reference):
         abort(404)
 
     members = [member for member in team.users(db) if member["is_active"]]
-    drivers = [m for m in members if m["job_role"] in ("driver", "guide")]
-    ticketing = [m for m in members if m["job_role"] == "ticketing"]
-    office = [m for m in members if m["job_role"] == "office"]
+    drivers = [m for m in members if m["job_role"] in team.DRIVER_BRIEF_ROLES]
+    ticketing = [m for m in members if m["job_role"] in team.TICKETING_BRIEF_ROLES]
+    office = [m for m in members if m["job_role"] in team.OFFICE_ROLES]
     by_id = {m["id"]: m for m in members}
 
     sheet = {
@@ -4139,6 +4139,7 @@ def admin_team():
             members=team.users(db),
             levels=team.LEVELS,
             job_roles=team.JOB_ROLES,
+            job_notes=team.JOB_NOTES,
             key=key,
             error=error,
             created=request.args.get("created", ""),
@@ -4182,7 +4183,13 @@ def admin_team_update():
             if not team.set_role(db, user_id, role):
                 db.rollback()
                 abort(404)
-            done = f"Job changed to {team.JOB_ROLES.get(role, role)} — briefings now go out for that job."
+            briefing = team.JOB_BRIEFINGS.get(role)
+            when = {
+                "driver": "they now appear in the driver picker and get the day, departure time and route.",
+                "ticketing": "they now appear in the ticketing picker and get the rooms, party and nights.",
+                None: "they are not emailed crew briefings.",
+            }[briefing]
+            done = f"Job changed to {team.JOB_ROLES.get(role, role)} — {when}"
         elif action == "password":
             if not team.set_password(db, user_id, request.form.get("password")):
                 db.rollback()
