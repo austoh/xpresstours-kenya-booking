@@ -95,7 +95,7 @@
             </td>
             <td>
               {{ b.full_name }}<br>
-              <small><a href="mailto:{{ b.email }}">{{ b.email }}</a></small><br>
+              {% if show_guest_email %}<small><a href="mailto:{{ b.email }}">{{ b.email }}</a></small><br>{% endif %}
               <small><a href="https://wa.me/{{ b.phone|replace(' ', '')|replace('+', '')|replace('-', '') }}" target="_blank" rel="noopener">{{ b.phone }}</a></small>
               {% if b.previous %}
               <br><span class="pill pill-confirmed">Repeat guest · booking {{ b.booking_number }}</span>
@@ -110,7 +110,7 @@
                     {{ h.travel_date or 'Flexible' }} · {{ h.package_name }}
                     <small>({{ h.reference }}, {{ status_labels.get(h.status, h.status) }})</small>
                     {% if not h.same_email or not h.same_phone %}
-                    <br><small>booked as {{ h.email }}{% if not h.same_phone %} · {{ h.contact_phone }}{% endif %}</small>
+                    <br><small>{% if show_guest_email %}booked as {{ h.email }}{% if not h.same_phone %} · {{ h.contact_phone }}{% endif %}{% elif not h.same_phone %}earlier number: {{ h.contact_phone }}{% else %}same phone number{% endif %}</small>
                     {% endif %}
                   </li>
                   {% endfor %}

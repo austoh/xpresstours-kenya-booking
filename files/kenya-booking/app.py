@@ -3474,6 +3474,20 @@ def require_permission(action):
     return None
 
 
+def guest_email_visible() -> bool:
+    """Whether this person may see a guest's email address.
+
+    The crew on the road work from a phone number, so the address is left out
+    for them entirely rather than hidden on the page.
+    """
+    actor = current_actor()
+    if actor is None:
+        return False
+    if actor["owner"]:
+        return True
+    return actor.get("role") not in team.PHONE_ONLY_ROLES
+
+
 def require_admin():
     """Let signed-in staff through; otherwise send them to the sign-in page.
 
@@ -3815,6 +3829,9 @@ def admin():
         open_differences=(
             reconciliation.count_open(db) if can("money.view") else 0
         ),
+        # A driver, a guide or the airport desk rings the guest; they are not
+        # given the email address. The owner and the office desks still are.
+        show_guest_email=guest_email_visible(),
     )
 
 

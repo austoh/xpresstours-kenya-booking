@@ -173,10 +173,11 @@ def driver_briefing(booking, driver_name, sheet) -> tuple[str, str, list]:
         ),
         ("Maps and locations", _map_rows(booking, sheet)),
         (
+            # The crew on the road ring the guest; they are never sent the
+            # guest's email address. The office line is there if they need more.
             "Contact",
             [
                 ("Guest phone", _clean(booking.get("phone"))),
-                ("Guest email", _clean(booking.get("email"))),
                 ("Office", "calitoshots@gmail.com · +254 793 847 917"),
             ],
         ),

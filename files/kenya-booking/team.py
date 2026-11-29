@@ -141,6 +141,12 @@ JOB_CAPABILITIES = {
     "accounts": frozenset({"money.view", "money.resolve"}),
 }
 
+# The crew on the road only ever need to ring the guest: a driver, a guide and
+# the airport desk get the phone number and never the email address, either in
+# the booking list or in their briefing. Everybody else keeps both.
+PHONE_ONLY_ROLES = frozenset({"driver", "guide", "airport"})
+
+
 # One plain line per job about money, shown next to the picker so the owner
 # knows what each person will and will not see before the account is made.
 JOB_ACCESS = {
@@ -148,9 +154,9 @@ JOB_ACCESS = {
     "reservations": "No prices, payments or receipts — booking details and supplier contacts.",
     "ticketing": "No prices, payments or receipts — booking details, rooms and supplier contacts.",
     "operations": "No prices, payments or receipts — days, routes and crew briefings only.",
-    "driver": "No prices, payments or receipts — the day, the route and the guest's contact.",
-    "guide": "No prices, payments or receipts — the day, the route and the guest's contact.",
-    "airport": "No prices, payments or receipts — the arrival and the transfer only.",
+    "driver": "No prices, payments or receipts — the day, the route and the guest's phone number, never their email.",
+    "guide": "No prices, payments or receipts — the day, the route and the guest's phone number, never their email.",
+    "airport": "No prices, payments or receipts — the arrival, the transfer and the guest's phone number, never their email.",
     "accounts": "Sees every payment, receipt and money difference, and decides what a shortfall was.",
 }
 
