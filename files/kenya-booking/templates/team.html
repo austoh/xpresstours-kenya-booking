@@ -20,7 +20,8 @@
     {% if created %}<p class="fineprint">{{ created }} can sign in now, with the password you set below.</p>{% endif %}
     {% if changed %}<p class="fineprint">{{ changed }}</p>{% endif %}
 
-    <form class="admin-filters" method="post" action="{{ url_for('admin_team', key=key) }}">
+    <form method="post" action="{{ url_for('admin_team', key=key) }}">
+      <div class="admin-filters">
       <div class="field grow">
         <label for="full_name">Name</label>
         <input type="text" id="full_name" name="full_name" placeholder="Wanjiru Kamau" required>
@@ -40,16 +41,21 @@
         </select>
       </div>
       <div class="field">
-        <label for="phone">Phone (shown to the guest)</label>
-        <input type="tel" id="phone" name="phone" placeholder="+254 793 847 917">
-      </div>
-      <div class="field">
         <label for="role">Job (decides the briefing)</label>
         <select id="role" name="role">
           {% for slug, label in job_roles.items() %}<option value="{{ slug }}" title="{{ job_notes.get(slug, '') }}">{{ label }}</option>{% endfor %}
         </select>
       </div>
-      <button class="btn btn-small" type="submit">Create account</button>
+      </div>
+
+      <div class="admin-filters">
+        <div class="field grow">
+          <label for="phone">Phone number the guest can ring</label>
+          <input type="tel" id="phone" name="phone" placeholder="+254 712 345 678">
+          <span class="fineprint">Shown on the guest's booking page once this person is picked as its driver — with call and WhatsApp buttons. Leave it blank for the desk jobs.</span>
+        </div>
+        <button class="btn btn-small" type="submit">Create account</button>
+      </div>
     </form>
 
     <details class="team-notes">
