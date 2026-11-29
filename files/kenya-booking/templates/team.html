@@ -91,6 +91,20 @@
               <small>{{ job_roles.get(member.job_role, member.job_role) }}</small><br>
               <small>{{ member.phone or 'no phone number yet' }}</small><br>
               <small>added {{ member.created_at }}</small>
+              <details class="team-notes">
+                <summary>Edit name &amp; email</summary>
+                <form method="post" action="{{ url_for('admin_team_update') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="user_id" value="{{ member.id }}">
+                  <input type="hidden" name="action" value="details">
+                  <label class="sr-only" for="name-{{ member.id }}">Name the team sees</label>
+                  <input type="text" id="name-{{ member.id }}" name="full_name" value="{{ member.full_name }}" maxlength="80" required>
+                  <label class="sr-only" for="email-{{ member.id }}">Sign-in email</label>
+                  <input type="email" id="email-{{ member.id }}" name="email" value="{{ member.email }}" required>
+                  <button class="btn btn-small" type="submit">Save details</button>
+                  <p class="fineprint">The email is what they sign in with; the name is what the team and the guest see.</p>
+                </form>
+              </details>
             </td>
             <td>
               <form class="status-form" method="post" action="{{ url_for('admin_team_update') }}">

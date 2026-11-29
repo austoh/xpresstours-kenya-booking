@@ -235,6 +235,16 @@ def phone_problem(phone) -> str | None:
     return None
 
 
+def name_problem(full_name) -> str | None:
+    """The reason a display name cannot be used, or None if it is fine."""
+    name = " ".join(str(full_name or "").split())
+    if len(name) < 2:
+        return "Give the account a name the team will recognise."
+    if len(name) > 80:
+        return "That name is too long — keep it under 80 characters."
+    return None
+
+
 def password_problem(password) -> str | None:
     """The reason a password cannot be used, or None if it is fine."""
     if len(password or "") < MIN_PASSWORD:
@@ -462,6 +472,30 @@ def driver_card(conn, user_id):
         ).fetchone()
     except Exception:  # not a uuid, or the account is gone
         return None
+
+
+def set_details(conn, user_id: str, *, full_name, email) -> bool:
+    """Change the name the team sees and the email they sign in with.
+
+    The email is the sign-in name, so it stays unique: somebody already using
+    it is refused with a message the owner can act on. Changing it does not
+    sign the person out — their browser holds the account id, not the address.
+    """
+    full_name = " ".join(str(full_name or "").split())
+    email = clean_email(email)
+    problem = name_problem(full_name)
+    if problem:
+        raise TeamError(problem)
+    if not _EMAIL.match(email):
+        raise TeamError("That does not look like an email address.")
+    taken = by_email(conn, email)
+    if taken is not None and str(taken["id"]) != str(user_id or "").strip():
+        raise TeamError("Somebody already signs in with that email.")
+    cursor = conn.execute(
+        "UPDATE team_user SET full_name = %s, email = %s WHERE id = %s::uuid",
+        (full_name, email, (user_id or "").strip()),
+    )
+    return cursor.rowcount > 0
 
 
 def set_password(conn, user_id: str, password: str) -> bool:

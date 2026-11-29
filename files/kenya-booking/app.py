@@ -4474,7 +4474,7 @@ def admin_team():
 
 @app.route("/admin/team/update", methods=["POST"])
 def admin_team_update():
-    """Pause, resume, re-level, re-password or delete one account."""
+    """Pause, resume, re-level, re-name, re-password or delete one account."""
     denied = require_permission("team.manage")
     if denied is not None:
         return denied
@@ -4521,6 +4521,16 @@ def admin_team_update():
                 "Phone number saved — the guest sees it on their booking page "
                 "when this person is their driver."
             )
+        elif action == "details":
+            if not team.set_details(
+                db,
+                user_id,
+                full_name=request.form.get("full_name"),
+                email=request.form.get("email"),
+            ):
+                db.rollback()
+                abort(404)
+            done = "Name and sign-in email saved — the new address works at the next sign-in."
         elif action == "password":
             if not team.set_password(db, user_id, request.form.get("password")):
                 db.rollback()
