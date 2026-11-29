@@ -13,8 +13,9 @@ renovation, or a hotel that sits outside the park it is sold under.
 
 from __future__ import annotations
 
-# Checked: November 2026, against each property's own or group website.
-CHECKED = "November 2026"
+# Checked: October 2026 for the airlines, November 2026 for the properties,
+# each against its own or its group's website.
+CHECKED = "October and November 2026"
 
 # Area order on the suppliers page, and the words shown for each.
 AREAS = [
@@ -26,6 +27,8 @@ AREAS = [
     ("diani-mombasa", "Diani & Mombasa"),
     ("lamu", "Lamu"),
     ("nairobi", "Nairobi"),
+    ("flights", "Flights and airport tickets"),
+    ("bed-and-breakfast", "Bed & breakfast and guest houses"),
 ]
 AREA_LABELS = dict(AREAS)
 
@@ -252,6 +255,91 @@ SUPPLIERS = [
         "+254 20 720 0000", "reservations@tribehotel-kenya.com",
         "https://www.tribe-hotel.com/contact",
         "Gigiri, at The Village Market. Airport transfers: +254 20 720 0304.",
+    ),
+    # ------------------------------------------- Flights and airport tickets
+    # Checked October 2026, on each airline's own contact page.
+    _s(
+        "flights", "Kenya Airways", "Airline · international and domestic",
+        "+254 734 104 747", "",
+        "https://www.kenya-airways.com/en-KE/contact/",
+        "Customer line is staffed 24 hours; also +254 711 024 747 and WhatsApp "
+        "+254 705 474 747. No reservations email is published — book on the site "
+        "or by phone.",
+    ),
+    _s(
+        "flights", "Jambojet", "Domestic airline",
+        "+254 711 024 545", "customersupport@jambojet.com",
+        "https://www.jambojet.com/en-us/support/contact-us",
+        "Also +254 734 104 545 and WhatsApp +254 740 555 333. Booking through the "
+        "call centre or a sales office adds KES 800 per person each way; a web "
+        "booking adds nothing.",
+    ),
+    _s(
+        "flights", "Safarilink", "Domestic airline · Wilson Airport",
+        "+254 20 6690 000", "res@flysafarilink.com",
+        "https://www.flysafarilink.com/general/contacts",
+        "Mobile +254 730 888 000. Station desks: Diani +254 710 772 222, Mombasa "
+        "airport +254 769 000 444, Lamu +254 769 600 600, Malindi +254 769 700 700.",
+    ),
+    _s(
+        "flights", "AirKenya Express", "Domestic airline · Wilson Airport",
+        "+254 20 391 6000", "resvns@airkenya.com",
+        "https://airkenya.com/contact",
+        "Also +254 111 643 379. Cancellations have to be in writing to "
+        "operations@airkenya.com.",
+    ),
+    _s(
+        "flights", "Skyward Express", "Domestic airline · Wilson Airport",
+        "+254 709 786 000", "reservations@skywardairlines.co.ke",
+        "https://skywardairlines.com/contact-us",
+        "Also +254 740 410 700. The airline rebranded from Skyward Express, so "
+        "older papers still show @skywardexpress.co.ke — confirm the inbox before "
+        "sending a booking.",
+    ),
+    # ------------------------------ Bed & breakfast and guest houses, Nairobi
+    # Checked November 2026, on each property's own website.
+    _s(
+        "bed-and-breakfast", "Karen Gables", "Bed & breakfast · Karen",
+        "+254 725 443 753", "bookings@karengables.com",
+        "https://karengables.com/contact/",
+        "Seven rooms on Mbagathi Ridge. That one mobile is the only line they "
+        "publish.",
+    ),
+    _s(
+        "bed-and-breakfast", "Venia Place", "Bed & breakfast · Karen",
+        "+254 706 745 494", "veniaguest@gmail.com",
+        "https://www.veniaplace.com/",
+        "Kima Road, next to the Giraffe Centre. Their contact page was under "
+        "construction when checked; the number sits on the home page.",
+    ),
+    _s(
+        "bed-and-breakfast", "Manzili House", "Guest house · Karen",
+        "+254 718 139 359", "reservations@manzilihouse.com",
+        "https://manzilihouse.com/contact-us/",
+        "Six bedrooms, owner-run, breakfast included, sold per room or whole "
+        "house. A second site lists reservations@manzilicollection.com — confirm "
+        "which inbox they read.",
+    ),
+    _s(
+        "bed-and-breakfast", "CHAK Guest House", "Bed & breakfast · New Lavington",
+        "+254 733 334 419", "guesthouse@chak.or.ke",
+        "https://www.chakguesthouse.org/",
+        "Reception also +254 20 815 5978. It is off Waiyaki Way on Musa Gitau "
+        "Road, not Lavington proper — do not write \"Lavington\" on guest papers.",
+    ),
+    _s(
+        "bed-and-breakfast", "Adventist LMS Guest House", "Guest house · Kilimani",
+        "+254 721 992 288", "info@lmsguesthouse.com",
+        "https://lmsguesthouse.com/contact/",
+        "Also +254 734 404 297; marketing office +254 722 102 901. Jakaya Kikwete "
+        "Road, opposite the Integrity Centre. Mobiles only, no landline.",
+    ),
+    _s(
+        "bed-and-breakfast", "AFRALTI Guest House", "Guest house · Westlands",
+        "+254 710 207 061", "info@afralti.org",
+        "https://www.afralti.org/hospitality/accomodation",
+        "80 rooms on Waiyaki Way with B&B, half-board and full-board rates. "
+        "Courses can block the whole house — check dates early.",
     ),
 ]
 

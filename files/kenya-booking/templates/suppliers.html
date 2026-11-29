@@ -1,12 +1,12 @@
 {% extends "base.html" %}
-{% block title %}Hotel and camp contacts · XpressTours team{% endblock %}
+{% block title %}Hotel, flight and B&B contacts · XpressTours team{% endblock %}
 {% block content %}
 <section class="section tight">
   <div class="wrap">
     <div class="section-head left">
       <p class="eyebrow">Team</p>
-      <h1 class="h2">Hotel and camp contacts</h1>
-      <p class="muted">The properties we book beds with, and how to reach them. Every number and address here was taken from the property's own or group website and checked in {{ checked }}. When a line does not answer or a property changes hands, correct the entry rather than keeping a private list, so the next person gets the fix.</p>
+      <h1 class="h2">Hotel, flight and B&B contacts</h1>
+      <p class="muted">The properties we book beds with, the airlines we ticket with, and how to reach them. Every number and address here was taken from the company's own or its group's website and checked in {{ checked }}. When a line does not answer or a property changes hands, correct the entry rather than keeping a private list, so the next person gets the fix.</p>
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
@@ -22,7 +22,7 @@
         <button class="btn btn-small" type="submit">Search</button>
       </form>
       <p class="fineprint">
-        {{ total }} propert{{ 'y' if total == 1 else 'ies' }}{% if query %} matching “{{ query }}”{% endif %}{% if query %} · <a href="{{ url_for('admin_suppliers', key=key) }}">show all</a>{% endif %}
+        {{ total }} contact{{ '' if total == 1 else 's' }}{% if query %} matching “{{ query }}”{% endif %}{% if query %} · <a href="{{ url_for('admin_suppliers', key=key) }}">show all</a>{% endif %}
       </p>
     </div>
 
@@ -32,7 +32,7 @@
       <table class="admin-table">
         <thead>
           <tr>
-            <th>Property</th>
+            <th>Name</th>
             <th>Phone</th>
             <th>Email</th>
             <th>Before you call</th>
