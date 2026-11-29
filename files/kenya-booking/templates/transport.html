@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Getting around Kenya — transfers, SGR and flights · XpressTours{% endblock %}
+{% block content %}
+
+<section class="page-head tall">
+  <div class="wrap">
+    <p class="eyebrow">Getting around</p>
+    <h1>Every leg, priced in the open.</h1>
+    <p class="lede">Airport transfers with our own drivers, SGR seats, coast flights and safari flights. Prices below are what you pay us — no hidden markup on a train or airline ticket, and our fee is named where there is one.</p>
+    <div class="hero-actions">
+      <a class="btn" href="{{ url_for('book', service='transfer') }}">Book a transfer</a>
+      <a class="btn btn-light" href="{{ url_for('book', service='sgr') }}">Book SGR seats</a>
+    </div>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap">
+    {% set booking_service = {'airport': 'transfer', 'coast': 'sgr', 'safari-flights': 'flight', 'international': 'international'} %}
+    {% for group in groups %}
+    <h2 class="h3">{{ group.label }}</h2>
+    <p class="fineprint">{{ group.unit }} · rates checked {{ updated }} and reconfirmed when you book.</p>
+    <div class="occasion-grid">
+      {% for row in group.rows %}
+      <article class="occasion">
+        <h3>{{ row.name }}</h3>
+        <p class="occasion-tip">{{ row.provider }} · {{ row.detail }}</p>
+        <p>{{ row.best_for }}</p>
+        <p class="transport-price">
+          {% if row.cost is none %}
+            Fare + <strong>KES {{ '{:,}'.format(row.sell) }}</strong> service fee
+          {% else %}
+            From <strong>{{ row.sell|kes }}</strong>
+          {% endif %}
+        </p>
+        <p class="occasion-links">
+          <a href="{{ url_for('book', service=booking_service[group.slug]) }}">Book this →</a>
+        </p>
+      </article>
+      {% endfor %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section section-sand">
+  <div class="wrap two-col">
+    <div>
+      <h2 class="h3">Why book transport with us</h2>
+      <ul class="tick tick-good">
+        <li>Our own drivers meet you at arrivals with a name board, and track your flight so a delay is not your problem.</li>
+        <li>One invoice for the transfer, the train and the safari — one number to call if anything moves.</li>
+        <li>SGR and airline tickets bought at the provider's price, with our booking fee stated separately on your quote.</li>
+        <li>If a schedule changes, we rebook it for you instead of leaving you at a counter.</li>
+        <li>Groups travel in one vehicle at one price, luggage included.</li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="h3">How our pricing works</h2>
+      <p class="muted">Transfers are priced per vehicle, not per seat, and include fuel, tolls, the driver's time and the meet-and-greet.</p>
+      <p class="muted">Train and airline tickets are passed through at the provider's fare plus a named booking fee — the same fee for everyone, never a percentage of a business-class fare.</p>
+      <p class="muted">If a cheaper way of making the same journey suits you better, we will say so before you pay.</p>
+      <p><a class="btn" href="{{ url_for('book') }}">Plan the whole trip</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="section cta-band">
+  <div class="wrap center">
+    <h2>Tell us the flight and the plan.</h2>
+    <p class="lede">Send your arrival details and where you're staying — we'll quote the transfer and the rest of the trip together.</p>
+    <a class="btn" href="{{ url_for('book', service='transfer') }}">Get a transfer quote</a>
+  </div>
+</section>
+{% endblock %}

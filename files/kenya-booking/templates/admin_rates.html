@@ -1,0 +1,86 @@
+{% extends "base.html" %}
+{% block title %}Transport rates &amp; what to recommend · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Transport rates &amp; what to recommend</h1>
+      <p class="muted">
+        What each transport option costs us, what we charge and what we keep — read worst-margin-last.
+        The order is the recommendation: our own vehicles first, contracted cars next, ride-hail and buses only
+        when the guest's budget leaves no choice. Rates checked {{ updated }}; reconfirm with the provider before
+        you quote a date.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Hotel, flight &amp; B&amp;B</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('transport_page') }}">Guest page</a>
+      </p>
+    </div>
+
+    <div class="card form" style="margin-bottom:2rem">
+      <h2 class="h3" style="margin-top:0">How to use this sheet</h2>
+      <ul class="tick">
+        <li><strong>Offer first</strong> — the option at the top of each block. Keeps the most for us and keeps the guest's day in our hands.</li>
+        <li><strong>Offer when it fits</strong> — a fair sale; use it when the first choice is unavailable or wrong for the party.</li>
+        <li><strong>Only if asked</strong> — no margin, or no control. Give the guest an honest fare band, say we earn nothing on it, and move the conversation to the trip where we do.</li>
+        <li>Never hide a markup in a train, bus or airline ticket. Quote the face fare plus our named fee, so the guest can check it against the provider's own site and still see why they booked with us.</li>
+      </ul>
+    </div>
+
+    {% for group in groups %}
+    <h2 class="h3">{{ group.label }} <span class="muted" style="font-size:0.8rem;font-weight:400">· {{ group.unit }}</span></h2>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Option</th>
+            <th>Provider</th>
+            {% if can_money %}<th>We pay</th><th>We charge</th><th>We keep</th>{% endif %}
+            <th>When to recommend it</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in group.rows %}
+          <tr>
+            <td>
+              <strong>{{ row.name }}</strong>
+              <span class="pill {{ 'pill-paid' if row.push == 'first' else ('pill-pending' if row.push == 'good' else 'pill-cancelled') }}">
+                {{ 'Offer first' if row.push == 'first' else ('When it fits' if row.push == 'good' else 'Only if asked') }}
+              </span><br>
+              <span class="fineprint">{{ row.detail }}</span><br>
+              <span class="fineprint"><em>{{ row.best_for }}</em></span>
+            </td>
+            <td>{{ row.provider }}</td>
+            {% if can_money %}
+            <td>{{ row.cost|kes if row.cost is not none else '—' }}</td>
+            <td>
+              {% if row.sell is none %}
+                —
+              {% elif row.cost is none %}
+                KES {{ '{:,}'.format(row.sell) }} fee
+              {% else %}
+                {{ row.sell|kes }}
+              {% endif %}
+            </td>
+            <td>
+              {% if row.cost is not none and row.sell is not none %}
+                <strong>{{ (row.sell - row.cost)|kes }}</strong>
+              {% else %}—{% endif %}
+            </td>
+            {% endif %}
+            <td>{{ row.note }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endfor %}
+
+    {% if not can_money %}
+    <p class="fineprint">Cost, charge and margin are shown only to managers, the accounts desk and the owner. The recommendation order above is the same for everybody.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

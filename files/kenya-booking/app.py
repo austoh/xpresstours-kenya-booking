@@ -57,6 +57,7 @@ import site_bookings
 import site_db
 import suppliers
 import team
+import transport
 from data import (
     FAQS,
     FLIGHT_NOTE,
@@ -2264,6 +2265,16 @@ def tickets():
     )
 
 
+@app.route("/transport")
+def transport_page():
+    """What we sell for the getting-around legs, at the price the guest pays."""
+    return render_template(
+        "transport.html",
+        groups=transport.grouped(include_customer_only=True),
+        updated=transport.UPDATED,
+    )
+
+
 @app.route("/flights")
 def flights():
     """International departures from Nairobi, with arrival times."""
@@ -4344,6 +4355,20 @@ def inject_team_actor():
         "can_team": can("team.manage"),
         **limits,
     }
+
+
+@app.route("/admin/rates")
+def admin_rates():
+    """The desk's rate sheet: what we pay, what we charge and what to offer first."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    return render_template(
+        "admin_rates.html",
+        groups=transport.grouped(),
+        updated=transport.UPDATED,
+        key=request.values.get("key", ""),
+    )
 
 
 @app.route("/admin/suppliers")
