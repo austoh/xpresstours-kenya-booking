@@ -59,6 +59,7 @@
         <div class="field grow">
           <label for="meet_point">Meeting point</label>
           <input type="text" id="meet_point" name="meet_point" value="{{ sheet.meet_point }}" placeholder="Lobby, Sarova Panafric, Nairobi">
+          <span class="fineprint">Paste a Maps link or coordinates from your phone (like <code>-1.3192, 36.9278</code>) for an exact pin — the driver's email gets a tap-to-open map.{% if maps.meet %} <a href="{{ maps.meet }}" target="_blank" rel="noopener">Check this pin</a>{% endif %}</span>
         </div>
         <div class="field grow">
           <label for="trip_day">Trip day</label>
@@ -70,6 +71,9 @@
         <textarea id="program" name="program" rows="5" placeholder="Nairobi → Narok (A104) → Mara gate by 12:30; lunch at the camp; afternoon game drive 16:00–18:30;">{{ sheet.program }}</textarea>
         <span class="fineprint">The roads, the stops and the times for the day. The driver gets this exactly as written.</span>
       </div>
+      {% if maps.route %}
+      <p class="fineprint"><a href="{{ maps.route }}" target="_blank" rel="noopener">Preview the driving route{% if maps.destination_name %} to {{ maps.destination_name }}{% endif %}</a> — the driver gets this link too.</p>
+      {% endif %}
 
       <h2 class="h3">What ticketing should book</h2>
       <div class="field">

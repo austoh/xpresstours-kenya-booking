@@ -46,6 +46,7 @@ import env_file
 import fx
 import fx_job
 import photos
+import places
 import pricing
 import quote_expiry
 import quote_service
@@ -508,13 +509,28 @@ def _kv_text(rows, width=None):
     return "\n".join(f"{(label + ':'):<{width}}{value}" for label, value in rows)
 
 
+_URL = re.compile(r"https?://[^\s<>\"]+")
+
+
+def _linkify(escaped_html):
+    """Make the bare URLs in an already-escaped email body tappable.
+
+    Map pins travel as plain links so the text version stays readable; without
+    this they would arrive as a long string nobody can click on a phone.
+    """
+    return _URL.sub(
+        lambda m: f'<a href="{m.group(0)}" style="color:#c0562a;">{m.group(0)}</a>',
+        escaped_html,
+    )
+
+
 def _kv_html(rows):
     """The same rows as a quiet two-column table."""
     cells = "".join(
         f'<tr><td style="padding:6px 18px 6px 0;color:#7d8a83;font-size:13px;'
         f'vertical-align:top;white-space:nowrap;">{escape(label)}</td>'
         f'<td style="padding:6px 0;font-size:14px;color:#16211c;line-height:1.5;">'
-        f"<strong>{escape(str(value))}</strong></td></tr>"
+        f"<strong>{_linkify(escape(str(value)))}</strong></td></tr>"
         for label, value in rows
     )
     return f'<table style="width:100%;border-collapse:collapse;">{cells}</table>'
@@ -1294,6 +1310,14 @@ def build_customer_acknowledgement(values, reference, url_root, deposit_kes=None
     ]
     if notes:
         rows.append(("Notes", notes))
+
+    # The pin, not just the name: a guest who has never been to Nairobi airport
+    # needs the door they are collected from, on the phone in their hand.
+    trip_map = places.trip_maps(values)
+    if trip_map["pickup"]:
+        rows.append(("Your pickup in Maps", trip_map["pickup"]))
+    if trip_map["destination"]:
+        rows.append(("Your destination in Maps", trip_map["destination"]))
 
     text = "\n".join(
         [
@@ -2642,6 +2666,7 @@ def booking_confirmation(reference):
     return render_template(
         "confirmation.html",
         booking=booking,
+        trip_map=places.trip_maps(booking),
         deposit=paid_deposit or deposit_due(booking) or booking["deposit_kes"],
         total_kes=(
             int(booking["total_kes"]) + extras_kes if booking["total_kes"] else None
@@ -3706,7 +3731,7 @@ def _brief_html(sections):
     for heading, rows in sections:
         cells = []
         for label, value in rows:
-            text = escape(str(value or "—")).replace("\n", "<br>")
+            text = _linkify(escape(str(value or "—")).replace("\n", "<br>"))
             cells.append(
                 '<tr><td style="padding:6px 18px 6px 0;color:#7d8a83;font-size:13px;'
                 'vertical-align:top;white-space:nowrap;">'
@@ -3907,6 +3932,7 @@ def admin_booking_brief(reference):
         "booking_briefing.html",
         booking=booking,
         sheet=sheet,
+        maps=places.place_maps(sheet["meet_point"], booking),
         drivers=drivers,
         ticketing=ticketing,
         job_roles=team.JOB_ROLES,

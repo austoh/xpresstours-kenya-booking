@@ -25,6 +25,7 @@ from __future__ import annotations
 
 from datetime import date, datetime, timedelta
 
+import places
 from data import PACKAGE_BY_SLUG
 
 
@@ -129,6 +130,26 @@ def _text(title, sections) -> str:
     return "\n".join(lines)
 
 
+def _map_rows(booking, sheet) -> list:
+    """Where to meet and where the trip goes, each with a tap-to-open link.
+
+    A phone in the cab cannot read a landmark name and guess the gate, so the
+    email carries the pin itself: coordinates when the office gave them, the
+    place name otherwise, and the driving route between the two.
+    """
+    maps = places.place_maps(sheet.get("meet_point"), booking)
+    rows = [("Meeting point", maps["meet_name"] or "To be confirmed")]
+    if maps["meet"]:
+        rows.append(("Open the meeting point", maps["meet"]))
+    if maps["destination_name"]:
+        rows.append(("Trip destination", maps["destination_name"]))
+        if maps["destination"]:
+            rows.append(("Open the destination", maps["destination"]))
+    if maps["route"]:
+        rows.append(("Driving route", maps["route"]))
+    return rows
+
+
 def driver_briefing(booking, driver_name, sheet) -> tuple[str, str, list]:
     """The driver's day: when, where, who, and the road to take."""
     reference = _clean(booking.get("reference"))
@@ -149,6 +170,7 @@ def driver_briefing(booking, driver_name, sheet) -> tuple[str, str, list]:
                 ("Travellers", _party(booking)),
             ],
         ),
+        ("Maps and locations", _map_rows(booking, sheet)),
         (
             "Contact",
             [

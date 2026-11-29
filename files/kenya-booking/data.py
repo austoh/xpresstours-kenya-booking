@@ -399,6 +399,21 @@ PICKUP_POINTS = [
     "Not sure yet — advise me",
 ]
 
+# Where each pickup point actually is, so the driver and the guest both get a
+# pin instead of a description. These are the landmarks as Google Maps knows
+# them; correct one by pasting a fresh "lat,lng" from Maps. An empty value
+# means "no fixed point" — the office agrees the exact spot with the guest.
+PICKUP_COORDS = {
+    "JKIA — Nairobi airport (arrivals)": "-1.319200,36.927800",
+    "Wilson Airport — Nairobi": "-1.321700,36.814800",
+    "Nairobi hotel or residence": "",
+    "SGR Nairobi Terminus": "-1.413300,36.951500",
+    "Moi International Airport — Mombasa": "-4.034800,39.594200",
+    "Ukunda / Diani airstrip": "-4.293200,39.571000",
+    "Namanga border post": "-2.551500,36.784300",
+    "Not sure yet — advise me": "",
+}
+
 ROOM_TYPES = [
     "No preference",
     "Single room",
