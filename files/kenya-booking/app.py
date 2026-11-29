@@ -1520,7 +1520,7 @@ def start_card_payment(booking, amount, purpose, callback_url):
             "/transaction/initialize",
             {
                 "email": booking["email"],
-                "amount": int(amount) * 100,  # Paystack counts the smallest unit
+                "amount": int(round(float(amount) * 100)),  # Paystack counts cents
                 "currency": "KES",
                 "reference": provider_ref,
                 "callback_url": callback_url,
@@ -2895,6 +2895,24 @@ def pay_mpesa(reference):
     return redirect(url_for("pay_waiting", reference=reference), code=303)
 
 
+def render_balance_page(booking, amount=None, error=None, code=200, phone_default=None):
+    """The balance page, with the same card rule the deposit page uses."""
+    context = payment_context(booking)
+    html = render_template(
+        "pay_balance.html",
+        booking=booking,
+        amount=context["balance"] if amount is None else amount,
+        total_kes=payable_total_kes(booking),
+        fx_rate=booked_fx(booking),
+        demo=not mpesa_ready(),
+        card_available=booking["residency"] == "international",
+        card_ready=paystack_ready(),
+        error=error,
+        phone_default=phone_default or booking["phone"],
+    )
+    return html if code == 200 else (html, code)
+
+
 @app.route("/pay/<reference>/balance")
 def pay_balance(reference):
     booking = fetch_booking(reference)
@@ -2902,16 +2920,7 @@ def pay_balance(reference):
     # A balance only exists once the deposit is in and the trip is priced.
     if not context["deposit_paid"] or context["balance_paid"] or not context["balance"]:
         return redirect(url_for("pay", reference=reference))
-    return render_template(
-        "pay_balance.html",
-        booking=booking,
-        amount=context["balance"],
-        total_kes=payable_total_kes(booking),
-        fx_rate=booked_fx(booking),
-        demo=not mpesa_ready(),
-        error=None,
-        phone_default=booking["phone"],
-    )
+    return render_balance_page(booking)
 
 
 @app.route("/pay/<reference>/balance/mpesa", methods=["POST"])
@@ -2930,36 +2939,57 @@ def pay_balance_mpesa(reference):
         error = "Enter a Safaricom number, for example 0712 345 678."
 
     if error:
-        return (
-            render_template(
-                "pay_balance.html",
-                booking=booking,
-                amount=amount,
-                total_kes=payable_total_kes(booking),
-                fx_rate=booked_fx(booking),
-                demo=not mpesa_ready(),
-                error=error,
-                phone_default=request.form.get("phone", booking["phone"]),
-            ),
-            400,
+        return render_balance_page(
+            booking,
+            amount=amount,
+            error=error,
+            code=400,
+            phone_default=request.form.get("phone", booking["phone"]),
         )
 
     ok, failure = start_payment(
         booking, amount, phone, "balance", f"{BRAND} balance {reference}"
     )
     if not ok:
-        return (
-            render_template(
-                "pay_balance.html",
-                booking=booking,
-                amount=amount,
-                demo=not mpesa_ready(),
-                error=failure,
-                phone_default=request.form.get("phone", booking["phone"]),
-            ),
-            502,
+        return render_balance_page(
+            booking,
+            amount=amount,
+            error=failure,
+            code=502,
+            phone_default=request.form.get("phone", booking["phone"]),
         )
     return redirect(url_for("pay_waiting", reference=reference), code=303)
+
+
+@app.route("/pay/<reference>/balance/card", methods=["POST"])
+def pay_balance_card(reference):
+    """Send an international guest to Paystack for the rest of the trip."""
+    booking = fetch_booking(reference)
+    context = payment_context(booking)
+    if not context["deposit_paid"] or context["balance_paid"]:
+        return redirect(url_for("pay", reference=reference))
+    if booking["residency"] != "international":
+        return redirect(url_for("pay_balance", reference=reference))
+
+    amount = context["balance"]
+    if not amount:
+        return render_balance_page(
+            booking, error="There's no balance left to pay on this booking.", code=400
+        )
+    if not paystack_ready():
+        return render_balance_page(
+            booking, error="Card payment isn't switched on yet.", code=400
+        )
+
+    ok, result = start_card_payment(
+        booking,
+        amount,
+        "balance",
+        public_url(url_for("pay_card_return", reference=reference)),
+    )
+    if not ok:
+        return render_balance_page(booking, error=result, code=502)
+    return redirect(result, code=303)
 
 
 @app.route("/pay/<reference>/waiting")

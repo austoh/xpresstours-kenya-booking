@@ -49,6 +49,10 @@
       <div class="alert alert-error"><strong>That didn't work</strong><p>{{ error }}</p></div>
       {% endif %}
 
+      {% if card_available %}
+      <p class="fineprint" style="margin-top:0">Paying from abroad? Choose the card option below instead of M-Pesa — you do not need a Safaricom line for it.</p>
+      {% endif %}
+
       <form method="post" action="{{ url_for('pay_balance_mpesa', reference=booking.reference) }}">
         <div class="field">
           <label for="phone">Safaricom number for the M-Pesa prompt</label>
@@ -64,6 +68,21 @@
           and <a href="{{ url_for('privacy') }}">privacy policy</a>.
         </p>
       </form>
+
+      {% if card_available and card_ready %}
+      <div class="deposit-box compact">
+        <div>
+          <span class="price-label">Or pay by card</span>
+          <strong class="deposit-amount">KES {{ '{:,}'.format(amount) }}</strong>
+          <span class="fineprint">Visa, Mastercard or American Express — you finish on Paystack's secure page and we never see your card details. The charge is in shillings at the rate locked on your booking.</span>
+        </div>
+        <form method="post" action="{{ url_for('pay_balance_card', reference=booking.reference) }}">
+          <button class="btn" type="submit">Pay balance by card</button>
+        </form>
+      </div>
+      {% elif card_available %}
+      <p class="fineprint center">Card payment isn't switched on for this site yet. Pay by M-Pesa above, or message us on WhatsApp and we'll take the balance another way.</p>
+      {% endif %}
     </div>
 
     <aside class="booking-box">

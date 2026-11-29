@@ -131,6 +131,8 @@
             <button class="btn" type="submit">Pay by card</button>
           </form>
         </div>
+        {% elif card_available and amount %}
+        <p class="fineprint center">Paying from abroad? Card payment isn't switched on for this site yet — pay by M-Pesa above, or message us on WhatsApp and we'll take the deposit another way.</p>
         {% endif %}
       {% endif %}
     </div>
