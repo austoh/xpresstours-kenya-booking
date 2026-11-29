@@ -6,7 +6,7 @@
     <div class="section-head left">
       <p class="eyebrow">Team</p>
       <h1 class="h2">Accounts</h1>
-      <p class="muted">Named sign-ins for the people who help with bookings. Staff and Manager are deliberately narrower than the main admin key; Owner is for you, and matches the key.</p>
+      <p class="muted">Named sign-ins for the people who help with bookings. The level sets the ceiling, the job decides the rest: money is seen only by the Owner, by Managers and by the Accounts desk. Owner is for you, and matches the key.</p>
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>
@@ -43,9 +43,9 @@
         </select>
       </div>
       <div class="field">
-        <label for="role">Job (decides the briefing)</label>
+        <label for="role">Job (decides the briefing and what they see)</label>
         <select id="role" name="role">
-          {% for slug, label in job_roles.items() %}<option value="{{ slug }}" title="{{ job_notes.get(slug, '') }}">{{ label }}</option>{% endfor %}
+          {% for slug, label in job_roles.items() %}<option value="{{ slug }}" title="{{ job_notes.get(slug, '') }} {{ job_access.get(slug, '') }}">{{ label }}</option>{% endfor %}
         </select>
       </div>
       </div>
@@ -61,12 +61,13 @@
     </form>
 
     <details class="team-notes">
-      <summary>What each job is briefed on</summary>
+      <summary>What each job is briefed on, and what it may see</summary>
       <ul class="fineprint">
         {% for slug, label in job_roles.items() %}
-        <li><strong>{{ label }}</strong> — {{ job_notes.get(slug, '') }}</li>
+        <li><strong>{{ label }}</strong> — {{ job_notes.get(slug, '') }} <em>{{ job_access.get(slug, '') }}</em></li>
         {% endfor %}
       </ul>
+      <p class="fineprint">Whoever is signed in, only the Owner can open the sign-in and activity report or manage these accounts, and only the Owner can delete an image for good.</p>
     </details>
 
     {% if members %}

@@ -74,7 +74,7 @@
               {% if item.fx_rate %}<br><small>at {{ item.fx_rate }} KES/USD</small>{% endif %}
             </td>
             <td>
-              {% if can_money %}
+              {% if can_resolve %}
               <form class="status-form" method="post" action="{{ url_for('reconciliation_resolve') }}">
                 <input type="hidden" name="key" value="{{ key }}">
                 <input type="hidden" name="item_id" value="{{ item.id }}">

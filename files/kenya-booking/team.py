@@ -6,17 +6,25 @@ named account here — an email, a password hashed by Werkzeug, and a permission
 level that is deliberately narrower than the owner's:
 
 ``staff``
-    Read the booking list, write status notes and follow-ups, look at photos,
-    money differences and outdated images. Cannot change anything on the public
-    site, settle money differences, or delete files.
+    Work the booking list, write status notes and follow-ups, look at photos and
+    outdated images. No prices, payments or receipts: the money columns are
+    simply not sent to them. Cannot change anything on the public site or
+    delete files.
 
 ``manager``
-    Everything staff can do, plus posting and removing gallery photos and
-    deciding what happened to a money difference.
+    Everything staff can do, plus posting and removing gallery photos, seeing
+    every payment, and deciding what happened to a money difference.
 
 There is a third level, ``owner``, for the business owner's own named sign-in: it
-holds everything the main admin key does, including managing accounts and
-deleting images for good. Staff and managers cannot do either. Passwords are
+holds everything the main admin key does, including managing accounts, the
+sign-in and activity report, and deleting images for good. Staff and managers
+cannot do any of those.
+
+The job decides the rest. Most jobs add nothing — a driver, a guide or the
+reservations desk works from the booking details and the briefings, and never
+sees what a guest paid. The one exception is the accounts desk, whose job adds
+access to money whatever level it signs in at. So money is visible to the owner,
+to managers, and to the accounts desk, and to nobody else. Passwords are
 hashed with Werkzeug's default (scrypt), never stored or logged in the clear, and
 an account that is switched off is refused at the next request even if the
 browser still holds a session cookie.
@@ -85,8 +93,11 @@ TICKETING_BRIEF_ROLES = frozenset(
 )
 OFFICE_ROLES = frozenset({"office", "accounts"})
 
-# What each level may do. The owner holds every capability.
-CAPABILITIES = {
+# What each permission level may do on its own, before the job adds to it.
+# The owner holds everything, including the account list and the sign-in
+# report. A manager runs the day and may see and settle money. Plain staff
+# work the booking list and the photos: no prices, no receipts.
+LEVEL_CAPABILITIES = {
     "owner": frozenset(
         {
             "bookings.view",
@@ -98,6 +109,7 @@ CAPABILITIES = {
             "images.view",
             "images.purge",
             "team.manage",
+            "team.activity",
         }
     ),
     "manager": frozenset(
@@ -111,28 +123,35 @@ CAPABILITIES = {
             "images.view",
         }
     ),
-    "owner": frozenset(
-        {
-            "bookings.view",
-            "bookings.update",
-            "money.view",
-            "money.resolve",
-            "photos.view",
-            "photos.change",
-            "images.view",
-            "images.purge",
-            "team.manage",
-        }
-    ),
     "staff": frozenset(
         {
             "bookings.view",
             "bookings.update",
-            "money.view",
             "photos.view",
             "images.view",
         }
     ),
+}
+
+# What the job adds on top of the level. Only the accounts desk is here: it
+# looks after payments, refunds and supplier bills, so it sees and settles
+# money whatever level it is signed in at. Every other job works without
+# prices at all — the booking list simply leaves the money columns out.
+JOB_CAPABILITIES = {
+    "accounts": frozenset({"money.view", "money.resolve"}),
+}
+
+# One plain line per job about money, shown next to the picker so the owner
+# knows what each person will and will not see before the account is made.
+JOB_ACCESS = {
+    "office": "No prices, payments or receipts — booking details only.",
+    "reservations": "No prices, payments or receipts — booking details and supplier contacts.",
+    "ticketing": "No prices, payments or receipts — booking details, rooms and supplier contacts.",
+    "operations": "No prices, payments or receipts — days, routes and crew briefings only.",
+    "driver": "No prices, payments or receipts — the day, the route and the guest's contact.",
+    "guide": "No prices, payments or receipts — the day, the route and the guest's contact.",
+    "airport": "No prices, payments or receipts — the arrival and the transfer only.",
+    "accounts": "Sees every payment, receipt and money difference, and decides what a shortfall was.",
 }
 
 MIN_PASSWORD = 10
@@ -163,6 +182,7 @@ SELECT id::text AS id,
        email::text AS email,
        full_name,
        permission_level,
+       job_role,
        is_active,
        password_hash
   FROM team_user
@@ -173,9 +193,11 @@ class TeamError(ValueError):
     """Something the owner can fix, with a message they can act on."""
 
 
-def permissions(level: str) -> frozenset:
-    """What this level may do; an unknown level gets nothing."""
-    return CAPABILITIES.get(level, frozenset())
+def permissions(level: str, role: str | None = None) -> frozenset:
+    """What this person may do: their level, plus whatever their job adds."""
+    return LEVEL_CAPABILITIES.get(level, frozenset()) | JOB_CAPABILITIES.get(
+        role, frozenset()
+    )
 
 
 def role_problem(role) -> str | None:

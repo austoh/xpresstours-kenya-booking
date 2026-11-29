@@ -3444,13 +3444,15 @@ def current_actor():
         return None
 
     level = row["permission_level"]
+    role = row["job_role"]
     return {
         "owner": False,
         "id": row["id"],
         "name": row["full_name"] or row["email"],
         "email": row["email"],
         "level": level,
-        "permissions": team.permissions(level),
+        "role": role,
+        "permissions": team.permissions(level, role),
     }
 
 
@@ -3809,7 +3811,10 @@ def admin():
         date_from=date_from or "",
         date_to=date_to or "",
         filtering=bool(wanted or query or date_from or date_to),
-        open_differences=reconciliation.count_open(db),
+        # Only the desks that may see money are even told how many are open.
+        open_differences=(
+            reconciliation.count_open(db) if can("money.view") else 0
+        ),
     )
 
 
@@ -4253,6 +4258,8 @@ def inject_team_actor():
             "actor": None,
             "can_photos": False,
             "can_money": False,
+            "can_resolve": False,
+            "can_activity": False,
             "can_purge": False,
             "can_team": False,
             **limits,
@@ -4260,7 +4267,9 @@ def inject_team_actor():
     return {
         "actor": current_actor(),
         "can_photos": can("photos.change"),
-        "can_money": can("money.resolve"),
+        "can_money": can("money.view"),
+        "can_resolve": can("money.resolve"),
+        "can_activity": can("team.activity"),
         "can_purge": can("images.purge"),
         "can_team": can("team.manage"),
         **limits,
@@ -4293,7 +4302,8 @@ def admin_suppliers():
 @app.route("/admin/activity")
 def admin_activity():
     """The owner's short report: who signed in, for how long, and what they changed."""
-    denied = require_permission("team.manage")
+    # The owner alone: nobody else sees who signed in or what they did.
+    denied = require_permission("team.activity")
     if denied is not None:
         return denied
     key = request.values.get("key", "")
@@ -4357,6 +4367,7 @@ def admin_team():
             levels=team.LEVELS,
             job_roles=team.JOB_ROLES,
             job_notes=team.JOB_NOTES,
+            job_access=team.JOB_ACCESS,
             key=key,
             error=error,
             created=request.args.get("created", ""),

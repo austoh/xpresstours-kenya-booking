@@ -10,7 +10,9 @@
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos_outdated', key=key) }}">Outdated images</a>
-        <a class="btn btn-small btn-ghost" href="{{ url_for('reconciliation_list', key=key) }}">Money differences{% if open_differences %} <span class="pill pill-cancelled">{{ open_differences }}</span>{% endif %} →</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Hotel contacts</a>
+        {% if can_money %}<a class="btn btn-small btn-ghost" href="{{ url_for('reconciliation_list', key=key) }}">Money differences{% if open_differences %} <span class="pill pill-cancelled">{{ open_differences }}</span>{% endif %} →</a>{% endif %}
+        {% if can_activity %}<a class="btn btn-small btn-ghost" href="{{ url_for('admin_activity', key=key) }}">Login &amp; activity</a>{% endif %}
         {% if can_team %}<a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Team accounts</a>{% endif %}
         <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
           <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
@@ -19,7 +21,7 @@
       {% if actor %}
       <p class="muted">Signed in as {{ actor.name }}{% if not actor.owner %} · {{ actor.level|capitalize }}{% endif %}</p>
       {% endif %}
-      {% if open_differences %}
+      {% if can_money and open_differences %}
       <p class="muted">
         {{ open_differences }} payment{{ '' if open_differences == 1 else 's' }} came in over or short and still need{{ 's' if open_differences == 1 else '' }} a decision.
       </p>
@@ -78,8 +80,8 @@
             <th>Customer</th>
             <th>Booking</th>
             <th>Travel</th>
-            <th>Estimate</th>
-            <th>Deposit</th>
+            {% if can_money %}<th>Estimate</th>
+            <th>Deposit</th>{% endif %}
             <th>Status &amp; follow-up</th>
           </tr>
         </thead>
@@ -138,6 +140,7 @@
               {{ b.travel_date or 'Flexible' }}<br>
               <small>{{ b.adults }}A{% if b.children %} + {{ b.children }}C{% endif %}</small>
             </td>
+            {% if can_money %}
             <td>
               {% if b.total_display %}
                 <strong>{{ b.total_display }}</strong>
@@ -160,6 +163,7 @@
                 <br><small>{{ b.balance_display }}</small>
               {% endif %}
             </td>
+            {% endif %}
             <td>
               <span class="pill pill-{{ b.status }}">{{ status_labels.get(b.status, b.status) }}</span>
               {% if b.last_contacted %}
