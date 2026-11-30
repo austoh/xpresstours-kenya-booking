@@ -949,6 +949,18 @@ CREATE TABLE notification (
 CREATE INDEX notif_pending_idx ON notification (scheduled_for)
     WHERE status IN ('QUEUED', 'FAILED');
 
+-- When each quotable rate source (hotels, flights, SGR, transfers) was last
+-- confirmed with the provider. The latest row per source is the current date.
+CREATE TABLE rate_review (
+    id          bigserial PRIMARY KEY,
+    source      text NOT NULL,
+    checked_on  date NOT NULL,
+    checked_by  text NOT NULL DEFAULT '',
+    recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX rate_review_source_idx ON rate_review (source, recorded_at DESC);
+
 CREATE TABLE audit_log (
     id          bigserial PRIMARY KEY,
     actor_id    uuid REFERENCES app_user(id),

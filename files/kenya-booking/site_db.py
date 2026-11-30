@@ -163,6 +163,21 @@ CREATE TABLE IF NOT EXISTS team_login_attempt (
 
 CREATE INDEX IF NOT EXISTS team_login_attempt_recent_idx
     ON team_login_attempt (last_failed_at);
+
+-- When each quotable rate source (hotels, flights, SGR, transfers) was last
+-- confirmed with the provider (see price_audit.py). Append-only, so the history
+-- of confirmations is kept. The latest row per source is the current date, and
+-- it lives in the database so it travels with the backups and survives a move.
+CREATE TABLE IF NOT EXISTS rate_review (
+    id          bigserial PRIMARY KEY,
+    source      text NOT NULL,
+    checked_on  date NOT NULL,
+    checked_by  text NOT NULL DEFAULT '',
+    recorded_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS rate_review_source_idx
+    ON rate_review (source, recorded_at DESC);
 """
 
 _COLUMNS = """

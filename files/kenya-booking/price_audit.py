@@ -115,8 +115,21 @@ RECHECK_SOURCES = (
         "sheet": True,
     },
 )
-REVIEW_FILE = BASE_DIR / "logs" / "price-reviews.json"
-REVIEW_HISTORY = 50
+# Re-check dates live in the database (rate_review), not a file, so they travel
+# with the nightly pg_dump and survive a move to another machine.
+REVIEW_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS rate_review (
+    id          bigserial PRIMARY KEY,
+    source      text NOT NULL,
+    checked_on  date NOT NULL,
+    checked_by  text NOT NULL DEFAULT '',
+    recorded_at timestamptz NOT NULL DEFAULT now()
+)
+"""
+REVIEW_INDEX_SQL = (
+    "CREATE INDEX IF NOT EXISTS rate_review_source_idx "
+    "ON rate_review (source, recorded_at DESC)"
+)
 
 # The loop re-runs the check when a new day has no snapshot yet, and mails the
 # report once the local clock passes EMAIL_HOUR. Both steps are skipped when the
@@ -398,22 +411,31 @@ def previous(before: date) -> dict | None:
     return _load(candidates[-1]) if candidates else None
 
 
-def _review_data() -> dict:
-    data = _load(REVIEW_FILE)
-    if not isinstance(data, dict):
-        data = {}
-    if not isinstance(data.get("sources"), dict):
-        data["sources"] = {}
-    if not isinstance(data.get("history"), list):
-        data["history"] = []
-    return data
-
-
-def _save_review_data(data: dict) -> None:
-    REVIEW_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = REVIEW_FILE.with_suffix(".json.tmp")
-    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
-    tmp.replace(REVIEW_FILE)
+def _latest_reviews() -> dict[str, dict]:
+    """The most recent confirmation per source. Raises if the database is down."""
+    db = site_db.connect()
+    try:
+        # The table is in site_db's start-up schema too; this keeps the standalone
+        # command working on a database that has never run the site.
+        with db.conn:
+            db.execute(REVIEW_TABLE_SQL)
+            db.execute(REVIEW_INDEX_SQL)
+            rows = db.execute(
+                """
+                SELECT DISTINCT ON (source) source, checked_on, checked_by
+                  FROM rate_review
+                 ORDER BY source, recorded_at DESC, id DESC
+                """
+            ).fetchall()
+    finally:
+        db.close()
+    return {
+        row["source"]: {
+            "checked": row["checked_on"],
+            "by": row["checked_by"] or "",
+        }
+        for row in rows
+    }
 
 
 def _sheet_month() -> date | None:
@@ -431,16 +453,23 @@ def record_review(source: str, day: date | None = None, by: str = "team") -> dic
     if source not in known:
         raise ValueError(f"Unknown rate source: {source}")
     checked = day or date.today()
-    data = _review_data()
+    db = site_db.connect()
+    try:
+        with db.conn:
+            db.execute(REVIEW_TABLE_SQL)
+            db.execute(REVIEW_INDEX_SQL)
+            db.execute(
+                "INSERT INTO rate_review (source, checked_on, checked_by) "
+                "VALUES (?, ?, ?)",
+                (source, checked, by),
+            )
+    finally:
+        db.close()
     entry = {
         "checked": checked.isoformat(),
         "by": by,
         "at": datetime.now().isoformat(timespec="seconds"),
     }
-    data["sources"][source] = entry
-    data["history"].insert(0, {"source": source, **entry})
-    del data["history"][REVIEW_HISTORY:]
-    _save_review_data(data)
     _log(f"Re-check recorded: {source} on {entry['checked']} by {by}")
     return entry
 
@@ -448,10 +477,14 @@ def record_review(source: str, day: date | None = None, by: str = "team") -> dic
 def review_status(day: date | None = None) -> list[dict]:
     """When each quotable rate source was last confirmed, and whether that is stale."""
     day = day or date.today()
-    data = _review_data()
+    try:
+        latest = _latest_reviews()
+    except Exception as exc:  # noqa: BLE001 - a broken database must not hide the report
+        _log(f"Re-check dates unavailable: {type(exc).__name__}: {exc}")
+        latest = {}
     rows = []
     for item in RECHECK_SOURCES:
-        saved = data["sources"].get(item["source"]) or {}
+        saved = latest.get(item["source"]) or {}
         checked = _as_date(saved.get("checked"))
         by = saved.get("by", "")
         if checked is None and item.get("sheet"):
