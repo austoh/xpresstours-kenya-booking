@@ -14,8 +14,8 @@ checks that matter:
   * the engine can still price a sample of future dates for every trip;
   * no transport option is sold below what it costs us;
   * today's park fees, SGR fares and flight fees are all present;
-  * hotel, flight and SGR rates have been re-checked within their limit, so a
-    stale rate is flagged before it is quoted to a guest.
+  * hotel, flight, SGR and transfer rates have been re-checked within their
+    limit, so a stale rate is flagged before it is quoted to a guest.
 
 ``app.py`` runs it once a day in the background, and ``/admin/prices`` shows the
 latest report. The snapshot is the record: nothing is changed automatically
@@ -95,6 +95,7 @@ RECHECK_SOURCES = (
         "label": "Flight fees",
         "limit": 21,
         "fix": "reconfirm with the airlines",
+        "sheet": True,
     },
     {
         "source": "sgr",
@@ -102,6 +103,16 @@ RECHECK_SOURCES = (
         "label": "SGR fares",
         "limit": 30,
         "fix": "reconfirm with Kenya Railways",
+        "sheet": True,
+    },
+    {
+        "source": "transport",
+        "group": "Transport",
+        "label": "Transfer & vehicle rates",
+        # Fuel and driver rates move like airfares, so the same 21 days.
+        "limit": 21,
+        "fix": "reconfirm with the drivers and vehicle providers",
+        "sheet": True,
     },
 )
 REVIEW_FILE = BASE_DIR / "logs" / "price-reviews.json"
@@ -443,7 +454,7 @@ def review_status(day: date | None = None) -> list[dict]:
         saved = data["sources"].get(item["source"]) or {}
         checked = _as_date(saved.get("checked"))
         by = saved.get("by", "")
-        if checked is None and item["source"] in ("flights", "sgr"):
+        if checked is None and item.get("sheet"):
             # Nothing marked yet: fall back to the rate sheet's own month, so the
             # warning is about a real date rather than a missing one.
             checked = _sheet_month()
