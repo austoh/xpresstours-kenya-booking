@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Daily price check · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Daily price check</h1>
+      <p class="muted">
+        Every price the site publishes — trips, hotel and room rates, SGR and flight tickets,
+        transfers and park fees — confirmed against yesterday. Nothing is changed automatically.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Transport rates</a>
+      </p>
+      {% if done %}<p class="filter-summary">{{ done }}</p>{% endif %}
+      {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+      {% if report %}
+      <p class="muted">
+        Last run {{ report.generated_at[:10] }} at {{ report.generated_at[11:16] }}
+        · {{ report.entries|length }} prices
+        {% if report.compared_with %}· compared with {{ report.compared_with }}{% endif %}
+      </p>
+      <form class="inline-form" method="post" action="{{ url_for('admin_prices_run', key=key) }}">
+        <button class="btn btn-small" type="submit">Run the check now</button>
+      </form>
+      {% else %}
+      <p class="muted">No check has run yet. The site takes one at startup and once a day after that.</p>
+      <form class="inline-form" method="post" action="{{ url_for('admin_prices_run', key=key) }}">
+        <button class="btn btn-small" type="submit">Run the first check now</button>
+      </form>
+      {% endif %}
+    </div>
+
+    {% if report %}
+    {% set changes = report.changes %}
+    <h2 class="h3">Changes{% if report.compared_with %} since {{ report.compared_with }}{% endif %}</h2>
+    {% if changes.changed or changes.added or changes.removed %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>What</th><th>Where</th><th>Before</th><th>Now</th></tr>
+        </thead>
+        <tbody>
+          {% for row in changes.changed %}
+          <tr>
+            <td><strong>{{ row.label }}</strong><br><span class="fineprint">{{ row.detail }}</span></td>
+            <td>{{ row.group }}</td>
+            <td>{{ row.currency }} {{ '{:,.0f}'.format(row.before) }}</td>
+            <td><strong>{{ row.currency }} {{ '{:,.0f}'.format(row.after) }}</strong></td>
+          </tr>
+          {% endfor %}
+          {% for row in changes.added %}
+          <tr>
+            <td><strong>{{ row.label }}</strong><br><span class="fineprint">{{ row.detail }}</span></td>
+            <td>{{ row.group }}</td>
+            <td>—</td>
+            <td><strong>{{ row.currency }} {{ '{:,.0f}'.format(row.amount) }}</strong> <span class="pill pill-paid">new</span></td>
+          </tr>
+          {% endfor %}
+          {% for row in changes.removed %}
+          <tr>
+            <td><strong>{{ row.label }}</strong><br><span class="fineprint">{{ row.detail }}</span></td>
+            <td>{{ row.group }}</td>
+            <td>{{ row.currency }} {{ '{:,.0f}'.format(row.amount) }}</td>
+            <td><span class="pill pill-cancelled">gone</span></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="filter-summary">No price changes since the last check.</p>
+    {% endif %}
+
+    <h2 class="h3">Checks</h2>
+    {% if report.checks %}
+    <ul class="plain">
+      {% for check in report.checks %}
+      <li>
+        <span class="pill {{ 'pill-cancelled' if check.level == 'error' else 'pill-pending' }}">{{ check.level|capitalize }}</span>
+        {{ check.text }}
+      </li>
+      {% endfor %}
+    </ul>
+    {% else %}
+    <p class="filter-summary">All checks passed — every trip has a current plan, is quotable ahead, and no transport option is sold below cost.</p>
+    {% endif %}
+
+    <h2 class="h3">Prices confirmed</h2>
+    {% for group, rows in groups %}
+    <details class="team-notes">
+      <summary>{{ group }} ({{ rows|length }})</summary>
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead><tr><th>Item</th><th>Detail</th><th>Price</th></tr></thead>
+          <tbody>
+            {% for row in rows %}
+            <tr>
+              <td>{{ row.label }}</td>
+              <td><small>{{ row.detail }}</small></td>
+              <td class="nowrap">{{ row.currency }} {{ '{:,.0f}'.format(row.amount) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </details>
+    {% endfor %}
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -49,6 +49,7 @@ import fx
 import fx_job
 import photos
 import places
+import price_audit
 import pricing
 import quote_expiry
 import quote_service
@@ -4375,6 +4376,42 @@ def inject_team_actor():
     }
 
 
+@app.route("/admin/prices")
+def admin_prices():
+    """The daily price check: what the site charges and what moved since yesterday."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    report = price_audit.latest()
+    return render_template(
+        "admin_prices.html",
+        report=report,
+        groups=price_audit.by_group(report["entries"]) if report else [],
+        key=request.values.get("key", ""),
+        done=request.args.get("done", ""),
+        error=request.args.get("error", ""),
+    )
+
+
+@app.route("/admin/prices/run", methods=["POST"])
+def admin_prices_run():
+    """Run today's check on demand (the background job does this daily)."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    try:
+        report = price_audit.run()
+    except Exception as exc:  # noqa: BLE001 - show the reason instead of a 500
+        app.logger.error("Price check failed — %s", exc)
+        return redirect(
+            url_for("admin_prices", key=key, error=f"The check could not finish: {str(exc)[:160]}")
+        )
+    return redirect(
+        url_for("admin_prices", key=key, done=f"Checked {len(report['entries'])} prices for {report['day']}.")
+    )
+
+
 @app.route("/admin/rates")
 def admin_rates():
     """The desk's rate sheet: what we pay, what we charge and what to offer first."""
@@ -4674,5 +4711,6 @@ if __name__ == "__main__":
     start_fx_loop()
     start_expiry_loop()
     backup.start_loop(logger=app.logger)
+    price_audit.start_loop(logger=app.logger)
     port = int(os.environ.get("PORT", 3000))
     app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG") == "1")
