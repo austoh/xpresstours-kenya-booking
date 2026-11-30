@@ -40,6 +40,7 @@ from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import audit
+import backup
 import booking
 import briefings
 import customers
@@ -4668,5 +4669,6 @@ if __name__ == "__main__":
     start_reminder_loop()
     start_fx_loop()
     start_expiry_loop()
+    backup.start_loop(logger=app.logger)
     port = int(os.environ.get("PORT", 3000))
     app.run(host="0.0.0.0", port=port, debug=os.environ.get("FLASK_DEBUG") == "1")
