@@ -4387,6 +4387,7 @@ def admin_prices():
         "admin_prices.html",
         report=report,
         groups=price_audit.by_group(report["entries"]) if report else [],
+        reviews=(report or {}).get("reviews") or price_audit.review_status(),
         key=request.values.get("key", ""),
         done=request.args.get("done", ""),
         error=request.args.get("error", ""),
@@ -4410,6 +4411,40 @@ def admin_prices_run():
         )
     return redirect(
         url_for("admin_prices", key=key, done=f"Checked {len(report['entries'])} prices for {report['day']}.")
+    )
+
+
+@app.route("/admin/prices/review", methods=["POST"])
+def admin_prices_review():
+    """Record that a source's rates were confirmed with the provider today."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    source = request.values.get("source", "")
+    actor = current_actor()
+    who = (actor or {}).get("name") or "team"
+    try:
+        price_audit.record_review(source, by=who)
+        price_audit.run()  # so the page shows the new date straight away
+    except ValueError as exc:
+        return redirect(url_for("admin_prices", key=key, error=str(exc)))
+    except Exception as exc:  # noqa: BLE001 - show the reason instead of a 500
+        app.logger.error("Recording a rate re-check failed — %s", exc)
+        return redirect(
+            url_for(
+                "admin_prices",
+                key=key,
+                error=f"The re-check could not be saved: {str(exc)[:160]}",
+            )
+        )
+    label = next(
+        item["label"]
+        for item in price_audit.RECHECK_SOURCES
+        if item["source"] == source
+    )
+    return redirect(
+        url_for("admin_prices", key=key, done=f"Marked {label} as checked today.")
     )
 
 

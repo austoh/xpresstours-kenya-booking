@@ -13,7 +13,9 @@ checks that matter:
     expire;
   * the engine can still price a sample of future dates for every trip;
   * no transport option is sold below what it costs us;
-  * today's park fees, SGR fares and flight fees are all present.
+  * today's park fees, SGR fares and flight fees are all present;
+  * hotel, flight and SGR rates have been re-checked within their limit, so a
+    stale rate is flagged before it is quoted to a guest.
 
 ``app.py`` runs it once a day in the background, and ``/admin/prices`` shows the
 latest report. The snapshot is the record: nothing is changed automatically
@@ -74,6 +76,36 @@ GROUP_ORDER = [
 ]
 
 PLAN_EXPIRY_WARNING_DAYS = 120
+
+# The rates we quote straight off a sheet, and how long a confirmation stays
+# good. A hotel rate agreed in October is fine to quote in November and not in
+# February; an airfare moves faster still. When one of these goes past its
+# limit, the daily check says so until someone confirms it and marks it.
+RECHECK_SOURCES = (
+    {
+        "source": "hotels",
+        "group": "Hotels & rooms",
+        "label": "Hotel & room rates",
+        "limit": 30,
+        "fix": "reconfirm with the properties",
+    },
+    {
+        "source": "flights",
+        "group": "Flights",
+        "label": "Flight fees",
+        "limit": 21,
+        "fix": "reconfirm with the airlines",
+    },
+    {
+        "source": "sgr",
+        "group": "SGR",
+        "label": "SGR fares",
+        "limit": 30,
+        "fix": "reconfirm with Kenya Railways",
+    },
+)
+REVIEW_FILE = BASE_DIR / "logs" / "price-reviews.json"
+REVIEW_HISTORY = 50
 
 # The loop re-runs the check when a new day has no snapshot yet, and mails the
 # report once the local clock passes EMAIL_HOUR. Both steps are skipped when the
@@ -355,6 +387,107 @@ def previous(before: date) -> dict | None:
     return _load(candidates[-1]) if candidates else None
 
 
+def _review_data() -> dict:
+    data = _load(REVIEW_FILE)
+    if not isinstance(data, dict):
+        data = {}
+    if not isinstance(data.get("sources"), dict):
+        data["sources"] = {}
+    if not isinstance(data.get("history"), list):
+        data["history"] = []
+    return data
+
+
+def _save_review_data(data: dict) -> None:
+    REVIEW_FILE.parent.mkdir(parents=True, exist_ok=True)
+    tmp = REVIEW_FILE.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(data, indent=1), encoding="utf-8")
+    tmp.replace(REVIEW_FILE)
+
+
+def _sheet_month() -> date | None:
+    """The month transport.py says its rates were gathered — the only dated
+    evidence the project holds for the flight and SGR sheets."""
+    try:
+        return datetime.strptime(transport.UPDATED, "%B %Y").date()
+    except (AttributeError, ValueError):
+        return None
+
+
+def record_review(source: str, day: date | None = None, by: str = "team") -> dict:
+    """Note that a source's rates were confirmed with the provider today."""
+    known = {item["source"] for item in RECHECK_SOURCES}
+    if source not in known:
+        raise ValueError(f"Unknown rate source: {source}")
+    checked = day or date.today()
+    data = _review_data()
+    entry = {
+        "checked": checked.isoformat(),
+        "by": by,
+        "at": datetime.now().isoformat(timespec="seconds"),
+    }
+    data["sources"][source] = entry
+    data["history"].insert(0, {"source": source, **entry})
+    del data["history"][REVIEW_HISTORY:]
+    _save_review_data(data)
+    _log(f"Re-check recorded: {source} on {entry['checked']} by {by}")
+    return entry
+
+
+def review_status(day: date | None = None) -> list[dict]:
+    """When each quotable rate source was last confirmed, and whether that is stale."""
+    day = day or date.today()
+    data = _review_data()
+    rows = []
+    for item in RECHECK_SOURCES:
+        saved = data["sources"].get(item["source"]) or {}
+        checked = _as_date(saved.get("checked"))
+        by = saved.get("by", "")
+        if checked is None and item["source"] in ("flights", "sgr"):
+            # Nothing marked yet: fall back to the rate sheet's own month, so the
+            # warning is about a real date rather than a missing one.
+            checked = _sheet_month()
+            by = "rate sheet (no re-check recorded)"
+        days = max((day - checked).days, 0) if checked else None
+        rows.append(
+            {
+                "source": item["source"],
+                "group": item["group"],
+                "label": item["label"],
+                "limit": item["limit"],
+                "fix": item["fix"],
+                # ISO string, not a date: the report is written to JSON and
+                # rendered from it later.
+                "checked": checked.isoformat() if checked else None,
+                "by": by,
+                "days": days,
+                "stale": days is None or days > item["limit"],
+            }
+        )
+    return rows
+
+
+def _review_checks(reviews: list[dict]) -> list[dict]:
+    checks = []
+    for row in reviews:
+        if not row["stale"]:
+            continue
+        if row["days"] is None:
+            text = (
+                f"{row['label']}: no re-check on record — {row['fix']} "
+                f"before quoting (the limit is {row['limit']} days)."
+            )
+        else:
+            text = (
+                f"{row['label']}: last re-checked {row['days']} days ago "
+                f"({date.fromisoformat(row['checked']):%d %b %Y}), "
+                f"past the {row['limit']}-day limit — "
+                f"{row['fix']} before quoting."
+            )
+        checks.append({"level": "warning", "text": text})
+    return checks
+
+
 def diff(before: dict | None, after: dict) -> dict:
     """What changed between two snapshots, by stable key."""
     old = (before or {}).get("entries", {})
@@ -417,6 +550,19 @@ def write_report(report: dict, before: dict | None) -> Path:
     for check in report["checks"]:
         lines.append(f"- {check['level'].title()}: {check['text']}")
 
+    lines += ["", "## Rate re-checks", ""]
+    for row in report.get("reviews", []):
+        if row["days"] is None:
+            state = f"no re-check on record (limit {row['limit']} days)"
+        else:
+            state = (
+                f"checked {row['days']} days ago "
+                f"({date.fromisoformat(row['checked']):%d %b %Y})"
+            )
+            if row["stale"]:
+                state += f" — overdue, limit {row['limit']} days"
+        lines.append(f"- {row['label']}: {state}")
+
     lines += ["", "## Prices confirmed", ""]
     for group, count in report["counts"].items():
         lines.append(f"- {group}: {count}")
@@ -476,6 +622,9 @@ def _subject(report: dict, before: dict | None) -> str:
         ]
     if errors:
         parts.append(f"{len(errors)} to fix")
+    due = sum(1 for row in report.get("reviews", []) if row["stale"])
+    if due:
+        parts.append(f"{due} rate re-check{'s' if due != 1 else ''} due")
     return f"XpressTours price check, {day:%-d %b}: {', '.join(parts)}"
 
 
@@ -528,6 +677,26 @@ def _email_text(report: dict, before: dict | None) -> str:
         lines.append(f"  ! {check['text']}")
     for check in others:
         lines.append(f"  - {check['text']}")
+
+    lines += ["", "RATE RE-CHECKS"]
+    for row in report.get("reviews", []):
+        if row["days"] is None:
+            lines.append(
+                f"  ! {row['label']}: no re-check on record (limit {row['limit']} days) "
+                f"— {row['fix']} before quoting."
+            )
+        elif row["stale"]:
+            lines.append(
+                f"  ! {row['label']}: last checked {row['days']} days ago "
+                f"({date.fromisoformat(row['checked']):%d %b %Y}), "
+                f"past the {row['limit']}-day limit "
+                f"— {row['fix']}."
+            )
+        else:
+            lines.append(
+                f"  - {row['label']}: checked {row['days']} days ago "
+                f"({date.fromisoformat(row['checked']):%d %b %Y})."
+            )
 
     lines += ["", "PRICES CONFIRMED"]
     for group, count in report["counts"].items():
@@ -622,6 +791,29 @@ def _email_html(report: dict, before: dict | None) -> str:
             '<p style="margin:6px 0 0;color:#4c564f;font-size:14px;">All checks passed.</p>'
         )
 
+    review_rows = "".join(
+        f'<li style="margin:0 0 6px;color:{"#8d3b25" if row["stale"] else "#4c564f"};">'
+        f'<strong>{escape(row["label"])}</strong> &mdash; '
+        + (
+            f'no re-check on record (limit {row["limit"]} days)'
+            if row["days"] is None
+            else f'checked {row["days"]} days ago '
+            f'({date.fromisoformat(row["checked"]):%d %b %Y})'
+            + (
+                f', past the {row["limit"]}-day limit'
+                if row["stale"]
+                else ""
+            )
+        )
+        + "</li>"
+        for row in report.get("reviews", [])
+    )
+    review_block = (
+        f'<ul style="margin:6px 0 0;padding-left:18px;font-size:14px;">{review_rows}</ul>'
+        if review_rows
+        else ""
+    )
+
     counts = " &middot; ".join(
         f'{escape(group)} {count}' for group, count in report["counts"].items() if count
     )
@@ -646,6 +838,8 @@ def _email_html(report: dict, before: dict | None) -> str:
     {change_block}
     <h2 style="margin:22px 0 0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#7d8a83;">Needs attention</h2>
     {check_block}
+    <h2 style="margin:22px 0 0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#7d8a83;">Rate re-checks</h2>
+    {review_block}
     <p style="margin:22px 0 0;font-size:12px;color:#7d8a83;line-height:1.7;">{counts}</p>
     <p style="margin:18px 0 0;font-size:13px;color:#4c564f;line-height:1.6;">
       Nothing has been changed automatically — a price is a commercial decision. Correct a wrong
@@ -749,6 +943,23 @@ def run(day: date | None = None) -> dict:
     before = previous(day)
     report["compared_with"] = before["day"] if before else None
     report["changes"] = diff(before, report)
+
+    # A rate that moved today means someone was in it today, so that source is
+    # freshly confirmed and its stale warning resets by itself.
+    changed_groups = {
+        row["group"]
+        for key in ("changed", "added", "removed")
+        for row in report["changes"][key]
+    }
+    if before is not None:
+        for item in RECHECK_SOURCES:
+            if item["group"] in changed_groups:
+                record_review(
+                    item["source"], day, by="daily check (the rates changed)"
+                )
+
+    report["reviews"] = review_status(day)
+    report["checks"].extend(_review_checks(report["reviews"]))
 
     SNAPSHOT_DIR.mkdir(parents=True, exist_ok=True)
     (SNAPSHOT_DIR / f"{report['day']}.json").write_text(

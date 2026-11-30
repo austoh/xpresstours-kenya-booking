@@ -90,6 +90,48 @@
     <p class="filter-summary">All checks passed — every trip has a current plan, is quotable ahead, and no transport option is sold below cost.</p>
     {% endif %}
 
+    <h2 class="h3">Rate re-checks</h2>
+    <p class="muted">
+      A quoted rate is only as good as the last conversation with the provider. Mark a source as
+      checked once you have confirmed it — the daily email warns you when one goes past its limit.
+    </p>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Rates</th><th>Last checked</th><th>Limit</th><th>Status</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for row in reviews %}
+          <tr>
+            <td><strong>{{ row.label }}</strong></td>
+            <td class="nowrap">
+              {% if row.checked %}
+                {{ row.checked }}
+                {% if row.by %}<br><span class="fineprint">{{ row.by }}</span>{% endif %}
+              {% else %}&mdash;{% endif %}
+            </td>
+            <td class="nowrap">{{ row.limit }} days</td>
+            <td>
+              {% if row.stale %}
+                <span class="pill pill-cancelled">
+                  {{ (row.days ~ ' days ago') if row.days is not none else 'no re-check on record' }}
+                </span>
+              {% else %}
+                <span class="pill pill-paid">{{ row.days }} days ago</span>
+              {% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('admin_prices_review', key=key) }}">
+                <input type="hidden" name="source" value="{{ row.source }}">
+                <button class="btn btn-small btn-ghost" type="submit">Mark checked today</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
     <h2 class="h3">Prices confirmed</h2>
     {% for group, rows in groups %}
     <details class="team-notes">
