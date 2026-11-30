@@ -4390,6 +4390,7 @@ def admin_prices():
         key=request.values.get("key", ""),
         done=request.args.get("done", ""),
         error=request.args.get("error", ""),
+        email_note=price_audit.email_note(),
     )
 
 

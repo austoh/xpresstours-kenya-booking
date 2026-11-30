@@ -23,6 +23,7 @@
         · {{ report.entries|length }} prices
         {% if report.compared_with %}· compared with {{ report.compared_with }}{% endif %}
       </p>
+      {% if email_note %}<p class="muted">{{ email_note }}</p>{% endif %}
       <form class="inline-form" method="post" action="{{ url_for('admin_prices_run', key=key) }}">
         <button class="btn btn-small" type="submit">Run the check now</button>
       </form>

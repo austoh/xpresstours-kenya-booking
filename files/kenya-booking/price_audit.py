@@ -20,15 +20,28 @@ latest report. The snapshot is the record: nothing is changed automatically
 when a difference appears, because a price is a commercial decision, not a
 repair.
 
+The same report is emailed to ``NOTIFY_EMAIL`` each morning at ``PRICE_EMAIL_HOUR``
+(07:00 by default), so nobody has to open the admin page to see what moved. One
+email per day: a day that has already been mailed is skipped, and a failed send
+is retried every half hour until it goes out.
+
     ./.venv/bin/python price_audit.py        # run now, print where the report is
+    ./.venv/bin/python price_audit.py --email  # run now and mail it, even if today's already went
 """
 
 from __future__ import annotations
 
 import json
+import os
+import smtplib
+import ssl
+import sys
 import threading
 import time
 from datetime import date, datetime, timedelta
+from email.message import EmailMessage
+from email.utils import formatdate
+from html import escape
 from pathlib import Path
 
 import env_file
@@ -60,8 +73,14 @@ GROUP_ORDER = [
     "Park fees",
 ]
 
-CHECK_EVERY_HOURS = 6
 PLAN_EXPIRY_WARNING_DAYS = 120
+
+# The loop re-runs the check when a new day has no snapshot yet, and mails the
+# report once the local clock passes EMAIL_HOUR. Both steps are skipped when the
+# day already has a snapshot or an email, so waking often is cheap and safe.
+CHECK_EVERY_MINUTES = 10
+EMAIL_HOUR = int(os.environ.get("PRICE_EMAIL_HOUR", "7") or "7")
+EMAIL_RETRY_MINUTES = 30
 
 
 def _log(message: str) -> None:
@@ -411,6 +430,308 @@ def write_report(report: dict, before: dict | None) -> Path:
     return path
 
 
+def _notify_recipients() -> list[str]:
+    raw = os.environ.get("NOTIFY_EMAIL", "")
+    return [address.strip() for address in raw.split(",") if address.strip()]
+
+
+def _smtp_settings() -> dict:
+    """The same settings the booking email uses (see app.py)."""
+    return {
+        "host": os.environ.get("SMTP_HOST", "smtp.gmail.com"),
+        "port": int(os.environ.get("SMTP_PORT", "587")),
+        "tls": os.environ.get("SMTP_TLS", "starttls").strip().lower(),
+        "user": os.environ.get("SMTP_USER", ""),
+        "password": os.environ.get("SMTP_PASSWORD", "").strip(),
+        "sender": (
+            os.environ.get("SMTP_FROM")
+            or os.environ.get("SMTP_USER")
+            or "bookings@localhost"
+        ),
+    }
+
+
+def _change_total(report: dict) -> int:
+    changes = report["changes"]
+    return sum(len(changes[key]) for key in ("changed", "added", "removed"))
+
+
+def _split_checks(report: dict) -> tuple[list[dict], list[dict]]:
+    errors = [check for check in report["checks"] if check["level"] == "error"]
+    others = [check for check in report["checks"] if check["level"] != "error"]
+    return errors, others
+
+
+def _subject(report: dict, before: dict | None) -> str:
+    day = date.fromisoformat(report["day"])
+    errors, _ = _split_checks(report)
+    changes = _change_total(report)
+    if before is None:
+        parts = [f"baseline, {len(report['entries'])} prices"]
+    else:
+        parts = [
+            f"{changes} change{'s' if changes != 1 else ''}"
+            if changes
+            else "no changes"
+        ]
+    if errors:
+        parts.append(f"{len(errors)} to fix")
+    return f"XpressTours price check, {day:%-d %b}: {', '.join(parts)}"
+
+
+def _email_text(report: dict, before: dict | None) -> str:
+    day = date.fromisoformat(report["day"])
+    # On the very first run every price would read as "new"; the baseline is
+    # better described in one line than as a 523-row list.
+    changes = (
+        {"changed": [], "added": [], "removed": []} if before is None else report["changes"]
+    )
+    total = len(report["entries"])
+    errors, others = _split_checks(report)
+
+    lines = [f"XpressTours daily price check — {day:%A %-d %B %Y}", ""]
+    if before:
+        prior = date.fromisoformat(before["day"])
+        lines.append(
+            f"{total} prices confirmed. {_change_total(report)} "
+            f"change{'s' if _change_total(report) != 1 else ''} since {prior:%-d %B}."
+        )
+    else:
+        lines.append(
+            f"{total} prices confirmed. First check — this is the baseline; "
+            "changes show from tomorrow."
+        )
+
+    lines += ["", "CHANGES"]
+    if before is None:
+        lines.append("  The baseline, so there is nothing to compare yet.")
+    elif not _change_total(report):
+        lines.append("  Nothing moved since the last check.")
+    for row in changes["changed"]:
+        lines.append(
+            f"  {row['label']} ({row['group']}, {row['detail']}): "
+            f"{_money(row['before'], row['currency'])} -> {_money(row['after'], row['currency'])}"
+        )
+    for row in changes["added"]:
+        lines.append(
+            f"  New: {row['label']} ({row['group']}) at {_money(row['amount'], row['currency'])}"
+        )
+    for row in changes["removed"]:
+        lines.append(
+            f"  Gone: {row['label']} ({row['group']}) was {_money(row['amount'], row['currency'])}"
+        )
+
+    lines += ["", "NEEDS ATTENTION"]
+    if not errors and not others:
+        lines.append("  All checks passed.")
+    for check in errors:
+        lines.append(f"  ! {check['text']}")
+    for check in others:
+        lines.append(f"  - {check['text']}")
+
+    lines += ["", "PRICES CONFIRMED"]
+    for group, count in report["counts"].items():
+        lines.append(f"  {group}: {count}")
+
+    base = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
+    lines += [
+        "",
+        "Nothing has been changed: a price is a commercial decision. Correct a wrong",
+        "number at its source — data.py for trip prices, transport.py for tickets,",
+        "the rate plan for hotel rates.",
+        "",
+        f"Open the price check: {base}/admin/prices",
+    ]
+    return "\n".join(lines)
+
+
+def _email_html(report: dict, before: dict | None) -> str:
+    day = date.fromisoformat(report["day"])
+    changes = (
+        {"changed": [], "added": [], "removed": []} if before is None else report["changes"]
+    )
+    errors, others = _split_checks(report)
+    total = len(report["entries"])
+    count = _change_total(report)
+
+    rows = []
+    for row in changes["changed"]:
+        rows.append(
+            '<tr>'
+            f'<td style="padding:8px 14px 8px 0;border-bottom:1px solid #ecefe9;">'
+            f'<strong style="color:#16211c;">{escape(row["label"])}</strong><br>'
+            f'<span style="color:#7d8a83;font-size:12px;">{escape(row["group"])} '
+            f'&middot; {escape(row["detail"])}</span></td>'
+            f'<td style="padding:8px 14px 8px 0;border-bottom:1px solid #ecefe9;'
+            f'color:#7d8a83;white-space:nowrap;">{_money(row["before"], row["currency"])}</td>'
+            f'<td style="padding:8px 0;border-bottom:1px solid #ecefe9;'
+            f'white-space:nowrap;color:#16211c;"><strong>{_money(row["after"], row["currency"])}</strong></td>'
+            '</tr>'
+        )
+    for row in changes["added"]:
+        rows.append(
+            '<tr>'
+            f'<td style="padding:8px 14px 8px 0;border-bottom:1px solid #ecefe9;">'
+            f'<strong style="color:#16211c;">{escape(row["label"])}</strong><br>'
+            f'<span style="color:#7d8a83;font-size:12px;">{escape(row["group"])} '
+            f'&middot; {escape(row["detail"])}</span></td>'
+            '<td style="padding:8px 14px 8px 0;border-bottom:1px solid #ecefe9;color:#7d8a83;">&mdash;</td>'
+            f'<td style="padding:8px 0;border-bottom:1px solid #ecefe9;white-space:nowrap;">'
+            f'<strong style="color:#16211c;">{_money(row["amount"], row["currency"])}</strong> '
+            '<span style="color:#5e774e;font-size:12px;">new</span></td>'
+            '</tr>'
+        )
+    for row in changes["removed"]:
+        rows.append(
+            '<tr>'
+            f'<td style="padding:8px 14px 8px 0;border-bottom:1px solid #ecefe9;">'
+            f'<strong style="color:#16211c;">{escape(row["label"])}</strong><br>'
+            f'<span style="color:#7d8a83;font-size:12px;">{escape(row["group"])} '
+            f'&middot; {escape(row["detail"])}</span></td>'
+            f'<td style="padding:8px 14px 8px 0;border-bottom:1px solid #ecefe9;'
+            f'color:#7d8a83;white-space:nowrap;">{_money(row["amount"], row["currency"])}</td>'
+            '<td style="padding:8px 0;border-bottom:1px solid #ecefe9;color:#a3543f;">gone</td>'
+            '</tr>'
+        )
+    change_block = (
+        '<table role="presentation" cellpadding="0" cellspacing="0" '
+        'style="width:100%;border-collapse:collapse;margin:6px 0 4px;">'
+        + "".join(rows)
+        + "</table>"
+        if rows
+        else (
+            '<p style="margin:6px 0 0;color:#4c564f;font-size:14px;">'
+            + (
+                "First check: this is the baseline, so changes show from tomorrow."
+                if before is None
+                else "Nothing moved since the last check."
+            )
+            + "</p>"
+        )
+    )
+
+    if errors or others:
+        items = "".join(
+            f'<li style="margin:0 0 6px;color:{"#8d3b25" if c["level"] == "error" else "#4c564f"};">'
+            f'{escape(c["text"])}</li>'
+            for c in errors + others
+        )
+        check_block = f'<ul style="margin:6px 0 0;padding-left:18px;font-size:14px;">{items}</ul>'
+    else:
+        check_block = (
+            '<p style="margin:6px 0 0;color:#4c564f;font-size:14px;">All checks passed.</p>'
+        )
+
+    counts = " &middot; ".join(
+        f'{escape(group)} {count}' for group, count in report["counts"].items() if count
+    )
+    lead = (
+        f"{total} prices confirmed. {count} change{'s' if count != 1 else ''} "
+        f"since {date.fromisoformat(before['day']):%-d %B}."
+        if before
+        else f"{total} prices confirmed. First check — the baseline."
+    )
+    base = os.environ.get("SITE_URL", "http://localhost:3000").rstrip("/")
+
+    return f"""<!doctype html>
+<html><body style="margin:0;padding:24px;background:#f4f6f2;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;">
+<div style="max-width:640px;margin:0 auto;background:#ffffff;border:1px solid #e3e7de;border-radius:10px;overflow:hidden;">
+  <div style="background:#16211c;color:#f4f6f2;padding:18px 24px;">
+    <div style="font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#b9c7bb;">XpressTours &middot; daily price check</div>
+    <div style="font-size:20px;margin-top:4px;">{day:%A %-d %B %Y}</div>
+  </div>
+  <div style="padding:20px 24px 8px;">
+    <p style="margin:0;font-size:15px;color:#16211c;">{lead}</p>
+    <h2 style="margin:22px 0 0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#7d8a83;">Changes</h2>
+    {change_block}
+    <h2 style="margin:22px 0 0;font-size:12px;letter-spacing:.1em;text-transform:uppercase;color:#7d8a83;">Needs attention</h2>
+    {check_block}
+    <p style="margin:22px 0 0;font-size:12px;color:#7d8a83;line-height:1.7;">{counts}</p>
+    <p style="margin:18px 0 0;font-size:13px;color:#4c564f;line-height:1.6;">
+      Nothing has been changed automatically — a price is a commercial decision. Correct a wrong
+      number at its source: data.py for trip prices, transport.py for tickets, the rate plan for hotel rates.
+    </p>
+    <p style="margin:18px 0 24px;">
+      <a href="{escape(base)}/admin/prices" style="display:inline-block;background:#5e774e;color:#ffffff;text-decoration:none;padding:10px 18px;border-radius:6px;font-size:14px;">Open the price check</a>
+    </p>
+  </div>
+</div>
+</body></html>"""
+
+
+def _emailed_marker(day: date) -> Path:
+    return SNAPSHOT_DIR / f"{day.isoformat()}.emailed"
+
+
+def _already_emailed(day: date) -> bool:
+    return _emailed_marker(day).exists()
+
+
+def email_report(report: dict, before: dict | None) -> tuple[bool, str]:
+    """Mail one report to NOTIFY_EMAIL. Returns (sent, why not)."""
+    recipients = _notify_recipients()
+    if not recipients:
+        return False, "NOTIFY_EMAIL is empty in .env"
+    settings = _smtp_settings()
+    if not settings["user"] or not settings["password"] or settings["password"].startswith("PASTE-"):
+        return False, "SMTP_USER and SMTP_PASSWORD are not set in .env"
+
+    message = EmailMessage()
+    message["Subject"] = _subject(report, before)
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Date"] = formatdate(localtime=True)
+    message["X-Event"] = "price_check"
+    message.set_content(_email_text(report, before))
+    message.add_alternative(_email_html(report, before), subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=20)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=20)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - a failed email must not stop the check
+        _log(f"EMAIL FAILED to {', '.join(recipients)}: {type(exc).__name__}: {exc}")
+        return False, f"{type(exc).__name__}: {exc}"
+
+    _log(f"Emailed the {report['day']} report to {', '.join(recipients)}")
+    return True, "sent"
+
+
+def send_daily_email(force: bool = False) -> tuple[bool, str]:
+    """Take a fresh check and mail it, once per day unless forced."""
+    day = date.today()
+    if not force and _already_emailed(day):
+        return False, "already emailed today"
+    report = run(day)
+    before = previous(day)
+    sent, note = email_report(report, before)
+    if sent:
+        _emailed_marker(day).write_text(
+            f"{datetime.now().isoformat(timespec='seconds')} {', '.join(_notify_recipients())}\n",
+            encoding="utf-8",
+        )
+    return sent, note
+
+
+def email_note() -> str:
+    """One line for the admin page saying where the morning copy goes."""
+    recipients = _notify_recipients()
+    if not recipients:
+        return "No morning email yet: set NOTIFY_EMAIL in .env to receive it."
+    sent = _already_emailed(date.today())
+    return (
+        f"Emailed to {', '.join(recipients)} every morning at {EMAIL_HOUR:02d}:00"
+        + (" — today's copy has gone out." if sent else " — today's copy is still to go.")
+    )
+
+
 def run(day: date | None = None) -> dict:
     """Take today's snapshot, compare it with the last one, and write the report."""
     day = day or date.today()
@@ -458,9 +779,11 @@ def by_group(entries: dict) -> list[tuple[str, list[dict]]]:
 
 
 def start_loop(logger=None):
-    """Check once at startup, then whenever a new day has no snapshot yet."""
+    """Keep today's check current, and mail the report once each morning."""
 
     def loop():
+        retry_at = None
+        warned_day = None
         while True:
             try:
                 if not (SNAPSHOT_DIR / f"{date.today().isoformat()}.json").exists():
@@ -471,7 +794,32 @@ def start_loop(logger=None):
                 _log(f"FAILED: {type(exc).__name__}: {exc}")
                 if logger is not None:
                     logger.warning("Daily price check failed — see logs/price-check.log")
-            time.sleep(CHECK_EVERY_HOURS * 3600)
+
+            try:
+                now = datetime.now()
+                if (
+                    now.hour >= EMAIL_HOUR
+                    and not _already_emailed(now.date())
+                    and (retry_at is None or now >= retry_at)
+                ):
+                    sent, note = send_daily_email()
+                    if sent:
+                        retry_at = None
+                        if logger is not None:
+                            logger.info(
+                                "Price check emailed to %s", ", ".join(_notify_recipients())
+                            )
+                    else:
+                        retry_at = now + timedelta(minutes=EMAIL_RETRY_MINUTES)
+                        if note != "already emailed today" and warned_day != now.date():
+                            warned_day = now.date()
+                            if logger is not None:
+                                logger.warning("Price check could not be emailed — %s", note)
+            except Exception as exc:  # noqa: BLE001
+                retry_at = datetime.now() + timedelta(minutes=EMAIL_RETRY_MINUTES)
+                _log(f"EMAIL FAILED: {type(exc).__name__}: {exc}")
+
+            time.sleep(CHECK_EVERY_MINUTES * 60)
 
     thread = threading.Thread(target=loop, name="price-check", daemon=True)
     thread.start()
@@ -479,5 +827,13 @@ def start_loop(logger=None):
 
 
 if __name__ == "__main__":
+    if "--email" in sys.argv:
+        sent, note = send_daily_email(force=True)
+        print(
+            "Emailed the price check."
+            if sent
+            else f"Not emailed: {note}"
+        )
+        raise SystemExit(0 if sent else 1)
     report = run()
     print(f"Price check written for {report['day']} — logs/price-reports/{report['day']}.md")
