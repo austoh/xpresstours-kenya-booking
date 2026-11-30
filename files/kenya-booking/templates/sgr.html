@@ -65,6 +65,36 @@
   </div>
 </section>
 
+<section class="section section-sand">
+  <div class="wrap">
+    <h2 class="h3">What a seat costs</h2>
+    <p class="muted">One way, per seat. The Kenya Railways fare is passed through at their price; our service fee is added once and named on your quote.</p>
+    <div class="table-wrap">
+      <table class="schedule prices">
+        <thead>
+          <tr>
+            <th>Class</th>
+            <th>Kenya Railways fare</th>
+            <th>Our service fee</th>
+            <th>You pay</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in fares %}
+          <tr>
+            <td><strong>{{ f.label }}</strong><br><span class="fineprint">{{ f.note }}</span></td>
+            <td class="nowrap">{{ f.face|kes }}</td>
+            <td class="nowrap">{{ f.fee|kes }}</td>
+            <td class="nowrap"><strong>{{ f.total|kes }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">Rates checked {{ updated }} and reconfirmed when you book. Children, return fares and the Suswa train are priced on request — we confirm the exact total for your date and party before you pay anything.</p>
+  </div>
+</section>
+
 <section class="section">
   <div class="wrap two-col">
     <div>

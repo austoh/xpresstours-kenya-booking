@@ -297,3 +297,65 @@ def keep(option) -> int | None:
     if option.get("cost") is None or option.get("sell") is None:
         return None
     return option["sell"] - option["cost"]
+
+
+# ------------------------------------------------------------ guest fare pages
+# The SGR and international-flight pages show a ticket's price: the provider's
+# fare, our named fee and the total. The numbers come from the same rows the
+# desk quotes from above, so a rate change can never leave a page behind.
+
+SGR_CLASSES = [
+    ("Economy", "SGR economy class", "The 08:00 inter-county, or the 15:00 and 22:00 express"),
+    ("First class", "SGR first class", "Wider seats in a quieter carriage"),
+    ("Premium", "SGR premium class", "The top carriage; return fares available"),
+]
+
+INTERNATIONAL_FEES = [
+    ("Economy, one connection", "Economy via a Gulf or Addis hub"),
+    ("Nonstop from Nairobi", "Direct flight"),
+    ("Business or first class", "Business or first class"),
+]
+
+
+def _option(area: str, name: str) -> dict | None:
+    for option in OPTIONS:
+        if option["area"] == area and option["name"] == name:
+            return option
+    return None
+
+
+def sgr_fares():
+    """One row per SGR class: Kenya Railways fare, our fee, what the guest pays."""
+    rows = []
+    for label, name, note in SGR_CLASSES:
+        option = _option("coast", name)
+        if option is None or option.get("sell") is None:
+            continue
+        face = option.get("cost")
+        rows.append(
+            {
+                "label": label,
+                "note": note,
+                "face": face,
+                "fee": option["sell"] - face if face is not None else option["sell"],
+                "total": option["sell"] if face is not None else None,
+            }
+        )
+    return rows
+
+
+def international_fees():
+    """Our per-ticket fee on each kind of international ticket."""
+    rows = []
+    for label, name in INTERNATIONAL_FEES:
+        option = _option("international", name)
+        if option is None or option.get("sell") is None:
+            continue
+        rows.append(
+            {
+                "label": label,
+                "detail": option["detail"],
+                "fee": option["sell"],
+            }
+        )
+    return rows

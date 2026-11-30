@@ -55,6 +55,32 @@
 </section>
 
 <section class="section section-sand">
+  <div class="wrap">
+    <h2 class="h3">What you pay us</h2>
+    <p class="muted">The airline fare is passed through at the price we are quoted, and our service fee is added once per ticket — never a percentage of the fare. Your quote shows both lines separately, so you can check the fare against the airline.</p>
+    <div class="table-wrap">
+      <table class="schedule prices">
+        <thead>
+          <tr>
+            <th>Ticket</th>
+            <th>Our service fee, per ticket</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for f in fees %}
+          <tr>
+            <td><strong>{{ f.label }}</strong><br><span class="fineprint">{{ f.detail }}</span></td>
+            <td class="nowrap"><strong>{{ f.fee|kes }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">Fares move with the date, cabin and how far ahead you book, so we quote the airline fare for your exact flights and add the fee above. Rates checked {{ updated }}. Nothing is charged until you approve the fare and the schedule.</p>
+  </div>
+</section>
+
+<section class="section">
   <div class="wrap two-col">
     <div>
       <h2 class="h3">What we handle for you</h2>

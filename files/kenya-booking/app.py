@@ -2293,6 +2293,8 @@ def flights():
         "flights.html",
         regions=list(by_region.items()),
         flight_note=FLIGHT_NOTE,
+        fees=transport.international_fees(),
+        updated=transport.UPDATED,
         occasions=occasion_cards(),
     )
 
@@ -2309,6 +2311,8 @@ def sgr():
         termini=SGR_TERMINI,
         suswa=SGR_SUSWA,
         notes=SGR_NOTES,
+        fares=transport.sgr_fares(),
+        updated=transport.UPDATED,
         occasions=occasion_cards(),
     )
 
