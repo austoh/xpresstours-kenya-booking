@@ -32,6 +32,7 @@ browser still holds a session cookie.
 
 from __future__ import annotations
 
+import hmac
 import re
 
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -161,6 +162,38 @@ JOB_ACCESS = {
 }
 
 MIN_PASSWORD = 10
+
+# The sign-in page finds the account from the password alone, so no two active
+# accounts may share one.
+DUPLICATE_PASSWORD = (
+    "Another account already signs in with that password. Use a different one — "
+    "the sign-in page tells the accounts apart by password, so two of them "
+    "sharing one would sign in as the same person."
+)
+
+# Passwords the site itself answers to (the owner's access key), handed over by
+# the app at start-up. An account using one would sign in as the owner, not as
+# whoever it was meant for.
+RESERVED_PASSWORD = (
+    "That is the owner's access key. An account using it would sign in as the "
+    "owner, so choose a different password."
+)
+
+_reserved: tuple[str, ...] = ()
+
+
+def reserve_passwords(*passwords) -> None:
+    """Password(s) already spoken for by the site — the owner's access key."""
+    global _reserved
+    _reserved = tuple(p for p in passwords if p)
+
+
+def password_reserved(password) -> bool:
+    """Whether this is one of the site's own passwords."""
+    password = password or ""
+    return bool(password) and any(
+        hmac.compare_digest(password, held) for held in _reserved
+    )
 
 # A run of wrong passwords rests the account for a while, so nobody can sit at
 # the sign-in page guessing. Counted in the database (team_login_attempt), not
@@ -312,6 +345,10 @@ def create(
         raise TeamError(problem)
     if by_email(conn, email) is not None:
         raise TeamError("Somebody already signs in with that email.")
+    if password_taken(conn, password):
+        raise TeamError(DUPLICATE_PASSWORD)
+    if password_reserved(password):
+        raise TeamError(RESERVED_PASSWORD)
 
     return conn.execute(
         """
@@ -351,14 +388,39 @@ def authenticate(conn, email: str, password: str) -> dict | None:
     return row
 
 
+def password_taken(conn, password, *, except_id=None) -> bool:
+    """Whether another active account already signs in with this password.
+
+    The sign-in page finds the account from the password alone, so two people
+    sharing one would leave the second unreachable and both of them signing in
+    as whoever was created first. Paused accounts are skipped: they cannot sign
+    in, so their password is free to use again.
+    """
+    password = password or ""
+    if not password:
+        return False
+    rows = conn.execute(
+        "SELECT id::text AS id, password_hash FROM team_user "
+        "WHERE is_active AND password_hash IS NOT NULL"
+    ).fetchall()
+    me = str(except_id or "").strip()
+    for row in rows:
+        if me and str(row["id"]) == me:
+            continue
+        if check_password_hash(row["password_hash"], password):
+            return True
+    return False
+
+
 def by_password(conn, password: str) -> dict | None:
     """The active account this password belongs to, or None.
 
     The sign-in page has a single box and never asks for an email, so the
     password itself has to find its own account. Active accounts are few, and
     each hash is checked in turn; a switched-off account is skipped, so pausing
-    someone also stops their password opening the door. On a match the sign-in
-    time is recorded (the caller commits).
+    someone also stops their password opening the door. Duplicates are refused
+    when a password is saved, so a match is the only account with that password.
+    On a match the sign-in time is recorded (the caller commits).
     """
     password = password or ""
     if not password:
@@ -534,6 +596,10 @@ def set_password(conn, user_id: str, password: str) -> bool:
     if problem:
         raise TeamError(problem)
     user_id = (user_id or "").strip()
+    if password_taken(conn, password, except_id=user_id):
+        raise TeamError(DUPLICATE_PASSWORD)
+    if password_reserved(password):
+        raise TeamError(RESERVED_PASSWORD)
     cursor = conn.execute(
         "UPDATE team_user SET password_hash = %s WHERE id = %s::uuid",
         (generate_password_hash(password), user_id),

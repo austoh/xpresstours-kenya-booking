@@ -100,6 +100,10 @@ def load_env_file(path=None):
 load_env_file()
 
 ADMIN_KEY = os.environ.get("ADMIN_KEY", "kenya-admin")
+
+# Sign-in finds an account from the password alone, so an account holding the
+# owner's key would sign in as the owner. Tell the account forms to refuse it.
+team.reserve_passwords(ADMIN_KEY)
 CHILD_RATE = 0.6
 BRAND = "XpressTours"
 DEPOSIT_RATE = float(os.environ.get("DEPOSIT_RATE", "0.30"))
