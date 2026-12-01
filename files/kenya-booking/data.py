@@ -100,6 +100,10 @@ PACKAGES = [
         ],
         "best_time": "Jun–Oct and Dec–Mar for dry old-town mornings and calm seas",
         "badge": "City & beach",
+        # Flat all year (db/seed_staycation_rates_flat.sql), so the card can
+        # publish a from-price instead of "quote on request".
+        "kes": 21900,
+        "usd": 370,
     },
     {
         "slug": "amboseli",
