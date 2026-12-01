@@ -1832,25 +1832,9 @@ def deposit_due(booking):
     return None
 
 
-EMAIL_RE = re.compile(r"^[^@\s,;<>\"']+@[^@\s,;<>\"']+\.[A-Za-z]{2,}$")
-
-
-def tidy_email(raw):
-    """Tidy an address the way people actually type or paste it.
-
-    Phones add a space after the @, contacts paste "Name <a@b.co.ke>" or a
-    mailto: link, and a full stop often trails the end. None of that is a
-    mistake worth refusing the booking over.
-    """
-    text = (raw or "").replace("\u00a0", " ")
-    if text.lower().startswith("mailto:"):
-        text = text[7:]
-    # Wrapping brackets/quotes and anything after the address inside them.
-    wrapped = re.match(r"^[^<]*<([^<>]+)>", text)
-    if wrapped:
-        text = wrapped.group(1)
-    text = re.sub(r"\s+", "", text).strip("\"'`,;:.")
-    return text
+# One rule for tidy addresses, shared with the team accounts in team.py.
+EMAIL_RE = team.EMAIL_RE
+tidy_email = team.tidy_email
 PHONE_RE = re.compile(r"^[0-9+()\-\s]{7,20}$")
 
 

@@ -201,7 +201,34 @@ def password_reserved(password) -> bool:
 MAX_SIGN_IN_FAILURES = 5
 SIGN_IN_LOCK_MINUTES = 15
 
-_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+EMAIL_RE = re.compile(r"^[^@\s,;<>\"']+@[^@\s,;<>\"']+\.[A-Za-z]{2,}$")
+
+
+def tidy_email(raw) -> str:
+    """Tidy an address the way people actually type or paste it.
+
+    Phones add a space after the @, contacts paste "Name <a@b.co.ke>" or a
+    mailto: link, and a full stop often trails the end. None of that is a
+    mistake worth refusing the address over.
+    """
+    text = (raw or "").replace("\u00a0", " ")
+    if text.lower().startswith("mailto:"):
+        text = text[7:]
+    # Wrapping brackets/quotes and anything after the address inside them.
+    wrapped = re.match(r"^[^<]*<([^<>]+)>", text)
+    if wrapped:
+        text = wrapped.group(1)
+    return re.sub(r"\s+", "", text).strip("\"'`,;:.")
+
+
+def email_problem(email) -> str | None:
+    """Why this address cannot be used, or None when it is fine."""
+    if not EMAIL_RE.match(email or "") or ".." in (email or ""):
+        return (
+            "That email needs an @ and a dot in the domain, like "
+            "wanjiru@xpresstours.co.ke."
+        )
+    return None
 
 _SELECT = """
 SELECT id::text AS id,
@@ -247,7 +274,7 @@ def role_problem(role) -> str | None:
 
 
 def clean_email(email) -> str:
-    return (email or "").strip().lower()
+    return tidy_email(email).lower()
 
 
 def clean_phone(phone) -> str:
@@ -327,8 +354,9 @@ def create(
     level = (level or "staff").strip().lower()
     role = (role or "office").strip().lower()
 
-    if not _EMAIL.match(email):
-        raise TeamError("That does not look like an email address.")
+    problem = email_problem(email)
+    if problem:
+        raise TeamError(problem)
     if not full_name:
         raise TeamError("Give the account a name the team will recognise.")
     if level not in LEVELS:
@@ -574,8 +602,9 @@ def set_details(conn, user_id: str, *, full_name, email) -> bool:
     problem = name_problem(full_name)
     if problem:
         raise TeamError(problem)
-    if not _EMAIL.match(email):
-        raise TeamError("That does not look like an email address.")
+    problem = email_problem(email)
+    if problem:
+        raise TeamError(problem)
     taken = by_email(conn, email)
     if taken is not None and str(taken["id"]) != str(user_id or "").strip():
         raise TeamError("Somebody already signs in with that email.")
