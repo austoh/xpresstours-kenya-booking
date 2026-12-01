@@ -990,8 +990,13 @@ VALUES
 
     ('diani-mombasa', 'Diani Beach & Mombasa', 'Kwale & Mombasa, Coast',
      -4.316667, 39.583333,
-     'White sand, reef-protected lagoons, SGR or flight packages and a Swahili old town to explore.',
+     'White sand and a reef lagoon on Diani, then Fort Jesus, the old town and a dhow sunset in Mombasa.',
      'Dec–Mar and Jul–Oct for calm seas and clear water', true),
+
+    ('mombasa', 'Mombasa Island & North Coast', 'Mombasa, Coast',
+     -4.062000, 39.678000,
+     'Fort Jesus and the old town, a dhow sunset on the harbour and a slow day on the north coast beach.',
+     'Jun–Oct and Dec–Mar for dry old-town mornings and calm seas', true),
 
     ('amboseli', 'Amboseli National Park', 'Kajiado, Southern Kenya',
      -2.641111, 37.261111,
@@ -1208,7 +1213,7 @@ COMMIT;
 --
 --  \dt                        -- expect 47 tables
 --
---  SELECT count(*) AS destinations FROM destination;                    -- 8
+--  SELECT count(*) AS destinations FROM destination;                    -- 9
 --  SELECT count(*) AS parks        FROM park;                           -- 9
 --  SELECT count(*) AS seasons      FROM season;                         -- 13
 --  SELECT count(*) AS park_fees    FROM park_fee;                       -- 54

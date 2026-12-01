@@ -351,6 +351,32 @@ def authenticate(conn, email: str, password: str) -> dict | None:
     return row
 
 
+def by_password(conn, password: str) -> dict | None:
+    """The active account this password belongs to, or None.
+
+    The sign-in page has a single box and never asks for an email, so the
+    password itself has to find its own account. Active accounts are few, and
+    each hash is checked in turn; a switched-off account is skipped, so pausing
+    someone also stops their password opening the door. On a match the sign-in
+    time is recorded (the caller commits).
+    """
+    password = password or ""
+    if not password:
+        return None
+    rows = conn.execute(
+        _SELECT_WITH_PASSWORD + " WHERE is_active ORDER BY created_at"
+    ).fetchall()
+    for row in rows:
+        hashed = row["password_hash"]
+        if hashed and check_password_hash(hashed, password):
+            conn.execute(
+                "UPDATE team_user SET last_login_at = now() WHERE id = %s::uuid",
+                (row["id"],),
+            )
+            return row
+    return None
+
+
 def lock_minutes(conn, email: str) -> int:
     """How long this email must wait before it may try again; 0 when it may try."""
     email = clean_email(email)

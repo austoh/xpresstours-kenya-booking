@@ -169,6 +169,7 @@
       {% if trip_map.destination %}<a class="btn btn-ghost btn-block" href="{{ trip_map.destination }}" target="_blank" rel="noopener">{{ trip_map.destination_name }} in Maps</a>{% endif %}
       {% if trip_map.route %}<a class="btn btn-ghost btn-block" href="{{ trip_map.route }}" target="_blank" rel="noopener">Route from your pickup</a>{% endif %}
       {% endif %}
+      <button class="btn btn-ghost btn-block" type="button" onclick="window.print()">Print or save this page as a PDF</button>
       <a class="btn btn-ghost btn-block" href="{{ url_for('home') }}">Back to destinations</a>
     </aside>
   </div>

@@ -45,6 +45,7 @@
     </div>
 
     <aside class="booking-box">
+      {% if package.kes %}
       <p class="eyebrow">From-rates, per person sharing</p>
       <div class="price-big">
         <div>
@@ -57,6 +58,17 @@
         </div>
       </div>
       <p class="fineprint">Park fees included · children under 12 at 60% · single supplement applies</p>
+      <p class="fineprint"><strong>Per person sharing.</strong> Two people pay {{ (package.kes * 2)|kes }} / {{ (package.usd * 2)|usd }} in total.</p>
+      {% else %}
+      <p class="eyebrow">Priced to your dates</p>
+      <div class="price-big">
+        <div>
+          <span class="price-label">From-rate</span>
+          <span class="price">Quote on request</span>
+        </div>
+      </div>
+      <p class="fineprint">Per person sharing · children under 12 at 60% · we confirm the figure in writing before you pay anything</p>
+      {% endif %}
       <a class="btn btn-block" href="{{ url_for('book', package=package.slug) }}">Book this trip</a>
       <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20I%27m%20interested%20in%20the%20{{ package.name | urlencode }}%20package" target="_blank" rel="noopener">Ask a question</a>
       <ul class="plain box-list">
@@ -141,8 +153,12 @@
           <p class="card-region">{{ p.region }}</p>
           <h3><a href="{{ url_for('package_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
           <div class="price-row">
+            {% if p.kes %}
             <div><span class="price-label">From</span><span class="price">{{ p.kes|kes }}</span></div>
             <div><span class="price-label">From</span><span class="price">{{ p.usd|usd }}</span></div>
+            {% else %}
+            <div><span class="price-label">From</span><span class="price">Quote on request</span></div>
+            {% endif %}
           </div>
         </div>
       </article>

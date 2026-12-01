@@ -13,6 +13,9 @@
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Transport rates</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_sales', key=key) }}">Sales &amp; trends</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_prices_report', key=key) }}">Download report (.md)</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_prices_csv', key=key) }}">Download prices (.csv)</a>
       </p>
       {% if done %}<p class="filter-summary">{{ done }}</p>{% endif %}
       {% if error %}<p class="error">{{ error }}</p>{% endif %}

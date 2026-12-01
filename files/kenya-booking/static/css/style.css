@@ -1040,3 +1040,97 @@ legend {
   .chip { font-size: 0.78rem; padding: 0.45rem 0.8rem; }
   .escape-grid { grid-template-columns: 1fr; }
 }
+
+/* --------------------------------------------- sales dashboard & bar charts */
+.sales-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 1rem;
+  margin: 1.6rem 0 2.2rem;
+}
+.sales-kpi {
+  background: #fff;
+  border: 1px solid #dfe1dd;
+  border-radius: 14px;
+  padding: 1rem 1.1rem;
+}
+.sales-kpi strong {
+  display: block;
+  font-size: 1.75rem;
+  letter-spacing: -.02em;
+  margin: .25rem 0 .15rem;
+}
+.sales-kpi small { color: var(--ink-soft); font-size: .8rem; }
+.sales-kpi small.up { color: #2f6b54; }
+.sales-kpi small.down { color: var(--accent-dark); }
+
+.chart { display: flex; flex-direction: column; gap: .55rem; margin: .5rem 0 2.2rem; }
+.chart-row {
+  display: grid;
+  grid-template-columns: minmax(110px, 190px) 1fr 3rem;
+  align-items: center;
+  gap: .7rem;
+}
+.chart-label { font-size: .85rem; color: var(--ink-soft); }
+.chart-track { background: #eceee9; border-radius: 999px; height: 14px; overflow: hidden; }
+.chart-fill { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+.chart-fill.accent-two { background: #2f6b54; }
+.chart-value { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* -------------------------------------------------- trending sliding cards */
+.trend-wrap { position: relative; display: flex; align-items: center; min-width: 0; }
+.trend-strip {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  gap: 1rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding: .2rem .2rem 1rem;
+  scrollbar-width: none;
+}
+.trend-strip::-webkit-scrollbar { display: none; }
+.trend-card {
+  flex: 0 0 300px;
+  scroll-snap-align: start;
+  background: #fff;
+  border: 1px solid #e3e5e0;
+  border-radius: 16px;
+  overflow: hidden;
+}
+.trend-media { display: block; position: relative; }
+.trend-media img { display: block; width: 100%; height: 186px; object-fit: cover; }
+.trend-body { padding: .85rem 1rem 1rem; }
+.trend-body h3 { font-size: 1.05rem; margin: .15rem 0 .35rem; }
+.trend-price { font-weight: 600; margin: .2rem 0 0; }
+.trend-nav {
+  position: absolute;
+  top: 42%;
+  z-index: 2;
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 50%;
+  border: 1px solid #dfe1dd;
+  background: #fff;
+  color: var(--ink);
+  font-size: 1.4rem;
+  line-height: 1;
+  cursor: pointer;
+}
+.trend-nav[data-dir="-1"] { left: -14px; }
+.trend-nav[data-dir="1"] { right: -14px; }
+.trend-nav:hover { border-color: var(--accent); color: var(--accent-dark); }
+@media (max-width: 640px) {
+  .trend-card { flex-basis: 78vw; }
+  .trend-nav { display: none; }
+  .chart-row { grid-template-columns: 84px 1fr 2.2rem; }
+}
+
+/* ------------------------------------- printing receipts and reports on A4 */
+@media print {
+  .nav, .nav-cta, .site-footer, .trend-nav, .actions, .filters, .btn, form { display: none !important; }
+  body { background: #fff; }
+  .section, .section-sand, .band-dark, .stat-band { background: #fff !important; }
+  a { color: inherit; text-decoration: none; }
+  .card, .admin-table, .sheet { box-shadow: none; }
+}

@@ -189,24 +189,29 @@ def collect() -> tuple[dict, list[dict]]:
 
     # ---------------------------------------------------------------- trips
     for package in PACKAGES:
-        _add(
-            entries,
-            f"trip:{package['slug']}:kes",
-            "Trips",
-            package["name"],
-            package["kes"],
-            "KES",
-            "from price, per person sharing",
-        )
-        _add(
-            entries,
-            f"trip:{package['slug']}:usd",
-            "Trips",
-            package["name"],
-            package["usd"],
-            "USD",
-            "from price, per person sharing",
-        )
+        # A trip can be published before it is priced; there is no from-price
+        # to snapshot until the cost is agreed, and the rate-plan check below
+        # already says it is not bookable at a fixed price yet.
+        if package.get("kes") is not None:
+            _add(
+                entries,
+                f"trip:{package['slug']}:kes",
+                "Trips",
+                package["name"],
+                package["kes"],
+                "KES",
+                "from price, per person sharing",
+            )
+        if package.get("usd") is not None:
+            _add(
+                entries,
+                f"trip:{package['slug']}:usd",
+                "Trips",
+                package["name"],
+                package["usd"],
+                "USD",
+                "from price, per person sharing",
+            )
 
     # ------------------------------------------------- SGR and flight tickets
     for fare in transport.sgr_fares():

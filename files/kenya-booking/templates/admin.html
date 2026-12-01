@@ -13,6 +13,7 @@
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Hotel, flight & B&B</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Transport rates</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_prices', key=key) }}">Daily price check</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_sales', key=key) }}">Sales &amp; trends</a>
         {% if can_money %}<a class="btn btn-small btn-ghost" href="{{ url_for('reconciliation_list', key=key) }}">Money differences{% if open_differences %} <span class="pill pill-cancelled">{{ open_differences }}</span>{% endif %} →</a>{% endif %}
         {% if can_activity %}<a class="btn btn-small btn-ghost" href="{{ url_for('admin_activity', key=key) }}">Login &amp; activity</a>{% endif %}
         {% if can_team %}<a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Team accounts</a>{% endif %}
@@ -191,6 +192,7 @@
 
               <p class="fineprint">
                 <a href="{{ url_for('admin_booking_brief', reference=b.reference, key=key) }}">Brief the crew →</a>
+                · <a href="{{ url_for('admin_receipt', reference=b.reference, key=key) }}">Receipt</a>
                 {% if b.driver_briefed_at or b.ticketing_briefed_at %}
                 <br><small>briefed{% if b.driver_briefed_at %} · driver {{ b.driver_briefed_at }}{% endif %}{% if b.ticketing_briefed_at %} · ticketing {{ b.ticketing_briefed_at }}{% endif %}</small>
                 {% endif %}

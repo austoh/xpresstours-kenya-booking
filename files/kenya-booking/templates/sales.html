@@ -1,0 +1,112 @@
+{% extends "base.html" %}
+{% block title %}Sales &amp; trends · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Sales &amp; trends</h1>
+      <p class="muted">
+        Straight from the booking table — no estimates. Enquiries, where people are going and what has
+        actually been paid, for the last six months.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_sales_csv', key=key) }}">Download bookings (.csv)</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_prices', key=key) }}">Daily price check</a>
+      </p>
+      {% if report.thin %}
+      <p class="filter-summary">
+        Only {{ report.total }} booking{{ '' if report.total == 1 else 's' }} so far, so the trend lines are
+        thin — they fill in as requests come through.
+      </p>
+      {% endif %}
+    </div>
+
+    <div class="sales-kpis">
+      <div class="sales-kpi">
+        <span class="price-label">Enquiries, all time</span>
+        <strong>{{ report.total }}</strong>
+      </div>
+      <div class="sales-kpi">
+        <span class="price-label">This month</span>
+        <strong>{{ report.this_month }}</strong>
+        {% if report.change is not none %}
+        <small class="{{ 'up' if report.change >= 0 else 'down' }}">
+          {{ '+' if report.change >= 0 else '' }}{{ report.change }}% on last month
+        </small>
+        {% else %}
+        <small>last month had none</small>
+        {% endif %}
+      </div>
+      {% if can_money %}
+      <div class="sales-kpi">
+        <span class="price-label">Deposits collected</span>
+        <strong>{{ report.deposits_kes|kes }}</strong>
+        <small>{{ report.deposits_paid }} paid</small>
+      </div>
+      <div class="sales-kpi">
+        <span class="price-label">Pipeline value</span>
+        <strong>{{ report.pipeline_kes|kes }}</strong>
+        <small>{% if report.unpriced %}{{ report.unpriced }} quoted on request{% else %}all priced{% endif %}</small>
+      </div>
+      {% endif %}
+    </div>
+
+    <h2 class="h3">Bookings by month</h2>
+    {% if report.months %}
+    <div class="chart" role="img" aria-label="Bookings per month for the last six months">
+      {% for month in report.months %}
+      <div class="chart-row">
+        <span class="chart-label">{{ month.month }}</span>
+        <span class="chart-track"><span class="chart-fill" style="width: {{ month.width if month.width > 3 else 3 }}%"></span></span>
+        <span class="chart-value">{{ month.bookings }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="filter-summary">No bookings in the last six months.</p>
+    {% endif %}
+
+    <h2 class="h3">Where they are going</h2>
+    {% if report.places %}
+    <div class="chart" role="img" aria-label="Bookings by destination">
+      {% for place in report.places %}
+      <div class="chart-row">
+        <span class="chart-label">{{ place.name }}</span>
+        <span class="chart-track"><span class="chart-fill accent-two" style="width: {{ place.width if place.width > 3 else 3 }}%"></span></span>
+        <span class="chart-value">{{ place.bookings }}</span>
+      </div>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="filter-summary">No destination chosen on any booking yet.</p>
+    {% endif %}
+
+    <h2 class="h3">By status</h2>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Stage</th><th>Bookings</th></tr></thead>
+        <tbody>
+          {% for status, count in report.counts.items() %}
+          <tr>
+            <td>{{ status_labels.get(status, status|replace('_', ' ')|title) }}</td>
+            <td><strong>{{ count }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="h3">Reports</h2>
+    <ul class="plain">
+      <li><a href="{{ url_for('admin_sales_csv', key=key) }}">All bookings, as a spreadsheet (.csv)</a> — opens in Excel or Sheets.</li>
+      <li><a href="{{ url_for('admin_prices_report', key=key) }}">Today's price check (.md)</a> — the full report, changes and checks.</li>
+      <li><a href="{{ url_for('admin_prices_csv', key=key) }}">Every confirmed price (.csv)</a> — the sheet behind the daily check.</li>
+    </ul>
+    <p class="fineprint">
+      Receipts print from each booking: open a booking, then “Receipt”.
+    </p>
+  </div>
+</section>
+{% endblock %}

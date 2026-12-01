@@ -221,3 +221,165 @@ Forward them to me (or paste the corrected table) and I will update the rate pla
 daily price check so the new figures are confirmed, and mark hotels, flights, SGR and transfers as
 checked with the date and who confirmed them. Nothing in these emails mentions our margin, and the
 guest-facing pages are untouched until a rate actually changes.
+
+---
+
+## 5. Sarova Whitesands — Mombasa rates for the new city-and-beach trip
+
+This one isn't a rate *check*: we hold no rates for Whitesands yet, because the Mombasa trip is new.
+Send it to **whitesands@sarovahotels.com**, copying central reservations
+(**centralreservations@sarovahotels.com**). The property line is +254 719 022 500 if you'd rather call
+first and email after.
+
+Subject: **Rate request — 3-day Mombasa package, XpressTours (Ref XT-MBA-27)**
+
+> Dear Reservations team,
+>
+> I'm [Your name] from XpressTours, a Nairobi tour operator. We are launching a short Mombasa trip —
+> three days, two nights, per person sharing — built around Fort Jesus and the old town, with a
+> beach day at Bamburi. We would like to hold Sarova Whitesands as the accommodation and are asking
+> for your net rates so we can price it properly.
+>
+> What we need:
+>
+> 1. **Room types and rates** — your net rate per room per night for two adults sharing, for each
+>    room category you would sell an operator (garden, pool, sea facing, suite). Please say how many
+>    each room sleeps.
+> 2. **Meal basis** — the rate for bed & breakfast, half board and full board, so we can choose.
+> 3. **Seasons** — the date bands your rates run on for 2026 and 2027, and any festive supplement or
+>    minimum stay over Christmas and New Year.
+> 4. **Single supplement**, and the rate for a third adult or a child sharing.
+> 5. **Child policy** — age limits and the percentage of the adult rate, and whether under-12s stay
+>    free when sharing with two adults.
+> 6. **What the rate includes** — breakfast is assumed; please confirm whether taxes, service charge,
+>    beach or conservancy fees, and airport/station transfers are in or on top.
+> 7. **Extra nights** — the rate for a third night on the same basis, if a guest wants to extend.
+> 8. **Booking terms** — your credit terms for an operator, deposit and cancellation policy, and the
+>    name and number of the reservations contact we should book through.
+>
+> A reply by **Friday 5 December 2026** would let us have the trip priced and on the site before the
+> festive season. If it is easier, just mark the figures on this email and send it back — a formal
+> quotation isn't necessary.
+>
+> Two of our other properties are Sarova (Mara and Lion Hill), so this would sit alongside those
+> accounts rather than start a new one.
+>
+> Thank you,
+>
+> [Your name]
+> XpressTours Kenya · +254 793 847 917 · bookings@xpresstours.co.ke
+
+**Before you send:** replace [Your name] and check the from-address is the bookings inbox. If they
+reply with a room rate per person rather than per room, that's fine — I only need to know which, and
+how many the room sleeps, so the worksheet's dividing stays right.
+
+---
+
+## 6. Mombasa — guide, dhow and vehicles
+
+These three complete the Mombasa ask alongside the Sarova Whitesands email above. Send them together so
+all four replies land around the same time. Same reference on each: **XT-MBA-27**.
+
+The dhow contact below is from Tamarind's own website (checked 1 December 2026). The guide and vehicle
+ones have **no verified address** — the supplier sheet only holds Sarova Whitesands for Mombasa. Ask the
+hotel's concierge or the desk at Fort Jesus for a name, confirm it, then add the contact to
+`suppliers.py` so it's on the sheet next time.
+
+### 6a. Old town guide
+
+To: **[local guide / guides association — address to confirm]**
+Subject: **Guide rate request — Fort Jesus and old town walk, XpressTours (Ref XT-MBA-27)**
+
+> Dear [name],
+>
+> I'm [Your name] from XpressTours, a Nairobi tour operator. We are launching a three-day Mombasa trip
+> built around Fort Jesus and the old town, and we are looking for a regular guide to run the heritage
+> walk for our guests.
+>
+> Could you give me:
+>
+> 1. Your fee for a **half-day walk (about four hours)** covering Fort Jesus and the old town lanes —
+>    and whether that is per group or per person.
+> 2. The **maximum group size** at that fee, and the rate for a larger group.
+> 3. A **full-day** rate, if a guest wants the fort, the old town and the spice market in one day.
+> 4. **Languages** you guide in.
+> 5. Whether you meet guests **at the fort gate**, and whether fort entry tickets are bought by us
+>    separately or through you.
+> 6. Your **availability** between December and March, and in August.
+> 7. Your **2027 fee**, if it differs.
+> 8. Whether you hold a **KTB licence**, and a short **guide profile** (two or three lines) we can put
+>    on the website.
+> 9. How you invoice and how you prefer to be paid.
+>
+> A reply by **Friday 5 December** would let us have the trip priced before the festive season.
+>
+> Thank you,
+>
+> [Your name]
+> XpressTours Kenya · +254 793 847 917 · bookings@xpresstours.co.ke
+
+### 6b. Dhow sunset cruise
+
+To: **reservations.mombasa@tamarind.co.ke** (Tamarind Dhow, Tudor Creek — from their website,
+1 December 2026; phone 020 513 9327)
+Subject: **Operator rates — Tamarind Dhow sunset cruise, XpressTours (Ref XT-MBA-27)**
+
+> Dear Reservations team,
+>
+> I'm [Your name] from XpressTours, a Nairobi tour operator. We are building a short Mombasa trip and
+> would like to include a sunset dhow cruise as a standard part of it.
+>
+> Could you send me:
+>
+> 1. Your **net per-person rate** for the sunset cruise and dinner, for two adults, on an operator
+>    basis.
+> 2. What the rate **includes** — welcome drink, dinner, live music, and whether hotel transfers are
+>    in or on top.
+> 3. The **child rate** and age limit, and whether children under a certain age go free.
+> 4. **Boarding time and duration**, so I can build the day around it.
+> 5. **Seasonal bands** for 2026 and 2027, and any festive supplement or minimum numbers.
+> 6. The **private charter** rate and capacity, in case a family wants the boat to themselves.
+> 7. Your **cancellation and weather policy** — what happens if the creek is too rough.
+> 8. **Credit terms** for an operator, and whether you issue a VAT invoice.
+> 9. The name and number of the person we should book through.
+>
+> A reply by **Friday 5 December** would let us have the trip priced before the festive season.
+>
+> Thank you,
+>
+> [Your name]
+> XpressTours Kenya · +254 793 847 917 · bookings@xpresstours.co.ke
+
+### 6c. Transfers and half-day vehicle
+
+To: **[Mombasa vehicle provider — address to confirm]**
+Subject: **Vehicle rates — Mombasa transfers and half-day hire, XpressTours (Ref XT-MBA-27)**
+
+> Dear [name],
+>
+> I'm [Your name] from XpressTours, a Nairobi tour operator. We are launching a three-day Mombasa trip
+> and need a vehicle partner for transfers and a half day in the old town.
+>
+> Please quote **net per vehicle**, not per person:
+>
+> 1. **Airport ↔ Bamburi hotel** — Moi International, one way, for a saloon (up to 3), a Noah
+>    (up to 6) and a Hiace (up to 14).
+> 2. **SGR terminus (Miritini) ↔ Bamburi hotel** — one way, same three vehicles.
+> 3. **Half-day hire (four hours)** for the old town and Fort Jesus, and a **full day (eight hours)**.
+> 4. **Waiting time** beyond the booked hours, and any **night supplement** after 20:00.
+> 5. What the rate includes — fuel, driver allowance, parking and entry to the hotel gate — and
+>    whether tolls or the ferry are extra.
+> 6. Your **insurance and PSV licensing**, and whether **child seats** are available.
+> 7. Your **2026 and 2027 rates**, if they differ.
+> 8. **Credit terms** and how you invoice.
+>
+> A reply by **Friday 5 December** would let us have the trip priced before the festive season.
+>
+> Thank you,
+>
+> [Your name]
+> XpressTours Kenya · +254 793 847 917 · bookings@xpresstours.co.ke
+
+**If you'd rather send one email:** a Mombasa ground handler can quote the guide, the dhow and the
+vehicles in a single reply, which is less admin — but book the dhow direct where you can, because
+operators mark it up when they resell it. If you go that way, merge the three lists above into one ask.

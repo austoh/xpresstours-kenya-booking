@@ -40,7 +40,7 @@
             <option value="">Choose a destination…</option>
             {% for p in packages %}
             <option value="{{ p.slug }}"
-                    data-kes="{{ p.kes }}" data-usd="{{ p.usd }}"
+                    data-kes="{{ p.kes or '' }}" data-usd="{{ p.usd or '' }}"
                     data-name="{{ p.name }}" data-duration="{{ p.duration }}"
                     {% if values.package_slug == p.slug %}selected{% endif %}>
               {{ p.name }} · {{ p.duration }}

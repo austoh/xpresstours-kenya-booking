@@ -4,7 +4,9 @@ Run with:  python app.py   (http://127.0.0.1:3000)
 """
 
 import base64
+import csv
 import gzip
+import io
 import hmac
 import json
 import os
@@ -27,6 +29,7 @@ from html import escape
 
 from flask import (
     Flask,
+    Response,
     abort,
     g,
     jsonify,
@@ -373,6 +376,10 @@ def quote(package, adults, children):
     reachable the booking form shows its itemisation instead.
     """
     if not package:
+        return None, None
+    # A trip can be published before it is priced (the card says "quote on
+    # request"); there is nothing to fall back to until the cost is agreed.
+    if package.get("kes") is None or package.get("usd") is None:
         return None, None
     adults = max(adults, 1)
     children = max(children, 0)
@@ -2238,6 +2245,7 @@ def home():
         short_escapes=SHORT_ESCAPES,
         short_only=short_only,
         occasions=occasion_cards(),
+        trending=trending_packages(),
     )
 
 
@@ -3688,90 +3696,82 @@ def _record_visit(response):
     return response
 
 
+def _throttle_key():
+    """Where wrong passwords are counted: this connection, not an account name."""
+    return ("ip:" + (_visitor_ip() or "unknown"))[:80]
+
+
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
-    """Two ways in: the owner's access key, or a named account's email and password."""
+    """One password box: the password itself says who you are and what you may do.
+
+    The access key in ``ADMIN_KEY`` signs in as the owner with every permission.
+    Any team member's own password signs in as that person, carrying the level
+    and job already saved on their account. The form never asks which account
+    you are, so it gives a guesser nothing to work from.
+    """
     if request.method == "POST":
         target = safe_next(request.form.get("next"))
-        email = (request.form.get("email") or "").strip()
-        if email:
-            db = get_db()
-            wait = team.lock_minutes(db, email)
-            if wait:
-                db.commit()
-                app.logger.warning(
-                    "Locked team sign-in for %s from %s", email, request.remote_addr
-                )
-                return (
-                    render_template(
-                        "admin_login.html",
-                        error=(
-                            "Too many wrong passwords for that account. Try again in "
-                            f"about {wait} minute{'s' if wait != 1 else ''}, or ask the "
-                            "main admin to set a new one."
-                        ),
-                        next=request.form.get("next") or "",
-                    ),
-                    429,
-                )
-            member = team.authenticate(db, email, request.form.get("password") or "")
-            if member is not None:
-                team.forget_failures(db, email)
-                db.commit()
-                session[TEAM_SESSION_KEY] = member["id"]
-                session.pop("admin", None)
-                session.permanent = True
-                _start_visit(
-                    member["id"], member["full_name"] or member["email"]
-                )
-                app.logger.info(
-                    "Team member %s signed in from %s", member["email"], request.remote_addr
-                )
-                return redirect(target, code=303)
-            tries = team.note_failure(db, email)
+        password = (request.form.get("password") or "").strip()
+        db = get_db()
+        throttle = _throttle_key()
+        wait = team.lock_minutes(db, throttle)
+        if wait:
             db.commit()
-            app.logger.warning(
-                "Failed team sign-in for %s from %s (%s tries left)",
-                email,
-                request.remote_addr,
-                tries,
-            )
-            if tries <= 0:
-                error = (
-                    "Too many wrong passwords. That account now rests for "
-                    f"{team.SIGN_IN_LOCK_MINUTES} minutes, and the main admin can set "
-                    "a new password sooner than that."
-                )
-            else:
-                error = "That email and password do not match an active account."
-                if tries == 1:
-                    error += (
-                        " One more wrong password and the account rests for "
-                        f"{team.SIGN_IN_LOCK_MINUTES} minutes."
-                    )
+            app.logger.warning("Locked team sign-in from %s", request.remote_addr)
             return (
                 render_template(
                     "admin_login.html",
-                    error=error,
+                    error=(
+                        "Too many wrong passwords from this connection. Try again "
+                        f"in about {wait} minute{'s' if wait != 1 else ''}."
+                    ),
                     next=request.form.get("next") or "",
                 ),
-                401,
+                429,
             )
 
-        supplied = (request.form.get("key") or "").strip()
-        if admin_key_ok(supplied):
+        if admin_key_ok(password):
             session["admin"] = True
             session.pop(TEAM_SESSION_KEY, None)
             session.permanent = True
             _start_visit(None, "Main admin (access key)")
             app.logger.info("Main admin sign-in from %s", request.remote_addr)
             return redirect(target, code=303)
-        app.logger.warning("Failed team sign-in from %s", request.remote_addr)
+
+        member = team.by_password(db, password)
+        if member is not None:
+            team.forget_failures(db, throttle)
+            db.commit()
+            session[TEAM_SESSION_KEY] = member["id"]
+            session.pop("admin", None)
+            session.permanent = True
+            _start_visit(member["id"], member["full_name"] or member["email"])
+            app.logger.info(
+                "Team member %s signed in from %s", member["email"], request.remote_addr
+            )
+            return redirect(target, code=303)
+
+        tries = team.note_failure(db, throttle)
+        db.commit()
+        app.logger.warning(
+            "Failed team sign-in from %s (%s tries left)", request.remote_addr, tries
+        )
+        if tries <= 0:
+            error = (
+                "Too many wrong passwords. This connection now rests for "
+                f"{team.SIGN_IN_LOCK_MINUTES} minutes."
+            )
+        else:
+            error = "That password is not recognised."
+            if tries == 1:
+                error += (
+                    " One more wrong password and this connection rests for "
+                    f"{team.SIGN_IN_LOCK_MINUTES} minutes."
+                )
         return (
             render_template(
-                "admin_login.html",
-                error="That access key is not right. Check it and try again.",
-                next=request.form.get("next") or "",
+                "admin_login.html", error=error, next=request.form.get("next") or ""
             ),
             401,
         )
@@ -4445,6 +4445,243 @@ def admin_prices_review():
     )
     return redirect(
         url_for("admin_prices", key=key, done=f"Marked {label} as checked today.")
+    )
+
+
+# ------------------------------------------------------- sales & downloads
+def booking_counts_by_package() -> dict[str, int]:
+    """How many enquiries each package has, newest data, empty when unsure."""
+    try:
+        with get_db().execute(
+            "SELECT package_slug, count(*) AS n FROM booking "
+            "WHERE package_slug IS NOT NULL GROUP BY package_slug"
+        ) as cur:
+            return {row["package_slug"]: int(row["n"]) for row in cur.fetchall()}
+    except Exception:  # noqa: BLE001 - the shop window must not fail on this
+        app.logger.warning("Booking counts unavailable")
+        return {}
+
+
+def trending_packages(limit: int = 6) -> list[dict]:
+    """The trips guests ask for most, in order; site order when nothing is booked."""
+    counts = booking_counts_by_package()
+    return sorted(
+        PACKAGES,
+        key=lambda p: (-counts.get(p["slug"], 0), PACKAGES.index(p)),
+    )[:limit]
+
+
+def sales_report(db) -> dict:
+    """The numbers behind the sales page, straight from the booking table."""
+    with db.execute(
+        """
+        SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
+               count(*) AS bookings,
+               coalesce(sum(total_kes_minor), 0) AS value_minor
+          FROM booking
+         WHERE created_at >= date_trunc('month', now()) - interval '5 months'
+         GROUP BY 1
+         ORDER BY 1
+        """
+    ) as cur:
+        month_rows = cur.fetchall()
+
+    with db.execute(
+        """
+        SELECT coalesce(package_slug, service, 'other') AS slug,
+               count(*) AS bookings
+          FROM booking
+         GROUP BY 1
+         ORDER BY bookings DESC, 1
+         LIMIT 8
+        """
+    ) as cur:
+        place_rows = cur.fetchall()
+
+    with db.execute(
+        """
+        SELECT count(*) AS paid,
+               coalesce(sum(deposit_kes), 0) AS deposits_kes,
+               coalesce(sum(total_kes_minor), 0) AS value_minor,
+               count(*) FILTER (WHERE total_kes_minor IS NULL) AS unpriced
+          FROM booking
+         WHERE pipeline_status <> 'CANCELLED'
+        """
+    ) as cur:
+        money = cur.fetchone()
+
+    counts = site_bookings.counts(db)
+    months = [
+        {
+            "month": row["month"],
+            "bookings": int(row["bookings"]),
+            "value": int(row["value_minor"] or 0) / 100,
+        }
+        for row in month_rows
+    ]
+    peak = max([m["bookings"] for m in months] or [1]) or 1
+    for month in months:
+        month["width"] = round(month["bookings"] / peak * 100)
+
+    places = []
+    for row in place_rows:
+        slug = row["slug"]
+        name = (PACKAGE_BY_SLUG.get(slug) or {}).get("name") or SERVICE_BY_SLUG.get(slug, {}).get("label") or slug.replace("-", " ").title()
+        places.append({"name": name, "bookings": int(row["bookings"]), "slug": slug})
+    top = max([p["bookings"] for p in places] or [1]) or 1
+    for place in places:
+        place["width"] = round(place["bookings"] / top * 100)
+
+    this_month = months[-1]["bookings"] if months else 0
+    last_month = months[-2]["bookings"] if len(months) > 1 else 0
+    change = None
+    if last_month:
+        change = round((this_month - last_month) / last_month * 100)
+
+    return {
+        "total": sum(counts.values()),
+        "counts": counts,
+        "months": months,
+        "places": places,
+        "this_month": this_month,
+        "last_month": last_month,
+        "change": change,
+        "deposits_paid": int(money["paid"] or 0),
+        "deposits_kes": int(money["deposits_kes"] or 0),
+        "pipeline_kes": int(money["value_minor"] or 0) / 100,
+        "unpriced": int(money["unpriced"] or 0),
+        "thin": sum(counts.values()) < 5,
+    }
+
+
+@app.route("/admin/sales")
+def admin_sales():
+    """How sales are trending: enquiries, places and money, from real bookings."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    return render_template(
+        "sales.html",
+        key=request.values.get("key", ""),
+        report=sales_report(get_db()),
+        status_labels=STATUS_LABELS,
+        can_money=can("money.view"),
+    )
+
+
+@app.route("/admin/sales.csv")
+def admin_sales_csv():
+    """Every booking as a spreadsheet you can open in Excel or Sheets."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    rows = site_bookings.search(get_db(), limit=5000)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(
+        [
+            "Reference", "Created", "Customer", "Email", "Phone", "Destination",
+            "Travel date", "Adults", "Children", "Rates for", "Status",
+            "Total KES", "Total USD", "Deposit KES", "Deposit status", "Balance status",
+        ]
+    )
+    for row in rows:
+        writer.writerow(
+            [
+                row.get("reference"), row.get("created_at"), row.get("full_name"),
+                row.get("email"), row.get("phone"), row.get("package_name"),
+                row.get("travel_date"), row.get("adults"), row.get("children"),
+                "International" if row.get("residency") == "international" else "Resident",
+                row.get("status"),
+                row.get("total_kes"), row.get("total_usd"), row.get("deposit_kes"),
+                row.get("deposit_status"), row.get("balance_status"),
+            ]
+        )
+    filename = f"xpresstours-bookings-{date.today().isoformat()}.csv"
+    return Response(
+        out.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@app.route("/admin/prices/report")
+def admin_prices_report():
+    """Download the latest daily price check as Markdown."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    report = price_audit.latest()
+    if not report:
+        abort(404)
+    path = price_audit.REPORT_DIR / f"{report['day']}.md"
+    if not path.exists():
+        abort(404)
+    return Response(
+        path.read_text(encoding="utf-8"),
+        mimetype="text/markdown",
+        headers={
+            "Content-Disposition": f"attachment; filename=xpresstours-price-check-{report['day']}.md"
+        },
+    )
+
+
+@app.route("/admin/prices.csv")
+def admin_prices_csv():
+    """Every price the last check confirmed, as a spreadsheet."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    report = price_audit.latest()
+    if not report:
+        abort(404)
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(["Group", "Item", "Detail", "Currency", "Amount"])
+    for key, entry in sorted(report["entries"].items()):
+        writer.writerow(
+            [entry["group"], entry["label"], entry.get("detail", ""), entry["currency"], entry["amount"]]
+        )
+    return Response(
+        out.getvalue(),
+        mimetype="text/csv",
+        headers={
+            "Content-Disposition": f"attachment; filename=xpresstours-prices-{report['day']}.csv"
+        },
+    )
+
+
+@app.route("/admin/booking/<reference>/receipt")
+def admin_receipt(reference: str):
+    """A clean A4 receipt for one booking: print it, or save it as a PDF."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    booking = site_bookings.find(get_db(), reference)
+    if booking is None:
+        abort(404)
+    extras, extras_days, extras_kes, extras_usd = extras_amounts(booking)
+    foreign = booking.get("residency") == "international"
+    currency = "USD" if foreign else "KES"
+    base_total = booking.get("total_usd") if foreign else booking.get("total_kes")
+    extras_total = (extras_usd if foreign else extras_kes) if extras else 0
+    total = (base_total + extras_total) if base_total else None
+    paid = (booking.get("deposit_kes") or 0) if booking.get("deposit_status") == "paid" else 0
+    balance = (total - paid) if total else None
+    return render_template(
+        "receipt.html",
+        booking=booking,
+        extras=extras,
+        extras_days=extras_days,
+        currency=currency,
+        base_total=base_total,
+        extras_total=extras_total,
+        total=total,
+        paid=paid,
+        balance=balance,
+        deposit=deposit_due(booking),
+        key=request.values.get("key", ""),
+        issued=date.today(),
     )
 
 

@@ -267,6 +267,33 @@ SELECT rc.id, NULL, 'ADULT', 2, 0, 0.0300
 
 
 -- ==========================================================================
+--  Mombasa Island & North Coast
+-- ==========================================================================
+--  Package and variant only: no hotel tariff has been agreed yet, so the card
+--  and the booking form say "quote on request" until a rate plan is loaded.
+
+INSERT INTO package (
+    slug, name, destination_id, product_type, tagline, summary,
+    duration_days, duration_nights, default_transport, is_published
+)
+SELECT 'mombasa', 'Mombasa Island & North Coast', d.id, 'PACKAGE',
+       'Fort Jesus, the old town and the north coast reef',
+       'Published before pricing — quoted to the dates until the tariff is loaded.',
+       3, 2, 'SGR', true
+  FROM destination d
+ WHERE d.slug = 'mombasa'
+    ON CONFLICT (slug) DO NOTHING;
+
+INSERT INTO package_variant (
+    package_id, code, name, transport_mode, accommodation_tier, is_published
+)
+SELECT p.id, 'MOMBASA-3D2N-SGR', 'Mombasa 3D/2N — SGR', 'SGR', 'MID', true
+  FROM package p
+ WHERE p.slug = 'mombasa'
+    ON CONFLICT (package_id, code) DO NOTHING;
+
+
+-- ==========================================================================
 --  Amboseli National Park
 -- ==========================================================================
 

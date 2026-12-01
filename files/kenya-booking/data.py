@@ -43,29 +43,63 @@ PACKAGES = [
         "nights": 3,
         "name": "Diani Beach & Mombasa",
         "region": "Kwale & Mombasa, Coast",
-        "tagline": "Barefoot luxury, 30 kilometres of white sand, and the Indian Ocean doing its best work.",
+        "tagline": "Thirty kilometres of white sand — and the Swahili old town where the coast's history began.",
         "duration": "4 days / 3 nights",
         "image": "diani.jpg",
         "kes": 27900,
         "usd": 470,
         "alt": "Aerial view of Diani Beach with a sailing dhow",
-        "summary": "White sand, reef-protected lagoons, SGR or flight packages and a Swahili old town to explore.",
+        "summary": "White sand and a reef lagoon on Diani, then Fort Jesus, the old town and a dhow sunset in Mombasa.",
         "blurb": (
-            "Diani is regularly voted Africa's leading beach destination — powder-white sand, "
-            "turquoise water, and a reef that keeps the lagoon calm enough to swim in at any age. "
-            "Mombasa adds the history: Fort Jesus, the old town's carved doors and spice-scented "
-            "alleys, and a coastline of dhow cruises and seafood grills. Best of all, it's an easy "
-            "run from Nairobi on the SGR — or a one-hour flight if you'd rather save the day for the beach."
+            "Two trips in one, and we keep both halves in it. Diani is regularly voted Africa's "
+            "leading beach destination — powder-white sand, turquoise water, and a reef that keeps "
+            "the lagoon calm enough to swim in at any age. Then Mombasa, half an hour up the coast "
+            "and four centuries back: Fort Jesus, built by the Portuguese in 1593 and fought over "
+            "ever since, the carved doors and shaded balconies of the old town, the spice market, "
+            "and a harbour where dhows still work the water. Three nights on the sand, and a full "
+            "guided day in Mombasa — fort, lanes, market and a dhow sunset. It's an easy run from "
+            "Nairobi on the SGR, or a one-hour flight if you'd rather save the day for the beach."
         ),
         "highlights": [
-            "SGR or direct flight packages with all transfers included",
-            "Snorkelling, kitesurfing, deep-sea fishing and dhow sunset cruises",
+            "Three nights on Diani's sand and a full guided day in old Mombasa",
+            "Fort Jesus and the old town heritage walk, carved doors and the spice market",
+            "Dhow sunset cruise on Mombasa harbour, with a seafood grill",
+            "Snorkelling, kitesurfing, deep-sea fishing and dhow cruises off Diani",
             "Wasini Island & Kisite-Mpunguti marine park day trip",
-            "Mombasa old town and Fort Jesus heritage tour",
-            "Beach resorts, boutique hotels and private villas",
+            "SGR or direct flight packages with all transfers included",
         ],
         "best_time": "Dec–Mar and Jul–Oct for calm seas and clear water",
-        "badge": "SGR included",
+        "badge": "Beach & heritage",
+    },
+    {
+        "slug": "mombasa",
+        "variant": "MOMBASA-3D2N-SGR",
+        "nights": 2,
+        "name": "Mombasa Island & North Coast",
+        "region": "Mombasa, Coast",
+        "tagline": "Fort Jesus, carved doors and a dhow sunset — the coast's oldest city, with the beach next door.",
+        "duration": "3 days / 2 nights",
+        "image": "mombasa.jpg",
+        "alt": "Portuguese cannons in the courtyard of Fort Jesus, Mombasa",
+        "credit": "Photo: Bahnfrend / Wikimedia Commons (CC BY-SA 4.0)",
+        "summary": "Fort Jesus and the old town, a dhow sunset on the harbour and a slow day on the north coast beach.",
+        "blurb": (
+            "Mombasa is the coast's oldest city and a short break in its own right: Fort Jesus, built "
+            "by the Portuguese in 1593 and fought over for four centuries, the carved doors and shaded "
+            "balconies of the old town, the spice market, and a harbour where dhows still work the "
+            "water. Two nights is enough for the fort and the lanes, a sunset sail and a seafood grill, "
+            "plus a slow day on the north coast sand at Bamburi. The SGR lands you from Nairobi in the "
+            "morning, or take the one-hour flight — either way, no car needed once you're there."
+        ),
+        "highlights": [
+            "Fort Jesus and the old town heritage walk with a local guide",
+            "Dhow sunset cruise on the harbour, with a seafood grill",
+            "North coast beach day at Bamburi, and Haller Park if you want the animals",
+            "Spice market, carved doors and the old town's coffee houses",
+            "SGR or one-hour flight from Nairobi, with transfers at both ends",
+        ],
+        "best_time": "Jun–Oct and Dec–Mar for dry old-town mornings and calm seas",
+        "badge": "City & beach",
     },
     {
         "slug": "amboseli",
@@ -512,6 +546,28 @@ GALLERY = {
          "caption": "Barefoot afternoons on Diani"},
         {"image": "diani-2.jpg", "alt": "Kitesurfer on turquoise water off Diani",
          "caption": "Kitesurfing, snorkelling, dhow cruises"},
+        {"image": "mombasa.jpg",
+         "alt": "Portuguese cannons in the courtyard of Fort Jesus, Mombasa",
+         "caption": "Fort Jesus, and the cannons that guarded the harbour",
+         "credit": "Photo: Bahnfrend / Wikimedia Commons (CC BY-SA 4.0)"},
+        {"image": "mombasa-1.jpg",
+         "alt": "A sunny street of yellow shopfronts and balconies in Mombasa old town",
+         "caption": "Old town lanes, five minutes from the fort",
+         "credit": "Photo: Evans Omondi Otieno / Wikimedia Commons (CC BY-SA 4.0)"},
+        {"image": "mombasa-2.jpg",
+         "alt": "Fishing boats on the water beside Mombasa island, with the city behind",
+         "caption": "The harbour, from the old town",
+         "credit": "Photo: Martin Chomba / Wikimedia Commons (CC BY-SA 4.0)"},
+    ],
+    "mombasa": [
+        {"image": "mombasa-1.jpg",
+         "alt": "A sunny street of yellow shopfronts and balconies in Mombasa old town",
+         "caption": "Old town lanes, five minutes from the fort",
+         "credit": "Photo: Evans Omondi Otieno / Wikimedia Commons (CC BY-SA 4.0)"},
+        {"image": "mombasa-2.jpg",
+         "alt": "Fishing boats on the water beside Mombasa island, with the city behind",
+         "caption": "The harbour, from the old town",
+         "credit": "Photo: Martin Chomba / Wikimedia Commons (CC BY-SA 4.0)"},
     ],
     "amboseli": [
         {"image": "amboseli-1.jpg", "alt": "Elephant mother and calf in Amboseli",
@@ -729,7 +785,7 @@ OCCASIONS = [
         "slug": "culture",
         "label": "Culture & coast",
         "blurb": "Seven centuries of Swahili stone town, carved doors, dhow sails and seafood.",
-        "packages": ["lamu", "diani-mombasa", "nairobi"],
+        "packages": ["lamu", "mombasa", "diani-mombasa", "nairobi"],
         "tip": "Avoid April–May long rains on the coast; the old towns are best early morning.",
     },
     {

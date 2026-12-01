@@ -51,7 +51,7 @@
 
 <section class="stat-band">
   <div class="wrap stat-grid">
-    <div><strong>13</strong><span>signature destinations</span></div>
+    <div><strong>{{ packages|length }}</strong><span>signature destinations</span></div>
     <div><strong>24h</strong><span>quote turnaround</span></div>
     <div><strong>30%</strong><span>deposit to confirm</span></div>
     <div><strong>24/7</strong><span>support in country</span></div>
@@ -62,7 +62,7 @@
   <div class="wrap">
     <div class="section-head">
       <p class="eyebrow">Where to go</p>
-      <h2>Thirteen places that will ruin every other holiday for you</h2>
+      <h2>Fourteen places that will ruin every other holiday for you</h2>
       <p class="lede">Coral reefs and snow-capped peaks. Elephant herds under Kilimanjaro, thousand-year-old Swahili stone towns, and five short escapes close enough for a weekend: Ngong Hills, Limuru, Machakos, Lake Naivasha and Nanyuki. Choose one, or let us string them together.</p>
     </div>
 
@@ -88,6 +88,7 @@
           <h3><a href="{{ url_for('package_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
           <p class="card-copy">{{ p.summary }}</p>
           <div class="price-row">
+            {% if p.kes %}
             <div>
               <span class="price-label">Residents, from</span>
               <span class="price">{{ p.kes|kes }}</span>
@@ -96,18 +97,75 @@
               <span class="price-label">International, from</span>
               <span class="price">{{ p.usd|usd }}</span>
             </div>
+            {% else %}
+            <div>
+              <span class="price-label">From</span>
+              <span class="price">Quote on request</span>
+            </div>
+            {% endif %}
           </div>
           <div class="card-actions">
             <a class="btn btn-small" href="{{ url_for('book', package=p.slug) }}">Book this trip</a>
             <a class="link" href="{{ url_for('package_detail', slug=p.slug) }}">Details</a>
           </div>
-          <p class="fineprint">per person sharing · park fees included</p>
+          <p class="fineprint">{% if p.kes %}per person sharing · park fees included{% else %}priced to your dates · per person sharing{% endif %}</p>
         </div>
       </article>
       {% endfor %}
     </div>
   </div>
 </section>
+
+<section class="section section-sand" id="trending">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Where people are going</p>
+      <h2>Trending right now</h2>
+      <p class="lede">The trips guests are asking for most this season. Slide through, or send us your dates and we'll hold the right one.</p>
+    </div>
+    <div class="trend-wrap">
+      <button class="trend-nav" type="button" data-dir="-1" aria-label="Previous trips">&lsaquo;</button>
+      <div class="trend-strip" id="trend-strip">
+        {% for p in trending %}
+        <article class="trend-card">
+          <a class="trend-media" href="{{ url_for('package_detail', slug=p.slug) }}">
+            <img src="{{ url_for('static', filename='img/sm/' ~ p.image) }}"
+                 srcset="{{ url_for('static', filename='img/sm/' ~ p.image) }} 640w, {{ url_for('static', filename='img/md/' ~ p.image) }} 960w"
+                 sizes="300px" alt="{{ p.alt }}" loading="lazy" decoding="async" width="640" height="427">
+            <span class="card-duration">{{ p.duration }}</span>
+          </a>
+          <div class="trend-body">
+            <p class="card-region">{{ p.region }}</p>
+            <h3><a href="{{ url_for('package_detail', slug=p.slug) }}">{{ p.name }}</a></h3>
+            {% if p.kes %}
+            <p class="trend-price">From {{ p.kes|kes }} <span class="muted">/ {{ p.usd|usd }}</span></p>
+            <p class="fineprint">per person sharing</p>
+            {% else %}
+            <p class="trend-price">Quote on request</p>
+            <p class="fineprint">priced to your dates</p>
+            {% endif %}
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+      <button class="trend-nav" type="button" data-dir="1" aria-label="More trips">&rsaquo;</button>
+    </div>
+  </div>
+</section>
+
+<script>
+  (function () {
+    var strip = document.getElementById('trend-strip');
+    if (!strip) { return; }
+    document.querySelectorAll('.trend-nav').forEach(function (button) {
+      button.addEventListener('click', function () {
+        var card = strip.querySelector('.trend-card');
+        var step = card ? card.getBoundingClientRect().width + 16 : 300;
+        strip.scrollBy({ left: step * Number(button.getAttribute('data-dir')), behavior: 'smooth' });
+      });
+    });
+  })();
+</script>
 
 {% include "_occasions.html" %}
 
