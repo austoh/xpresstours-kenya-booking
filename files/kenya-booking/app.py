@@ -1832,7 +1832,25 @@ def deposit_due(booking):
     return None
 
 
-EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[A-Za-z]{2,}$")
+EMAIL_RE = re.compile(r"^[^@\s,;<>\"']+@[^@\s,;<>\"']+\.[A-Za-z]{2,}$")
+
+
+def tidy_email(raw):
+    """Tidy an address the way people actually type or paste it.
+
+    Phones add a space after the @, contacts paste "Name <a@b.co.ke>" or a
+    mailto: link, and a full stop often trails the end. None of that is a
+    mistake worth refusing the booking over.
+    """
+    text = (raw or "").replace("\u00a0", " ")
+    if text.lower().startswith("mailto:"):
+        text = text[7:]
+    # Wrapping brackets/quotes and anything after the address inside them.
+    wrapped = re.match(r"^[^<]*<([^<>]+)>", text)
+    if wrapped:
+        text = wrapped.group(1)
+    text = re.sub(r"\s+", "", text).strip("\"'`,;:.")
+    return text
 PHONE_RE = re.compile(r"^[0-9+()\-\s]{7,20}$")
 
 
@@ -1848,9 +1866,12 @@ def validate(data):
     if len(full_name) < 3:
         errors["full_name"] = "Please tell us your full name."
 
-    email = data.get("email", "")
-    if not EMAIL_RE.match(email):
-        errors["email"] = "That email doesn't look right."
+    email = tidy_email(data.get("email", ""))
+    if not EMAIL_RE.match(email) or ".." in email:
+        errors["email"] = (
+            "Please check the email address — it needs an @ and a dot in the "
+            "domain, like wanjiru@example.co.ke."
+        )
 
     phone = data.get("phone", "")
     if not PHONE_RE.match(phone) or len(re.sub(r"\D", "", phone)) < 7:
@@ -2371,7 +2392,7 @@ def book():
             return (
                 render_template(
                     "book.html",
-                    values=data,
+                    values={**data, "email": values["email"]},
                     errors=errors,
                     selected_package=invalid_package,
                     quote_kes=None,
