@@ -187,8 +187,8 @@
       </div>
       <p class="quote-meta">
         {{ engine_quote.stay.nights }} night{{ '' if engine_quote.stay.nights == 1 else 's' }} ·
-        {{ engine_quote.party.adults }} adult{{ '' if engine_quote.party.adults == 1 else 's' }}{% if engine_quote.party.children %} · {{ engine_quote.party.children }} child{{ '' if engine_quote.party.children == 1 else 'ren' }}{% endif %} ·
-        park fees {{ engine_quote.fees_mode|lower }}.
+        {{ engine_quote.party.adults }} adult{{ '' if engine_quote.party.adults == 1 else 's' }}{% if engine_quote.party.children %} · {{ engine_quote.party.children }} child{{ '' if engine_quote.party.children == 1 else 'ren' }}{% endif %}{% if engine_quote.lines|selectattr('type', 'equalto', 'PARK_FEE')|list %} ·
+        park fees {{ engine_quote.fees_mode|lower }}{% endif %}.
         Quote {{ engine_quote.reference }}.
       </p>
       <p class="fineprint">Priced by our quote engine for these exact dates. We confirm availability in writing before you pay anything.</p>
