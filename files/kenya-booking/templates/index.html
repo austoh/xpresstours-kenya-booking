@@ -157,13 +157,73 @@
   (function () {
     var strip = document.getElementById('trend-strip');
     if (!strip) { return; }
+
+    function stepWidth() {
+      var card = strip.querySelector('.trend-card');
+      return card ? card.getBoundingClientRect().width + 16 : 300;
+    }
+
     document.querySelectorAll('.trend-nav').forEach(function (button) {
       button.addEventListener('click', function () {
-        var card = strip.querySelector('.trend-card');
-        var step = card ? card.getBoundingClientRect().width + 16 : 300;
-        strip.scrollBy({ left: step * Number(button.getAttribute('data-dir')), behavior: 'smooth' });
+        strip.scrollBy({ left: stepWidth() * Number(button.getAttribute('data-dir')), behavior: 'smooth' });
+        hold();
       });
     });
+
+    // ---- auto scroll ------------------------------------------------------
+    // One card every few seconds, looping back to the first after the last.
+    // It never fights the reader: hovering, focusing or swiping pauses it, and
+    // it only runs while the strip is actually on screen.
+    var DELAY = 4500;       // ms between cards
+    var HOLD = 8000;        // ms of quiet after a swipe before it moves again
+    var reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (reduceMotion || strip.querySelectorAll('.trend-card').length < 2) { return; }
+
+    var timer = null;
+    var paused = false;
+    var holdUntil = 0;
+
+    function tick() {
+      if (paused || document.hidden || Date.now() < holdUntil) { return; }
+      var max = strip.scrollWidth - strip.clientWidth;
+      if (max <= 4) { return; }
+      if (strip.scrollLeft >= max - 4) {
+        strip.scrollTo({ left: 0, behavior: 'smooth' });
+      } else {
+        strip.scrollBy({ left: stepWidth(), behavior: 'smooth' });
+      }
+    }
+
+    function play() {
+      if (timer === null) { timer = window.setInterval(tick, DELAY); }
+    }
+
+    function stop() {
+      if (timer !== null) { window.clearInterval(timer); timer = null; }
+    }
+
+    // A swipe or a click on the arrows pauses for a moment, then it carries on.
+    function hold() { holdUntil = Date.now() + HOLD; }
+
+    strip.addEventListener('pointerenter', function () { paused = true; });
+    strip.addEventListener('pointerleave', function () { paused = false; });
+    strip.addEventListener('focusin', function () { paused = true; });
+    strip.addEventListener('focusout', function () { paused = false; });
+    strip.addEventListener('touchstart', hold, { passive: true });
+    strip.addEventListener('wheel', hold, { passive: true });
+    strip.addEventListener('pointerdown', hold);
+
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { stop(); } else { play(); }
+    });
+
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) { play(); } else { stop(); }
+      }, { threshold: 0.25 }).observe(strip);
+    } else {
+      play();
+    }
   })();
 </script>
 
