@@ -189,22 +189,30 @@ code { background: var(--sand); padding: 0.1em 0.4em; border-radius: 5px; font-s
   font-size: 0.74rem; font-weight: 600; letter-spacing: 0.1em;
   text-transform: uppercase; color: #78857e;
 }
+/* A field has to look like a field. On a white card a 1px #e3d9c9 border was
+   almost invisible, so the box now has a darker edge and a cream fill of its
+   own; the placeholder alone was doing all the work before. */
 input, select, textarea {
   font-family: var(--font-body);
   font-size: 0.95rem;
   color: var(--ink);
-  background: #fff;
-  border: 1px solid var(--line);
+  background: #fffdf8;
+  border: 1.5px solid #c6b49a;
   border-radius: 9px;
-  padding: 0.65rem 0.75rem;
+  padding: 0.7rem 0.8rem;
   width: 100%;
 }
+/* Radios and checkboxes are drawn by the browser, not by this border. */
+input:not([type="radio"]):not([type="checkbox"]), select { min-height: 46px; }
+input::placeholder, textarea::placeholder { color: #6f7d76; opacity: 1; }
+input:hover, select:hover, textarea:hover { border-color: #a8916f; }
 input:focus, select:focus, textarea:focus {
-  outline: 2px solid rgba(192, 86, 42, 0.35);
+  outline: 2px solid rgba(192, 86, 42, 0.45);
   outline-offset: 1px;
   border-color: var(--accent);
+  background: #fff;
 }
-textarea { resize: vertical; }
+textarea { resize: vertical; min-height: 7rem; }
 fieldset { border: 0; padding: 0; margin: 0 0 1.4rem; }
 legend {
   font-family: var(--font-display); font-size: 1.1rem; font-weight: 600;
@@ -594,6 +602,17 @@ legend {
   .form, .confirm-card { padding: 1.2rem; }
   .footer-grid { grid-template-columns: 1fr; gap: 1.6rem; }
   .trust-chips { gap: 0.4rem 1rem; font-size: 0.78rem; }
+}
+
+/* Nothing that has to be tapped on a phone should be smaller than a fingertip,
+   and nothing that takes typing should be under 16px — below that iOS Safari
+   zooms the whole page the moment the field is focused. */
+@media (max-width: 720px) {
+  input, select, textarea { font-size: 16px; padding: 0.75rem 0.8rem; }
+  input:not([type="radio"]):not([type="checkbox"]), select { min-height: 48px; }
+  .field label { font-size: 0.78rem; letter-spacing: 0.08em; }
+  .nav a { display: inline-flex; align-items: center; min-height: 40px; padding: 0.2rem 0; }
+  .btn { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; }
 }
 
 @media print {
