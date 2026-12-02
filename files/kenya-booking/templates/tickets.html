@@ -72,7 +72,7 @@
       </a>
       {% endfor %}
     </div>
-    <p class="fineprint">Per person sharing, park fees included. <a class="link" href="{{ url_for('home') }}#destinations">See every destination →</a></p>
+    <p class="fineprint">Per person sharing{% if park_fees %}, park fees included{% endif %}. <a class="link" href="{{ url_for('home') }}#destinations">See every destination →</a></p>
   </div>
 </section>
 

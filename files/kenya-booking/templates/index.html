@@ -108,7 +108,7 @@
             <a class="btn btn-small" href="{{ url_for('book', package=p.slug) }}">Book this trip</a>
             <a class="link" href="{{ url_for('package_detail', slug=p.slug) }}">Details</a>
           </div>
-          <p class="fineprint">{% if p.kes %}per person sharing · park fees included{% else %}priced to your dates · per person sharing{% endif %}</p>
+          <p class="fineprint">{% if p.kes %}per person sharing{% if p|park_fees_included %} · park fees included{% endif %}{% else %}priced to your dates · per person sharing{% endif %}</p>
         </div>
       </article>
       {% endfor %}

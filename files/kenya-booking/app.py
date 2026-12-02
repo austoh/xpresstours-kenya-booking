@@ -355,6 +355,51 @@ def close_db(_exc):
         db.close()
 
 
+# --------------------------------------------------------------- park fee cards
+# The home and tickets cards say "park fees included". That is only true where
+# the trip's own rate plan prices a PARK_FEE component — the same thing the
+# booking quote looks at — so read it from the database rather than repeating
+# the claim by hand in data.py.
+_PARK_FEE_CODES = {"at": 0.0, "codes": frozenset()}
+
+
+def variants_with_park_fees() -> frozenset:
+    """Variant codes whose live rate plan charges a park fee.
+
+    Cached for five minutes so a home page view stays one query, not one per
+    card. If the database cannot be read we keep the last answer; on a cold
+    start we claim nothing, because a missing note on a card is better than a
+    promise the quote then breaks.
+    """
+    now = time.monotonic()
+    if _PARK_FEE_CODES["at"] and now - _PARK_FEE_CODES["at"] < 300:
+        return _PARK_FEE_CODES["codes"]
+    try:
+        rows = get_db().execute(
+            "SELECT DISTINCT pv.code FROM package_variant pv "
+            "JOIN rate_plan rp ON rp.package_variant_id = pv.id "
+            "JOIN rate_component rc ON rc.rate_plan_id = rp.id "
+            "WHERE rc.component_type = 'PARK_FEE' AND rp.is_active"
+        ).fetchall()
+        codes = frozenset(row["code"] for row in rows)
+    except Exception as exc:  # noqa: BLE001 - a card note must never break the page
+        # Wait the full five minutes before trying again, so a database outage
+        # logs one line rather than one per card.
+        _PARK_FEE_CODES["at"] = now
+        app.logger.warning("Park fee lookup failed; card note left off: %s", exc)
+        return _PARK_FEE_CODES["codes"]
+    _PARK_FEE_CODES.update(at=now, codes=codes)
+    return codes
+
+
+@app.template_filter("park_fees_included")
+def park_fees_included(package) -> bool:
+    """True when this trip's rate plan prices a park fee."""
+    if not package:
+        return False
+    return package.get("variant") in variants_with_park_fees()
+
+
 def init_db():
     """Create/upgrade the site's tables in PostgreSQL. Never fatal at startup."""
     try:
@@ -2288,6 +2333,7 @@ def tickets():
         short_escapes=SHORT_ESCAPES,
         included=INCLUDED,
         faqs=FAQS,
+        park_fees=any(park_fees_included(p) for p in SHORT_ESCAPES),
     )
 
 
