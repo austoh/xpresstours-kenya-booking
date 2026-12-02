@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% block title %}{{ package.name }} · XpressTours{% endblock %}
+{% block description %}{{ package.name }} — {{ package.tagline }}{% if package.kes %} From {{ package.kes|kes }} per person sharing.{% endif %}{% endblock %}
 {% block content %}
 
 {% set hero_key = hero.storage_key if hero else 'img/' ~ package.image %}

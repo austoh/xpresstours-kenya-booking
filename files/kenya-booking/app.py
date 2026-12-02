@@ -5000,6 +5000,82 @@ def admin_photos_outdated_remove():
     return redirect(url_for("admin_photos_outdated", key=key, done=done), code=303)
 
 
+# ------------------------------------------------------------ search engines
+# Before Google will list the site it wants three things: an address it is
+# allowed to crawl (robots.txt), a list of the pages worth listing
+# (sitemap.xml), and a code in the home page's <head> that proves we own the
+# domain. The first two are built from SITE_URL, so moving to the real domain
+# is one line in .env rather than an edit here.
+GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip()
+
+# Behind the team password, or tied to one guest's own booking: never indexed.
+PRIVATE_PATH_PREFIXES = (
+    "/admin",
+    "/booking/",
+    "/pay/",
+    "/payments/",
+    "/mpesa/",
+)
+
+# The guest pages worth listing. Trips are added from the catalogue below, so
+# a new destination cannot be published without appearing here.
+PUBLIC_ENDPOINTS = (
+    "home",
+    "tickets",
+    "transport_page",
+    "flights",
+    "sgr",
+    "book",
+    "privacy",
+    "refund_policy",
+    "terms",
+)
+
+
+@app.route("/robots.txt")
+def robots_txt():
+    """Let crawlers in, keep them out of the private pages, point at the map."""
+    lines = ["User-agent: *"]
+    lines += [f"Disallow: {prefix}" for prefix in PRIVATE_PATH_PREFIXES]
+    lines.append("")
+    lines.append(f"Sitemap: {SITE_URL}/sitemap.xml")
+    return Response("\n".join(lines) + "\n", mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap_xml():
+    """Every guest page, with the trips read from the catalogue itself."""
+    paths = [url_for(endpoint) for endpoint in PUBLIC_ENDPOINTS]
+    paths += [url_for("package_detail", slug=p["slug"]) for p in PACKAGES]
+    body = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+    ]
+    body += [f"  <url><loc>{escape(SITE_URL + path)}</loc></url>" for path in paths]
+    body.append("</urlset>")
+    return Response("\n".join(body) + "\n", mimetype="application/xml")
+
+
+@app.after_request
+def _noindex_private_pages(response):
+    """Belt as well as braces: a linked private page carries its own noindex."""
+    if request.path.startswith(PRIVATE_PATH_PREFIXES):
+        response.headers["X-Robots-Tag"] = "noindex, nofollow"
+    return response
+
+
+@app.context_processor
+def site_identity():
+    """The absolute address of this page, for canonical and for sharing links."""
+    path = request.path
+    if len(path) > 1 and path.endswith("/"):
+        path = path.rstrip("/")
+    return {
+        "canonical_url": SITE_URL + path,
+        "google_site_verification": GOOGLE_SITE_VERIFICATION,
+    }
+
+
 @app.errorhandler(403)
 def not_allowed(_error):
     return render_template("403.html", actor=current_actor()), 403
