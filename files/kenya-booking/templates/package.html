@@ -57,7 +57,7 @@
           <span class="price">{{ package.usd|usd }}</span>
         </div>
       </div>
-      <p class="fineprint">Park fees included · children under 12 at 60% · single supplement applies</p>
+      <p class="fineprint">{% if package|park_fees_included %}Park fees included · {% endif %}children under 12 at 60% · single supplement applies</p>
       <p class="fineprint"><strong>Per person sharing.</strong> Two people pay {{ (package.kes * 2)|kes }} / {{ (package.usd * 2)|usd }} in total.</p>
       {% else %}
       <p class="eyebrow">Priced to your dates</p>
