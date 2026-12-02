@@ -60,13 +60,31 @@ SNAPSHOT_DIR = BASE_DIR / "logs" / "price-checks"
 REPORT_DIR = BASE_DIR / "logs" / "price-reports"
 LOG_FILE = BASE_DIR / "logs" / "price-check.log"
 
-# How far ahead the engine is asked to price. 45 days is an ordinary booking;
-# 180 and 365 catch a season or a year that was never loaded.
-RESIDENT_SAMPLE_DAYS = (45, 180, 365)
-INTERNATIONAL_SAMPLE_DAYS = (45,)
+# The engine is sampled on fixed calendar dates, never "today plus N days".
+# A date that slides with the calendar compares two different nights, so a trip
+# whose stay crosses a season boundary reads as a price change every morning.
+# The first of March, June, September and December fall inside the four bands of
+# the 2027 calendars, so every season is still covered.
+SAMPLE_MONTH_DAYS = ((3, 1), (6, 1), (9, 1), (12, 1))
+# How far ahead to look: enough to catch a season or a year that was never
+# loaded, but never past the rate plans themselves.
+SAMPLE_HORIZON_DAYS = 550
+
+
+def sample_days(today: date) -> list[date]:
+    """The fixed calendar dates to price, from today to the horizon."""
+    until = today + timedelta(days=SAMPLE_HORIZON_DAYS)
+    days = []
+    for year in (today.year, today.year + 1, today.year + 2):
+        for month, day in SAMPLE_MONTH_DAYS:
+            candidate = date(year, month, day)
+            if today <= candidate <= until:
+                days.append(candidate)
+    return days
 
 GROUP_ORDER = [
     "Trips",
+    "Trip rates",
     "Engine quotes",
     "SGR",
     "Flights",
@@ -254,6 +272,7 @@ def collect() -> tuple[dict, list[dict]]:
     # --------------------------------------------------------------- catalog
     db = None
     variants_with_plans: set[str] = set()
+    plan_end: date | None = None
     try:
         db = site_db.connect()
     except Exception as exc:  # noqa: BLE001 - report it, keep the static prices
@@ -265,7 +284,8 @@ def collect() -> tuple[dict, list[dict]]:
             for row in db.execute(
                 """
                 SELECT p.slug, p.name AS package_name, v.code AS variant,
-                       rp.currency, rp.residency_tier, rc.label,
+                       rp.currency, rp.residency_tier, rc.label, rc.price_basis,
+                       pc.components,
                        COALESCE(s.code, 'all year') AS season,
                        rp2.age_band, rp2.occupancy, rp2.amount_minor
                   FROM rate_price rp2
@@ -273,6 +293,10 @@ def collect() -> tuple[dict, list[dict]]:
                   JOIN rate_plan rp     ON rp.id = rc.rate_plan_id
                   JOIN package_variant v ON v.id = rp.package_variant_id
                   JOIN package p        ON p.id = v.package_id
+                  JOIN (SELECT rate_plan_id, count(*) AS components
+                          FROM rate_component
+                         WHERE is_optional = false
+                         GROUP BY rate_plan_id) pc ON pc.rate_plan_id = rp.id
                   LEFT JOIN season s    ON s.id = rp2.season_id
                  WHERE rp.is_active
                    AND rc.component_type = 'ACCOMMODATION'
@@ -282,14 +306,36 @@ def collect() -> tuple[dict, list[dict]]:
                     f"hotel:{row['variant']}:{row['currency']}:{row['label']}:"
                     f"{row['season']}:{row['age_band']}:{row['occupancy']}"
                 )
+                # A plan that carries the whole trip in one per-person line is a
+                # trip rate, not a room rate. Filing it under "Hotels & rooms"
+                # repeated the trip name twice and read like a hotel bill, so it
+                # gets its own section and a plain name.
+                whole_trip = (
+                    int(row["components"]) == 1
+                    and row["price_basis"] == "PER_PERSON"
+                )
+                if whole_trip:
+                    group = "Trip rates"
+                    label = row["package_name"]
+                    detail = (
+                        f"{row['age_band'].title()} · {row['occupancy']} sharing · "
+                        f"{row['season']} · whole trip in one price"
+                    )
+                else:
+                    group = "Hotels & rooms"
+                    label = f"{row['package_name']} — {row['label']}"
+                    detail = (
+                        f"{row['age_band'].title()} · {row['occupancy']} sharing · "
+                        f"{row['season']}"
+                    )
                 _add(
                     entries,
                     key,
-                    "Hotels & rooms",
-                    f"{row['package_name']} — {row['label']}",
+                    group,
+                    label,
                     _minor(row["amount_minor"]),
                     row["currency"],
-                    f"{row['age_band'].title()} · {row['occupancy']} sharing · {row['season']}",
+                    detail,
                 )
 
             # Park and conservancy gates, as they stand today.
@@ -331,6 +377,9 @@ def collect() -> tuple[dict, list[dict]]:
                 ).fetchall()
             }
             variants_with_plans = set(plans)
+            ends = [_as_date(plan["valid_to"]) for plan in plans.values()]
+            ends = [end for end in ends if end is not None]
+            plan_end = max(ends) if ends else None
             horizon = date.today() + timedelta(days=PLAN_EXPIRY_WARNING_DAYS)
             for package in PACKAGES:
                 variant = package.get("variant")
@@ -352,21 +401,29 @@ def collect() -> tuple[dict, list[dict]]:
             db.close()
 
     # ------------------------------------------------- engine quote samples
+    # Fixed dates only, and never past the last day the plans reach: a date the
+    # tariff does not cover is a gap in the plans, not a price to compare.
+    today = date.today()
+    days = sample_days(today)
+    if plan_end is not None:
+        covered = [day for day in days if day <= plan_end]
+        # If the plans run out before the next fixed date, still check the last
+        # day they do cover rather than going blind as the tariff expires.
+        days = covered or ([plan_end] if plan_end >= today else [])
+
     for package in PACKAGES:
         if not package.get("variant"):
             continue
         if package["variant"] not in variants_with_plans:
             continue  # already reported once above; a quote sample adds nothing
-        for offset in RESIDENT_SAMPLE_DAYS:
-            _sample_quote(entries, checks, package, offset, "resident")
-        for offset in INTERNATIONAL_SAMPLE_DAYS:
-            _sample_quote(entries, checks, package, offset, "international")
+        for day in days:
+            _sample_quote(entries, checks, package, day, "resident")
+            _sample_quote(entries, checks, package, day, "international")
 
     return entries, checks
 
 
-def _sample_quote(entries, checks, package, offset, residency):
-    day = date.today() + timedelta(days=offset)
+def _sample_quote(entries, checks, package, day: date, residency):
     quote = quote_service.build(package, day, 2, 0, residency)
     label = f"{package['name']} — {day.isoformat()}"
     if quote and "error" in quote:
@@ -380,7 +437,7 @@ def _sample_quote(entries, checks, package, offset, residency):
     if not quote:
         return
     total = quote["totals"]["total"]
-    key = f"engine:{package['slug']}:{residency}:{offset}"
+    key = f"engine:{package['slug']}:{residency}:{day.isoformat()}"
     _add(
         entries,
         key,
@@ -390,6 +447,9 @@ def _sample_quote(entries, checks, package, offset, residency):
         quote["currency"],
         f"{day.isoformat()} · 2 adults · {residency}",
     )
+    # Kept so a sample that simply drops out of the window as its date passes
+    # is not reported as a price that disappeared.
+    entries[key]["sampled_on"] = day.isoformat()
 
 
 def _load(path: Path):
@@ -559,6 +619,9 @@ def diff(before: dict | None, after: dict) -> dict:
             added.append(entry)
     for key, entry in old.items():
         if key not in new:
+            sampled = _as_date(entry.get("sampled_on"))
+            if sampled is not None and sampled < _as_date(after.get("day")):
+                continue  # the sample date has moved into the past
             removed.append(entry)
     return {"changed": changed, "added": added, "removed": removed}
 
