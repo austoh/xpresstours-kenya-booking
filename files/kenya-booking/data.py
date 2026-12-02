@@ -20,6 +20,7 @@ PACKAGES = [
         "usd": 690,
         "alt": "Two lions at sunrise on the Maasai Mara plains",
         "summary": "Big Five game drives, the Great Migration and balloon safaris on Kenya's most famous plains.",
+        "meta": "Three days in the Mara: Big Five game drives, Great Migration river crossings in season and an optional balloon safari.",
         "blurb": (
             "Between July and October the Mara becomes the stage for the Great Migration: more "
             "than a million wildebeest and zebra thundering across the plains, with lions, cheetahs "
@@ -50,6 +51,7 @@ PACKAGES = [
         "usd": 470,
         "alt": "Aerial view of Diani Beach with a sailing dhow",
         "summary": "White sand and a reef lagoon on Diani, then Fort Jesus, the old town and a dhow sunset in Mombasa.",
+        "meta": "Three nights on Diani's white sand, then Fort Jesus, the old town and a dhow sunset in Mombasa.",
         "blurb": (
             "Two trips in one, and we keep both halves in it. Diani is regularly voted Africa's "
             "leading beach destination — powder-white sand, turquoise water, and a reef that keeps "
@@ -83,6 +85,7 @@ PACKAGES = [
         "alt": "Portuguese cannons in the courtyard of Fort Jesus, Mombasa",
         "credit": "Photo: Bahnfrend / Wikimedia Commons (CC BY-SA 4.0)",
         "summary": "Fort Jesus and the old town, a dhow sunset on the harbour and a slow day on the north coast beach.",
+        "meta": "Two nights in old Mombasa: Fort Jesus, the spice market, a dhow sunset and a slow beach day at Bamburi.",
         "blurb": (
             "Mombasa is the coast's oldest city and a short break in its own right: Fort Jesus, built "
             "by the Portuguese in 1593 and fought over for four centuries, the carved doors and shaded "
@@ -118,6 +121,7 @@ PACKAGES = [
         "usd": 520,
         "alt": "Elephant herd beneath Mount Kilimanjaro in Amboseli National Park",
         "summary": "Big-tusker elephant families in open country, with Africa's highest mountain on the horizon.",
+        "meta": "Elephant herds under Kilimanjaro: two nights of game drives with Africa's highest mountain on the horizon.",
         "blurb": (
             "Amboseli is where Kenya's postcards come from. Nowhere else do you get this close to "
             "big-tusker elephant families in open country with Africa's highest mountain filling the "
@@ -147,6 +151,7 @@ PACKAGES = [
         "usd": 430,
         "alt": "Flamingos in flight over Lake Nakuru with the Rift Valley escarpment behind",
         "summary": "Rhino country, flamingo lakes and a cycling safari through Hell's Gate gorge.",
+        "meta": "Rhino in Lake Nakuru, a boat safari on Naivasha and a bicycle ride through Hell's Gate gorge.",
         "blurb": (
             "Two lakes, two completely different moods. Nakuru is a rhino stronghold — black and "
             "white rhino, Rothschild's giraffe and tree-climbing lions inside a compact park that's "
@@ -177,6 +182,7 @@ PACKAGES = [
         "usd": 780,
         "alt": "Reticulated giraffe in Samburu National Reserve",
         "summary": "The Samburu Special Five, riverine elephant herds and a culture unlike anywhere else.",
+        "meta": "Three nights up north for the Samburu Special Five, river elephants and Samburu culture.",
         "blurb": (
             "Cross the Equator and Kenya changes. Samburu is dry, dramatic and quietly wild — doum "
             "palms along the Ewaso Ng'iro river, red dust, and the Samburu Special Five: Grevy's "
@@ -207,6 +213,7 @@ PACKAGES = [
         "usd": 940,
         "alt": "Mount Kenya peaks at sunrise above the moorland",
         "summary": "Point Lenana summit treks and private conservancies with rhino, horse and camel safaris.",
+        "meta": "Point Lenana summit treks on Mount Kenya, and Laikipia conservancies with rhino and camel safaris.",
         "blurb": (
             "Point Lenana sits at 4,985 metres — a non-technical summit that rewards hikers with a "
             "sunrise above the clouds and a story they'll tell for years. Below the peaks, Laikipia is "
@@ -237,6 +244,7 @@ PACKAGES = [
         "usd": 560,
         "alt": "Dhow sailing past Shela beach on Lamu Island at sunset",
         "summary": "A UNESCO stone town, dhow cruises and the kind of quiet you can't book anywhere else.",
+        "meta": "Three nights in Lamu's UNESCO stone town: dhow cruises, Shela beach and quiet, car-free streets.",
         "blurb": (
             "Lamu is Kenya's slowest place, and that is the entire point. Donkeys and dhows do the "
             "moving here. Lamu Old Town is a UNESCO World Heritage Site of coral-stone houses, carved "
@@ -267,6 +275,7 @@ PACKAGES = [
         "usd": 115,
         "alt": "Rothschild's giraffe at the Giraffe Centre with Nairobi in the background",
         "summary": "Rhino against a skyline, hand-fed giraffe, Karen Blixen and a bike ride through Karura Forest.",
+        "meta": "One day in Nairobi: rhino against the skyline, hand-fed giraffe and a bike ride through Karura Forest.",
         "blurb": (
             "Give Nairobi a day and it gives you rhino against a skyline of towers. Nairobi National "
             "Park sits minutes from the city centre — lions, giraffe and black rhino with office blocks "
@@ -304,6 +313,7 @@ PACKAGES = [
         "alt": "A zebra grazing beneath yellow-barked acacia trees on Crescent Island, Lake Naivasha",
         "credit": "Photo: Nina R / Wikimedia Commons (CC BY 2.0)",
         "summary": "A proper weekend away without a flight: boat safari, a walking safari on Crescent Island and a bicycle ride through Hell's Gate.",
+        "meta": "A weekend at Lake Naivasha: hippos by boat, Crescent Island on foot and Hell's Gate by bicycle.",
         "blurb": (
             "Naivasha is the easiest escape in Kenya — far enough that the city lets go, close enough "
             "that you are at the lodge before lunch. You come for the water: a boat safari past "
@@ -337,6 +347,7 @@ PACKAGES = [
         "alt": "Mount Kenya rising behind forest above Nanyuki town",
         "credit": "Photo: Don Elvis Muraya / Wikimedia Commons (CC BY-SA 4.0)",
         "summary": "Mount Kenya views, Ol Pejeta's rhino conservancy and chimpanzee sanctuary, and the Ngare Ndare forest canopy walk.",
+        "meta": "Two nights in Nanyuki: Ol Pejeta's rhino, the Sweetwaters chimps and the Ngare Ndare forest canopy walk.",
         "blurb": (
             "Nanyuki sits where the highlands start climbing towards Africa's second-highest mountain, "
             "and it is the best base in Kenya for a short conservation safari. Ol Pejeta Conservancy "
@@ -370,6 +381,7 @@ PACKAGES = [
         "alt": "Wind turbines along the green ridge of the Ngong Hills under a blue sky",
         "credit": "Photo: Singularity Preparation / Wikimedia Commons (CC BY-SA 4.0)",
         "summary": "A guided ridge hike an hour from the city: four peaks, Kajiado views and a sundowner on the last one.",
+        "meta": "A guided ridge hike an hour from Nairobi: four Ngong summits, Rift Valley views and a picnic on top.",
         "blurb": (
             "The Ngong Hills are the ridge you see on every Nairobi postcard — four green summits "
             "running south towards Kajiado, with the wind farm standing along the spine and the Rift "
@@ -404,6 +416,7 @@ PACKAGES = [
         "alt": "Green hills and farmland around Machakos seen from the air",
         "credit": "Photo: Phillip Muema / Wikimedia Commons (CC BY-SA 4.0)",
         "summary": "People's Park, the Mua Hills viewpoint, an Iveti forest walk and a proper market morning.",
+        "meta": "A night in Machakos: People's Park, the Mua Hills viewpoint, an Iveti forest walk and a market morning.",
         "blurb": (
             "Machakos is the easy escape nobody in Nairobi remembers. An hour down Mombasa Road and "
             "the land lifts into green hills, cooler than the city and far quieter. The town itself is "
@@ -437,6 +450,7 @@ PACKAGES = [
         "alt": "A road winding through green tea fields and tall trees in Limuru",
         "credit": "Photo: Faith Mwanyolo / Wikimedia Commons (CC BY-SA 4.0)",
         "summary": "A tea-estate walk and tasting, Lake Tigoni, Brackenhurst forest and a farm lunch in the highlands.",
+        "meta": "A highlands weekend in Limuru: a tea-estate walk and tasting, Lake Tigoni, forest trails and a farm lunch.",
         "blurb": (
             "Limuru sits high enough that the mornings are cold and the tea grows in neat green rows "
             "all the way to the skyline. This is a gentle weekend: a walk through a working tea estate "

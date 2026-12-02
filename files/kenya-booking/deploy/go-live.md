@@ -114,5 +114,6 @@ Not blockers for listing, but they are what a visitor judges:
 - **Real supplier costs** for the six flat-price trips, so the quote shows rooms, activities,
   vehicle and guide instead of one whole-trip figure. Until then the cards say "from" and the
   quote is honest about being a single line.
-- **Mombasa** still says "Quote on request" — no price is published.
+- **Mombasa** does publish a from-price (KES 21,900 per person sharing, USD 370), but it is a
+  flat rate like the six above, so it is waiting on the same supplier breakdown.
 - **Sarova Whitesands** rates are unconfirmed.
