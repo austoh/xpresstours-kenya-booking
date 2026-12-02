@@ -21,5 +21,9 @@ PROJECT=/path/to/kenya-booking
 # every 10 minutes — retire OPEN quotes that have expired
 */10 * * * * cd $PROJECT && ./.venv/bin/python quote_expiry.py >> $PROJECT/logs/quotes.log 2>&1
 
+# 07:05 daily — price every published rate against yesterday, then mail the report.
+# Under gunicorn the in-process loops never start, so this job replaces them.
+5 7 * * * cd $PROJECT && ./.venv/bin/python price_audit.py >> $PROJECT/logs/price-check.log 2>&1 && ./.venv/bin/python price_audit.py --email >> $PROJECT/logs/price-check.log 2>&1
+
 # 10:20 daily — pull the CBK USD→KES daily mean (safe to re-run; it skips days it has)
 20 10 * * * cd $PROJECT && ./.venv/bin/python fx_job.py >> $PROJECT/logs/fx.log 2>&1
