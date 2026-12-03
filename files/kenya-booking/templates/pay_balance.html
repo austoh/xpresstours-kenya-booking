@@ -50,7 +50,7 @@
       {% endif %}
 
       {% if card_available %}
-      <p class="fineprint" style="margin-top:0">Paying from abroad? Choose the card option below instead of M-Pesa — you do not need a Safaricom line for it.</p>
+      <p class="fineprint" style="margin-top:0">No Safaricom line, or paying from a company card? Choose the card option below instead of M-Pesa.</p>
       {% endif %}
 
       <form method="post" action="{{ url_for('pay_balance_mpesa', reference=booking.reference) }}">
@@ -92,7 +92,7 @@
         <li><strong>Instant receipt</strong> — your M-Pesa code appears here and arrives by email.</li>
         <li><strong>Then you're set</strong> — we send your final itinerary and travel pack.</li>
       </ol>
-      <p class="fineprint">Prefer bank transfer or a card? Reply to your booking email and we'll send the details instead.</p>
+      <p class="fineprint">Prefer a bank transfer? Reply to your booking email and we'll send the details instead.</p>
       <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20paying%20the%20balance%20for%20{{ booking.reference }}" target="_blank" rel="noopener">Question about this payment?</a>
     </aside>
   </div>

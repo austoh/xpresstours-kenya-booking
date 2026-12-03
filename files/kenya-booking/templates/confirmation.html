@@ -134,9 +134,16 @@
         <div>
           <span class="price-label">Secure your dates with {{ deposit_percent }}%</span>
           <strong class="deposit-amount">KES {{ '{:,}'.format(deposit) }}</strong>
-          <span class="fineprint">Pay by M-Pesa now — instant confirmation, balance due {{ balance_phrase }}.{% if extras_items %} Includes your extras.{% endif %}</span>
+          <span class="fineprint">Pay by M-Pesa or card — instant confirmation, balance due {{ balance_phrase }}.{% if extras_items %} Includes your extras.{% endif %}</span>
         </div>
-        <a class="btn" href="{{ url_for('pay', reference=booking.reference) }}">Pay deposit</a>
+        <div class="card-actions">
+          <a class="btn" href="{{ url_for('pay', reference=booking.reference) }}">Pay deposit</a>
+          {% if card_ready %}
+          <form method="post" action="{{ url_for('pay_card', reference=booking.reference) }}">
+            <button class="btn btn-ghost" type="submit">Pay by card</button>
+          </form>
+          {% endif %}
+        </div>
       </div>
       {% endif %}
     </div>
@@ -149,7 +156,7 @@
         <li><strong>Confirm with 30%</strong> when you're happy. We ticket everything and send your travel pack.</li>
       </ol>
       {% if booking.deposit_status != 'paid' and deposit and priced %}
-      <a class="btn btn-block" href="{{ url_for('pay', reference=booking.reference) }}">Pay {{ deposit_percent }}% deposit by M-Pesa</a>
+      <a class="btn btn-block" href="{{ url_for('pay', reference=booking.reference) }}">Pay {{ deposit_percent }}% deposit</a>
       {% endif %}
       <a class="btn btn-ghost btn-block" href="https://wa.me/254793847917?text=Hi%2C%20my%20booking%20reference%20is%20{{ booking.reference }}" target="_blank" rel="noopener">WhatsApp us about this trip</a>
       {% if driver %}

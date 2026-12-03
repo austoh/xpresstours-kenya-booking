@@ -1545,10 +1545,11 @@ def mpesa_base_url():
 
 # ------------------------------------------------------------- card payments
 # Paystack runs a hosted checkout for cards (Visa, Mastercard, Amex) and settles
-# in shillings to a Kenyan business. International guests usually have no
-# Safaricom line, so a card is how they pay the deposit. We never touch card
-# details: the guest types them on Paystack's page, and we only ever see a
-# reference and the result.
+# in shillings to a Kenyan business. Every guest can use it — international
+# visitors have no Safaricom line, and a Kenyan may be paying from a company
+# card — so the card option is never hidden. We never touch card details: the
+# guest types them on Paystack's page, and we only ever see a reference and the
+# result.
 PAYSTACK_SECRET_KEY = os.environ.get("PAYSTACK_SECRET_KEY", "").strip()
 PAYSTACK_API = "https://api.paystack.co"
 
@@ -2825,6 +2826,9 @@ def booking_confirmation(reference):
         balance_phrase=balance_due_phrase(booking),
         engine_quote=engine_quote,
         priced=engine_quote is not None,
+        # Offered on the confirmation page too, so a guest who books straight
+        # after choosing "international" is not pushed towards M-Pesa alone.
+        card_ready=paystack_ready(),
         extra_services=EXTRA_SERVICES,
         extra_prices=EXTRA_PRICES,
         extras_chosen=chosen,
@@ -2974,7 +2978,9 @@ def render_pay_page(booking, error=None, code=200, phone_default=None):
         ),
         balance_phrase=balance_due_phrase(booking),
         extras_included=bool(extras_items),
-        card_available=booking["residency"] == "international",
+        # Card is offered to every guest, not only international ones: a Kenyan
+        # without a Safaricom line, or paying from a company card, needs it too.
+        card_available=True,
         card_ready=paystack_ready(),
         balance_paid=context["balance_paid"],
         paid=context["deposit_paid"],
@@ -3056,7 +3062,7 @@ def render_balance_page(booking, amount=None, error=None, code=200, phone_defaul
         total_kes=payable_total_kes(booking),
         fx_rate=booked_fx(booking),
         demo=not mpesa_ready(),
-        card_available=booking["residency"] == "international",
+        card_available=True,
         card_ready=paystack_ready(),
         error=error,
         phone_default=phone_default or booking["phone"],
@@ -3114,13 +3120,11 @@ def pay_balance_mpesa(reference):
 
 @app.route("/pay/<reference>/balance/card", methods=["POST"])
 def pay_balance_card(reference):
-    """Send an international guest to Paystack for the rest of the trip."""
+    """Send the guest to Paystack for the rest of the trip."""
     booking = fetch_booking(reference)
     context = payment_context(booking)
     if not context["deposit_paid"] or context["balance_paid"]:
         return redirect(url_for("pay", reference=reference))
-    if booking["residency"] != "international":
-        return redirect(url_for("pay_balance", reference=reference))
 
     amount = context["balance"]
     if not amount:
@@ -3473,10 +3477,8 @@ def mpesa_callback():
 
 @app.route("/pay/<reference>/card", methods=["POST"])
 def pay_card(reference):
-    """Send an international guest to Paystack's hosted card page."""
+    """Send the guest to Paystack's hosted card page."""
     booking = fetch_booking(reference)
-    if booking["residency"] != "international":
-        return redirect(url_for("pay", reference=reference))
     context = payment_context(booking)
     if context["deposit_paid"]:
         return redirect(url_for("pay", reference=reference))
