@@ -28,7 +28,7 @@
         <img class="brand-mark" src="{{ url_for('static', filename='img/logo.svg') }}" alt="" width="40" height="40">
         <span class="brand-text">XpressTours<small>Kenya · ticketing &amp; tours</small></span>
       </a>
-      <nav class="nav" aria-label="Main">
+      <nav class="nav" id="site-nav" aria-label="Main">
         <a href="{{ url_for('home') }}#destinations">Destinations</a>
         <a href="{{ url_for('home', short=1) }}#destinations">Staycations</a>
         <a href="{{ url_for('home') }}#occasions">Occasions</a>
@@ -36,6 +36,9 @@
         <a href="{{ url_for('home') }}#how">How it works</a>
       </nav>
       <a class="btn btn-small nav-cta" href="{{ url_for('book') }}">Plan my trip</a>
+      <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
+        <span></span><span></span><span></span>
+      </button>
     </div>
   </header>
 
@@ -86,5 +89,33 @@
       </p>
     </div>
   </footer>
+
+  <script>
+    // The header folds its links into a drop-down on a phone; this opens it.
+    (function () {
+      var header = document.querySelector('.site-header');
+      var toggle = document.querySelector('.nav-toggle');
+      var nav = document.getElementById('site-nav');
+      if (!header || !toggle || !nav) return;
+      function setOpen(open) {
+        toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+        toggle.setAttribute('aria-label', open ? 'Close menu' : 'Open menu');
+        nav.classList.toggle('open', open);
+      }
+      toggle.addEventListener('click', function () {
+        setOpen(toggle.getAttribute('aria-expanded') !== 'true');
+      });
+      // Close again once a link is chosen, or on Escape, or a tap outside.
+      nav.addEventListener('click', function (event) {
+        if (event.target.closest('a')) setOpen(false);
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape') setOpen(false);
+      });
+      document.addEventListener('click', function (event) {
+        if (!header.contains(event.target)) setOpen(false);
+      });
+    })();
+  </script>
 </body>
 </html>
