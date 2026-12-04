@@ -16,8 +16,8 @@ PACKAGES = [
         "tagline": "The Greatest Show on Earth — and you have a front-row seat.",
         "duration": "3 days / 2 nights",
         "image": "mara.jpg",
-        "kes": 34500,
-        "usd": 690,
+        "kes": 43500,
+        "usd": 1000,
         "alt": "Two lions at sunrise on the Maasai Mara plains",
         "summary": "Big Five game drives, the Great Migration and balloon safaris on Kenya's most famous plains.",
         "meta": "Three days in the Mara: Big Five game drives, Great Migration river crossings in season and an optional balloon safari.",
@@ -37,6 +37,48 @@ PACKAGES = [
         ],
         "best_time": "Jul–Oct for the migration · Jan–Mar for big cats and calving",
         "badge": "Most booked",
+    },
+    {
+        "slug": "maasai-mara-budget",
+        "variant": "MARA-BUDGET-3D2N",
+        "nights": 2,
+        "name": "Maasai Mara — Budget Camp",
+        "region": "Narok, Rift Valley",
+        "tagline": "The same reserve and the same gate, in a simple tent and a shared 4x4.",
+        "duration": "3 days / 2 nights",
+        "image": "mara.jpg",
+        "kes": 34500,
+        "usd": 654,
+        "alt": "Tented camp on the edge of the Maasai Mara plains",
+        "summary": "Three days in the Mara on a budget: a full-board tent outside the reserve, park fees included, and a seat in a shared safari vehicle.",
+        "meta": "A budget Maasai Mara safari: full-board tented camp outside the reserve, park entry included, and a shared 4x4 from Nairobi.",
+        "blurb": (
+            "This is the Mara on a budget, so here is what that means before you book. "
+            "You sleep outside the reserve, in a simple en-suite tent about two kilometres from "
+            "Ololaimutia Gate, with hot water and three full-board meals a day. It is a camp, not "
+            "a lodge: if you want a pool, a spa and a room you could spend an afternoon in, this "
+            "is not that trip. "
+            "You travel from Nairobi by road, five to six hours each way, and you do not have your "
+            "own vehicle. You take a seat in a shared 4x4 with other guests and a driver-guide, "
+            "which means the day belongs to the group: you leave when the vehicle leaves, you wait "
+            "while someone else finishes a photograph, and you cannot decide at noon to stay with "
+            "the lions for another hour. "
+            "The trip also runs on fixed departure days — a shared vehicle has to fill before it goes "
+            "— so your dates come with the trip rather than you picking them freely. "
+            "What you do not give up is the reserve itself: the same plains, the same cats and the "
+            "same river crossings, with park entry already inside the price. "
+            "If you would rather have Ol Moran Tented Camp, the next camp along the same river, "
+            "ask us — same price, a slightly bigger tent and a busier bar."
+        ),
+        "highlights": [
+            "Full-board tented camp two kilometres from Ololaimutia Gate",
+            "Maasai Mara park entry included in the price",
+            "Shared 4x4 from Nairobi — no single-vehicle surcharge",
+            "The same reserve, gates and game viewing as the lodge trips",
+            "Ol Moran Tented Camp available on request at the same price",
+        ],
+        "best_time": "Jul–Oct for the migration · fixed departure days, so ask before booking",
+        "badge": "Budget",
     },
     {
         "slug": "diani-mombasa",
@@ -368,6 +410,45 @@ PACKAGES = [
         "badge": "Staycation",
     },
     {
+        "slug": "nanyuki-kicheche",
+        "variant": "NANYUKI-KICHECHE-3D2N",
+        "nights": 2,
+        "name": "Nanyuki — Kicheche Laikipia",
+        "region": "Ol Pejeta Conservancy, Laikipia",
+        "tagline": "Six tents inside Ol Pejeta's wilderness zone, the mountain behind you and a waterhole in front.",
+        "duration": "3 days / 2 nights",
+        "image": "kicheche-laikipia-exterior.jpg",
+        "kes": 258600,
+        "usd": 2000,
+        "alt": "Kicheche Laikipia's canvas tents under acacia trees at dusk",
+        "credit": "Photo: Kicheche Laikipia",
+        "summary": "A small, quiet camp inside Ol Pejeta: full board, a private guide, night drives and canoeing, with the conservancy fee in the price.",
+        "meta": "Two nights at Kicheche Laikipia in Ol Pejeta: six tents, a private guide, night drives and the last two northern white rhinos.",
+        "blurb": (
+            "Kicheche Laikipia is six tents beside a dam in the wilderness zone of Ol Pejeta, where "
+            "fewer vehicles are allowed and the guiding is the point rather than the chandeliers. "
+            "Full board, drinks, shared and night drives, escorted walks, canoeing and mountain biking "
+            "are all inside the rate, and the conservancy fee is inside ours. It sits at the foot of "
+            "Mount Kenya, twenty minutes from Nanyuki town, and close enough that a third day is worth "
+            "arguing for. The camp is at 6,000 feet (1,829 m) inside the 90,000-acre conservancy — "
+            "mornings are cool and clear rather than hot — and half an hour from Nanyuki airstrip. "
+            "Lunch is served al fresco under the acacias, with elephants often at the waterhole in front."
+        ),
+        "highlights": [
+            "Six tents only, in Ol Pejeta's quieter wilderness zone",
+            "Five standard tents and one family suite, all facing the camp waterhole",
+            "Night drives, escorted walks, canoeing and mountain biking included",
+            "The last two northern white rhinos and East Africa's largest black rhino population",
+            "Sweetwaters chimpanzee sanctuary a short drive away",
+            "24-hour solar power, WiFi and charging points in every tent",
+            "Add-ons to ask for: meeting the two northern white rhinos, Ol Pejeta's K9 dog-tracking, a Mount Kenya day hike or the Ngare Ndare forest",
+            "Full board with drinks, and the conservancy fee already in the price",
+        ],
+        "best_time": "Regular Mar–Jun and Nov–mid Dec · peak Jul–Oct and the festive fortnight · closed 10 Apr–22 May",
+        "badge": "Premium",
+        "closed_ranges": [("2026-04-10", "2026-05-22"), ("2027-04-10", "2027-05-22")],
+    },
+    {
         "slug": "ngong-hills",
         "variant": "NGONG-1D-HIKE",
         "nights": 0,
@@ -690,6 +771,44 @@ GALLERY = {
          "alt": "Zebra grazing on green grass at Ol Pejeta Conservancy near Nanyuki",
          "caption": "Game drives a short drive from Nanyuki town",
          "credit": "Photo: Kibengado / Wikimedia Commons (CC0)"},
+        {"image": "kicheche-laikipia-mt-kenya.jpg",
+         "alt": "Mount Kenya in silhouette at sunset with giraffe on the plain below",
+         "caption": "Mount Kenya from the Laikipia plains at last light",
+         "credit": "Photo: Paul Goldstein / Kicheche Laikipia"},
+        {"image": "ol-pejeta-rhinos.jpg",
+         "alt": "Two white rhino grazing among whistling thorn on the Ol Pejeta plains",
+         "caption": "White rhino on Ol Pejeta, a short drive from Nanyuki town",
+         "credit": "Photo: Kicheche Laikipia"},
+    ],
+    "nanyuki-kicheche": [
+        {"image": "kicheche-laikipia-exterior.jpg",
+         "alt": "Kicheche Laikipia's canvas tents under old trees at dusk, with lanterns lit",
+         "caption": "The camp at dusk: six canvas tents under the trees, fires lit",
+         "credit": "Photo: Kicheche Laikipia"},
+        {"image": "kicheche-laikipia-tent.jpg",
+         "alt": "Inside a Kicheche Laikipia family tent with made-up beds and canvas walls",
+         "caption": "Inside the family tent, with the forest right outside the canvas",
+         "credit": "Photo: Kicheche Laikipia"},
+        {"image": "kicheche-laikipia-lounge.jpg",
+         "alt": "The open-sided lounge and dining tent at Kicheche Laikipia",
+         "caption": "Lounge and dining under one canvas roof, open to the waterhole",
+         "credit": "Photo: Kicheche Laikipia"},
+        {"image": "kicheche-laikipia-bathroom.jpg",
+         "alt": "En-suite tented bathroom with twin stone basins and a mirror",
+         "caption": "En-suite bathrooms: hot showers, twin basins, running water",
+         "credit": "Photo: Kicheche Laikipia"},
+        {"image": "kicheche-laikipia-dining-exterior.jpg",
+         "alt": "The main mess tent at Kicheche Laikipia seen through acacia trees at dusk",
+         "caption": "Dinner under the acacias, twenty minutes from Nanyuki town",
+         "credit": "Photo: Kicheche Laikipia"},
+        {"image": "kicheche-laikipia-mt-kenya.jpg",
+         "alt": "Mount Kenya in silhouette at sunset with giraffe on the plain below",
+         "caption": "Mount Kenya at sunset, seen from the conservancy",
+         "credit": "Photo: Paul Goldstein / Kicheche Laikipia"},
+        {"image": "ol-pejeta-rhinos.jpg",
+         "alt": "Two white rhino grazing among whistling thorn on the Ol Pejeta plains",
+         "caption": "Rhino on the conservancy — East Africa's largest black rhino population",
+         "credit": "Photo: Kicheche Laikipia"},
     ],
 }
 
