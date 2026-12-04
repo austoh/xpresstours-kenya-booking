@@ -49,6 +49,7 @@ SELECT b.id::text AS id,
        b.contact_email::text AS email,
        b.contact_phone AS phone,
        b.contact_country AS country,
+       b.contact_channel,
        b.pickup_point,
        b.room_type,
        to_char(b.check_in, 'YYYY-MM-DD') AS travel_date,
@@ -100,7 +101,7 @@ INSERT INTO booking (
     package_variant_id, package_slug,
     package_name, service, residency_tier, currency, check_in, check_out,
     adults, children, total_minor, total_kes_minor, total_usd_minor, deposit_minor,
-    contact_name, contact_email, contact_phone, contact_country,
+    contact_name, contact_email, contact_phone, contact_country, contact_channel,
     pickup_point, room_type, notes_customer, quote_snapshot,
     fx_rate_id, fx_rate, fx_rate_source, fx_rate_fetched_at, source, created_at
 ) VALUES (
@@ -108,7 +109,7 @@ INSERT INTO booking (
     (SELECT id FROM package_variant WHERE code = %s),
     %s, %s, %s, %s::residency_tier, %s, %s, %s,
     %s, %s, %s, %s, %s, %s,
-    %s, %s, %s, %s,
+    %s, %s, %s, %s, %s,
     %s, %s, %s, %s,
     %s::uuid, %s, %s, %s, 'WEB', %s
 )
@@ -188,6 +189,7 @@ def create(
             values["email"],
             values["phone"],
             values["country"] or None,
+            values.get("contact_channel") or "",
             values["pickup_point"] or None,
             values["room_type"] or None,
             values["notes"] or None,

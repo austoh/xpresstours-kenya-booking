@@ -172,6 +172,24 @@
               {% if b.last_contacted %}
                 <br><small>last touch {{ b.last_contacted[:10] }}</small>
               {% endif %}
+              {% if b.contact_channel %}
+                <br><small>reach by {{ contact_labels.get(b.contact_channel, b.contact_channel) }}</small>
+              {% endif %}
+
+              {% if b.contact_channel == 'whatsapp' and b.status in ('new', 'contacted') %}
+              <div class="wa-lead">
+                <a class="btn btn-small btn-ghost" target="_blank" rel="noopener"
+                   href="https://wa.me/{{ b.phone|replace('+','')|replace(' ','')|replace('-','')|replace('(','')|replace(')','') }}?text={{ ('Hi ' ~ b.full_name.split(' ')[0] ~ ', this is XpressTours about your booking request ' ~ b.reference ~ '.')|urlencode }}">Message on WhatsApp</a>
+                <form class="inline-form" method="post" action="{{ url_for('admin_whatsapp_sent', reference=b.reference) }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="view_status" value="{{ active_status }}">
+                  <input type="hidden" name="view_q" value="{{ query }}">
+                  <input type="hidden" name="view_from" value="{{ date_from }}">
+                  <input type="hidden" name="view_to" value="{{ date_to }}">
+                  <button class="btn btn-small" type="submit">I've messaged them</button>
+                </form>
+              </div>
+              {% endif %}
 
               <form class="status-form" method="post" action="{{ url_for('admin_update') }}">
                 <input type="hidden" name="key" value="{{ key }}">

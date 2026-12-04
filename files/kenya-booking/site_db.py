@@ -184,6 +184,9 @@ _COLUMNS = """
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS service text NOT NULL DEFAULT 'package';
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS package_slug text;
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS contact_country text;
+-- How the guest asked to be reached: whatsapp, phone or email. Blank means they
+-- did not choose, and the desk rings them as before.
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS contact_channel text NOT NULL DEFAULT '';
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS total_kes_minor bigint;
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS total_usd_minor bigint;
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS pipeline_status text NOT NULL DEFAULT 'new';

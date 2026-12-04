@@ -280,6 +280,15 @@
             <input type="text" id="country" name="country" value="{{ values.country }}" placeholder="Nairobi, London, Dubai…" autocomplete="country-name">
           </div>
         </div>
+        <div class="field">
+          <label for="contact_channel">Best way to reach you</label>
+          <select id="contact_channel" name="contact_channel">
+            {% for slug, label in contact_channels %}
+            <option value="{{ slug }}" {% if values.contact_channel == slug %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <span class="fineprint">WhatsApp is fastest. Our desk gets a message button with your reference already written, so we can answer the same day.</span>
+        </div>
       </fieldset>
 
       <div class="field">

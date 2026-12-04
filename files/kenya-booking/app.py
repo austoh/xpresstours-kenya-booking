@@ -145,6 +145,16 @@ STATUSES = [
 ]
 STATUS_LABELS = dict(STATUSES)
 
+# How the guest wants to be reached. The form preselects WhatsApp, because that
+# is what most guests here actually use; the desk gets a one-tap message button
+# on a WhatsApp lead instead of dialling the number by hand.
+CONTACT_CHANNELS = [
+    ("whatsapp", "WhatsApp"),
+    ("phone", "Phone call"),
+    ("email", "Email"),
+]
+CONTACT_CHANNEL_LABELS = dict(CONTACT_CHANNELS)
+
 app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "dev-secret-change-before-deploying")
 
@@ -2147,6 +2157,12 @@ def validate(data):
     if room_type not in ROOM_TYPES:
         room_type = "No preference"
 
+    # How to reach them. Anything unrecognised is left blank rather than guessed,
+    # so the desk never reads "WhatsApp" off a form the guest never answered.
+    contact_channel = (data.get("contact_channel") or "").strip().lower()
+    if contact_channel not in CONTACT_CHANNEL_LABELS:
+        contact_channel = ""
+
     # Promo codes are matched case-insensitively on the server; the engine
     # validates the code properly, this only rejects nonsense early.
     promo_code = (data.get("promo_code") or "").strip().upper()
@@ -2166,6 +2182,7 @@ def validate(data):
         "full_name": full_name,
         "email": email,
         "phone": phone,
+        "contact_channel": contact_channel,
         "country": data.get("country", ""),
         "pickup_point": pickup_point,
         "room_type": room_type,
@@ -2456,6 +2473,7 @@ def inject_globals():
         "mpesa_live": mpesa_ready(),
         "deposit_percent": int(round(DEPOSIT_RATE * 100)),
         "pickup_points": PICKUP_POINTS,
+        "contact_channels": CONTACT_CHANNELS,
         "room_types": ROOM_TYPES,
         "ticket_places": ticket_desk.PLACES,
     }
@@ -2854,6 +2872,7 @@ def book():
         "full_name": request.args.get("full_name", ""),
         "email": request.args.get("email", ""),
         "phone": request.args.get("phone", ""),
+        "contact_channel": request.args.get("contact_channel", "whatsapp"),
         "country": request.args.get("country", ""),
         "pickup_point": request.args.get("pickup_point", ""),
         "room_type": request.args.get("room_type", ""),
@@ -4766,6 +4785,7 @@ def admin():
         key=key,
         statuses=STATUSES,
         status_labels=STATUS_LABELS,
+        contact_labels=CONTACT_CHANNEL_LABELS,
         counts=counts,
         active_status=wanted,
         total=sum(counts.values()),
@@ -4846,6 +4866,50 @@ def admin_update():
     db.commit()
 
     # Keep whatever filters were on screen when the save was pressed.
+    keep = {"key": key}
+    for name in ("status", "q", "from", "to"):
+        value = (request.form.get(f"view_{name}") or "").strip()
+        if value:
+            keep[name] = value
+    return redirect(url_for("admin", **keep), code=303)
+
+
+@app.route("/admin/booking/<reference>/whatsapp-sent", methods=["POST"])
+def admin_whatsapp_sent(reference):
+    """The desk has actually messaged a WhatsApp lead: record the first touch.
+
+    Nothing here sends a message. The waiver is deliberate — the status only
+    moves once a person says the message went out, so "Contacted" keeps meaning
+    somebody spoke to the guest.
+    """
+    denied = require_permission("bookings.update")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+
+    db = get_db()
+    booking = site_bookings.find(db, reference)
+    if booking is None:
+        abort(404)
+
+    now = datetime.now()
+    stamp = now.strftime("%d %b %Y, %H:%M")
+    number = booking["phone"] or "the number on the request"
+    entry = f"{stamp} — Contacted: WhatsApp message sent to {number}"
+    existing = booking["team_notes"] or ""
+    combined = (entry + "\n" + existing).strip() if existing else entry
+
+    changes = {
+        "team_notes": combined,
+        "last_contacted": now.isoformat(timespec="seconds"),
+    }
+    # Never walk a lead backwards: a quoted or confirmed booking keeps its status.
+    if booking["status"] == "new":
+        changes["status"] = "contacted"
+    site_bookings.update(db, reference, **changes)
+    db.commit()
+    app.logger.info("WhatsApp first touch recorded for %s", reference)
+
     keep = {"key": key}
     for name in ("status", "q", "from", "to"):
         value = (request.form.get(f"view_{name}") or "").strip()
