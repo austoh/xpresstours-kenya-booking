@@ -33,6 +33,149 @@
         <p class="fineprint" data-service-hint="sgr" hidden>Taking the train? <a href="{{ url_for('sgr') }}">Check the SGR departure and arrival times</a> before you send this.</p>
       </fieldset>
 
+      <fieldset class="ticket-block" id="ticket-block" hidden>
+        <legend id="ticket-legend">Where are you travelling from?</legend>
+        <p class="fineprint">Tell us the town you're starting in and we'll name the airport or airstrip nearest to you, the airlines that fly from it, and the all-in price you'd pay.</p>
+
+        <div class="field">
+          <label for="origin">Starting from</label>
+          <select id="origin" name="origin">
+            <option value="">Choose your town or area…</option>
+            {% for place in ticket_places %}
+            <option value="{{ place.slug }}" {% if ticket.origin == place.slug %}selected{% endif %}>{{ place.label }}{% if place.county and place.county not in place.label %} · {{ place.county }}{% endif %}</option>
+            {% endfor %}
+          </select>
+          {% if errors.origin %}<p class="error">{{ errors.origin }}</p>{% endif %}
+        </div>
+
+        {% if ticket.service == 'flight' and ticket.destinations %}
+        <div class="field" id="destination-field">
+          <label for="destination">Flying to</label>
+          <select id="destination" name="destination">
+            <option value="">Choose where you're going…</option>
+            {% for d in ticket.destinations %}
+            <option value="{{ d.code }}" {% if ticket.destination == d.code %}selected{% endif %}>{{ d.name }} — {{ d.airport }}</option>
+            {% endfor %}
+          </select>
+          <span class="fineprint">
+            {% if ticket.live_ready %}
+            Pick a destination and a travel date, then ask — we'll fetch the airline's live seat price for that flight.
+            {% else %}
+            Pick a destination to see our checked fares on that route.
+            {% endif %}
+          </span>
+        </div>
+        {% endif %}
+
+        <div class="field">
+          <button class="btn btn-ghost btn-small" type="submit" formmethod="get">Show the flights &amp; fares</button>
+        </div>
+
+        {% if ticket.live %}
+        <div class="live-panel">
+          <p class="ticket-eyebrow">Live from the airline · checked {{ ticket.live.checked_at }}</p>
+          <div class="fare-table" role="table">
+            <div class="fare-head live-head" role="row">
+              <span>Flight &amp; departure</span><span>Seats</span><span>You pay</span>
+            </div>
+            {% for o in ticket.live.offers %}
+            <label class="fare-row" role="row">
+              <input type="radio" name="ticket" value="{{ live_code(o, ticket.flights.gateway_code, ticket.destination) }}"
+                     {% if values.ticket == live_code(o, ticket.flights.gateway_code, ticket.destination) %}checked{% endif %}>
+              <span class="fare-who">
+                <strong>{{ o.airline }} · {{ o.flight }}</strong>
+                <small>
+                  {{ o.dep }} → {{ o.arr }}{% if o.stops %} · {{ o.stops }} stop{{ '' if o.stops == 1 else 's' }}{% endif %}
+                  {% if o.expires %} · fare held until {{ o.expires }}{% endif %}
+                </small>
+              </span>
+              <span class="fare-money" data-label="Seats">
+                {% if o.seats %}{{ o.seats }} left{% else %}<em>live</em>{% endif %}
+              </span>
+              <span class="fare-total" data-label="You pay">
+                {{ o.currency }} {{ '{:,.0f}'.format(o.total + ticket.live.fee) if o.currency == 'KES' else '{:,.0f}'.format(o.total) }}
+              </span>
+            </label>
+            {% endfor %}
+          </div>
+          {% if not ticket.live.offers %}
+          <p class="fineprint">The airline has nothing left to sell on this route and date — try another date, or send the request and we'll find a seat on a charter.</p>
+          {% else %}
+          <p class="fineprint">
+            Straight from {{ 'Amadeus' if ticket.live.provider == 'amadeus' else 'Duffel' }}'s live availability, per person, one way, all in.
+            A live fare only lasts while the airline holds it, so we reprice it once more before we issue the ticket and you approve that amount first.
+            {% if ticket.live.provider == 'amadeus' %}
+            Low-cost carriers such as Jambojet and Fly540 are not in this feed — if you don't see your airline, ask us and we'll book it directly.
+            {% endif %}
+          </p>
+          {% endif %}
+        </div>
+        {% elif ticket.live_error %}
+        <p class="fineprint">{{ ticket.live_error }}</p>
+        {% endif %}
+
+        {% if ticket.flights %}
+        {% set f = ticket.flights %}
+        <div class="ticket-panel">
+          <p class="ticket-port">
+            <span class="ticket-eyebrow">Nearest to {{ f.place.label }}</span>
+            <strong>{{ f.nearest.name }} ({{ f.nearest.short }})</strong>
+            <span class="muted">about {{ f.place.km }} km, {{ f.place.minutes }} minutes — {{ f.nearest.note }}</span>
+            {% if f.nearest_code != f.gateway_code %}
+            <span class="muted">The scheduled seats leave from <strong>{{ f.gateway.name }} ({{ f.gateway.short }})</strong>, so that's what we've priced below.</span>
+            {% endif %}
+            {% if f.place.note %}<span class="muted">{{ f.place.note }}</span>{% endif %}
+          </p>
+
+          {% if f.rows %}
+          <div class="fare-table" role="table">
+            <div class="fare-head" role="row">
+              <span>Airline &amp; route</span><span>You pay</span>
+            </div>
+            {% for r in f.rows %}
+            <label class="fare-row" role="row">
+              <input type="radio" name="ticket" value="{{ r.from }}:{{ r.to }}:{{ r.airline }}"
+                     {% if values.ticket == r.from ~ ':' ~ r.to ~ ':' ~ r.airline %}checked{% endif %}>
+              <span class="fare-who">
+                <strong>{{ r.airline }}</strong>
+                <small>{{ tickets_airport(r.from).short }} → {{ tickets_airport(r.to).short }}, {{ r.to_name }}{% if r.note %} · {{ r.note }}{% endif %}</small>
+              </span>
+              <span class="fare-total" data-label="You pay">{% if r.total %}{{ r.total|kes }}{% else %}<em>Fare confirmed with the airline</em>{% endif %}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <p class="fineprint">Per person, one way, all in. Fares move with demand and the class the airline releases, so we reconfirm your seat with the airline before the ticket is issued — you approve the exact amount first, and it is the only amount you pay us for the ticket.</p>
+          {% else %}
+          <p class="fineprint">We don't hold a scheduled fare from {{ f.gateway.short }} yet — send the request and we'll come back with today's price and our fee.</p>
+          {% endif %}
+        </div>
+        {% endif %}
+
+        {% if ticket.train %}
+        {% set t = ticket.train %}
+        <div class="ticket-panel">
+          <p class="ticket-port">
+            <span class="ticket-eyebrow">Madaraka Express · {{ t.direction }}</span>
+            <strong>{{ t.from_terminal }}</strong>
+            <span class="muted">to {{ t.to_terminal }}. Three trains a day each way; your seat is reserved and the ID on the ticket is checked at the gate.</span>
+          </p>
+          <div class="fare-table" role="table">
+            <div class="fare-head" role="row">
+              <span>Class</span><span>You pay</span>
+            </div>
+            {% for r in t.rows %}
+            <label class="fare-row" role="row">
+              <input type="radio" name="ticket" value="{{ r.name }}" {% if values.ticket == r.name %}checked{% endif %}>
+              <span class="fare-who"><strong>{{ r.name }}</strong><small>{{ r.note }}</small></span>
+              <span class="fare-total" data-label="You pay">{{ r.total|kes }}</span>
+            </label>
+            {% endfor %}
+          </div>
+          <p class="fineprint">Per seat, one way, all in. The price includes booking your seat and handling the ID details; tickets open 60 days ahead and sell out first for December and Easter.</p>
+        </div>
+        {% endif %}
+      </fieldset>
+
       <div class="row-2">
         <div class="field" id="package-field">
           <label for="package_slug">Package</label>
@@ -184,6 +327,11 @@
           Deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}
           · balance due {{ engine_quote.totals.balance_due_at|due_when }}
         </small>
+        {% if engine_quote.party.children == 0 and engine_quote.party.adults > 1 %}
+        <small>
+          {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.total / engine_quote.party.adults) }} per adult sharing
+        </small>
+        {% endif %}
       </div>
       <p class="quote-meta">
         {{ engine_quote.stay.nights }} night{{ '' if engine_quote.stay.nights == 1 else 's' }} ·
@@ -233,6 +381,8 @@
   // shows the package picker for package enquiries and hides it for the rest.
   (function () {
     var packageField = document.getElementById('package-field');
+    var ticketBlock = document.getElementById('ticket-block');
+    var ticketLegend = document.getElementById('ticket-legend');
     var radios = document.querySelectorAll('input[name="service"]');
     var hints = document.querySelectorAll('[data-service-hint]');
     function sync() {
@@ -241,6 +391,15 @@
         if (radios[i].checked) service = radios[i].value;
       }
       packageField.style.display = service === 'package' ? '' : 'none';
+      var ticketing = service === 'flight' || service === 'sgr';
+      ticketBlock.hidden = !ticketing;
+      var destField = document.getElementById('destination-field');
+      if (destField) destField.hidden = service !== 'flight';
+      if (ticketing) {
+        ticketLegend.textContent = service === 'sgr'
+          ? 'Where are you taking the train from?'
+          : 'Where are you flying from?';
+      }
       for (var h = 0; h < hints.length; h++) {
         hints[h].hidden = hints[h].getAttribute('data-service-hint') !== service;
       }

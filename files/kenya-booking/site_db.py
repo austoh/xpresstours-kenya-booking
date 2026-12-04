@@ -272,6 +272,163 @@ CREATE TABLE IF NOT EXISTS team_activity (
 CREATE INDEX IF NOT EXISTS team_activity_at_idx ON team_activity (at DESC);
 """
 
+# ---------------------------------------------------------------- hotel portal
+# A hotel partner is a property XpressTours sells: the guest pays us, we keep a
+# percentage and remit the rest after the stay. Accounts here are deliberately
+# separate from team_user: a hotel login must never see another hotel's
+# bookings, the price we bought at, or the rest of the site.
+_HOTELS = """
+CREATE TABLE IF NOT EXISTS hotel_partner (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    name             text NOT NULL,
+    area             text NOT NULL DEFAULT '',
+    contact_name     text NOT NULL DEFAULT '',
+    contact_email    citext NOT NULL UNIQUE,
+    phone            text NOT NULL DEFAULT '',
+    commission_pct   numeric(6,4) NOT NULL DEFAULT 0.1200
+                     CHECK (commission_pct >= 0 AND commission_pct <= 0.5000),
+    tier             text NOT NULL DEFAULT 'standard'
+                     CHECK (tier IN ('standard', 'premium')),
+    status           text NOT NULL DEFAULT 'invited'
+                     CHECK (status IN ('invited', 'active', 'suspended')),
+    notes            text NOT NULL DEFAULT '',
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now()
+);
+
+-- The person at the hotel who signs in. The password is set by them from the
+-- invite link. Until then password_hash is NULL and the hashed invite below is
+-- the only way in.
+CREATE TABLE IF NOT EXISTS hotel_user (
+    id                uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    hotel_id          uuid NOT NULL REFERENCES hotel_partner(id) ON DELETE CASCADE,
+    email             citext NOT NULL UNIQUE,
+    full_name         text NOT NULL DEFAULT '',
+    password_hash     text,
+    invite_hash       text UNIQUE,
+    invite_expires_at timestamptz,
+    is_active         boolean NOT NULL DEFAULT true,
+    created_at        timestamptz NOT NULL DEFAULT now(),
+    last_login_at     timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS hotel_user_hotel_idx ON hotel_user (hotel_id);
+
+-- Wrong-password counters for the partner sign-in, kept in the database so a
+-- restart cannot hand somebody a fresh set of guesses.
+CREATE TABLE IF NOT EXISTS hotel_login_attempt (
+    email          citext PRIMARY KEY,
+    failures       int NOT NULL DEFAULT 0,
+    last_failed_at timestamptz NOT NULL DEFAULT now()
+);
+
+-- Which trips belong to which property. A guest books a package variant, and
+-- this is what says the sleeping is at this hotel.
+CREATE TABLE IF NOT EXISTS hotel_variant (
+    hotel_id     uuid NOT NULL REFERENCES hotel_partner(id) ON DELETE CASCADE,
+    variant_code text NOT NULL,
+    PRIMARY KEY (hotel_id, variant_code)
+);
+
+-- One row per hotel stay, written when the booking is taken. commission_pct is
+-- copied onto the row on purpose: changing a hotel's percentage later must not
+-- rewrite what an old stay was worth.
+CREATE TABLE IF NOT EXISTS hotel_stay (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    hotel_id         uuid NOT NULL REFERENCES hotel_partner(id) ON DELETE CASCADE,
+    booking_id       uuid REFERENCES booking(id) ON DELETE SET NULL,
+    reference        text NOT NULL,
+    guest_name       text NOT NULL DEFAULT '',
+    guest_phone      text NOT NULL DEFAULT '',
+    check_in         date,
+    check_out        date,
+    gross_minor      bigint NOT NULL,
+    currency         text NOT NULL DEFAULT 'KES',
+    commission_pct   numeric(6,4) NOT NULL,
+    commission_minor bigint NOT NULL,
+    net_minor        bigint NOT NULL,
+    status           text NOT NULL DEFAULT 'due'
+                     CHECK (status IN ('due', 'paid', 'void')),
+    paid_at          timestamptz,
+    payout_reference text NOT NULL DEFAULT '',
+    created_at       timestamptz NOT NULL DEFAULT now()
+);
+
+-- What the hotel offers, in the hotel's own words and at the rate it must
+-- receive. The guest price is not stored: it is worked out from that rate with
+-- our commission added on top, so the two can never drift apart.
+CREATE TABLE IF NOT EXISTS hotel_offer (
+    id           uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    hotel_id     uuid NOT NULL REFERENCES hotel_partner(id) ON DELETE CASCADE,
+    title        text NOT NULL,
+    room_type    text NOT NULL DEFAULT '',
+    description  text NOT NULL DEFAULT '',
+    includes     text NOT NULL DEFAULT '',
+    sleeps       int NOT NULL DEFAULT 2 CHECK (sleeps >= 1 AND sleeps <= 12),
+    net_minor    bigint NOT NULL CHECK (net_minor > 0),
+    currency     text NOT NULL DEFAULT 'KES' CHECK (currency IN ('KES', 'USD')),
+    is_active    boolean NOT NULL DEFAULT true,
+    sort_order   int NOT NULL DEFAULT 0,
+    created_at   timestamptz NOT NULL DEFAULT now(),
+    updated_at   timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS hotel_offer_hotel_idx
+    ON hotel_offer (hotel_id, is_active);
+
+-- Pictures the hotel posts itself. The file lives in static/uploads beside the
+-- team's photos — only the row that records it is separate, so a hotel can
+-- never reach the team's photo screen or another hotel's pictures.
+CREATE TABLE IF NOT EXISTS hotel_photo (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    hotel_id    uuid NOT NULL REFERENCES hotel_partner(id) ON DELETE CASCADE,
+    offer_id    uuid REFERENCES hotel_offer(id) ON DELETE SET NULL,
+    storage_key text NOT NULL,
+    caption     text NOT NULL DEFAULT '',
+    alt_text    text NOT NULL DEFAULT '',
+    byte_size   int NOT NULL DEFAULT 0,
+    sort_order  int NOT NULL DEFAULT 0,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    deleted_at  timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS hotel_photo_hotel_idx
+    ON hotel_photo (hotel_id, deleted_at);
+
+CREATE UNIQUE INDEX IF NOT EXISTS hotel_stay_reference_idx
+    ON hotel_stay (hotel_id, reference);
+CREATE INDEX IF NOT EXISTS hotel_stay_hotel_idx
+    ON hotel_stay (hotel_id, check_out DESC, created_at DESC);
+
+-- One closed week per hotel and currency, written by the Monday job
+-- (hotel_statements.py). The amounts are frozen at the moment the week closes,
+-- so a statement the hotel was emailed cannot change afterwards, and
+-- emailed_at is what stops the same week going out twice.
+CREATE TABLE IF NOT EXISTS hotel_statement (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    hotel_id         uuid NOT NULL REFERENCES hotel_partner(id) ON DELETE CASCADE,
+    week_start       date NOT NULL,
+    currency         text NOT NULL DEFAULT 'KES',
+    stays            int NOT NULL DEFAULT 0,
+    gross_minor      bigint NOT NULL DEFAULT 0,
+    commission_minor bigint NOT NULL DEFAULT 0,
+    net_minor        bigint NOT NULL DEFAULT 0,
+    closed_at        timestamptz NOT NULL DEFAULT now(),
+    emailed_at       timestamptz,
+    email_error      text NOT NULL DEFAULT '',
+    UNIQUE (hotel_id, week_start, currency)
+);
+
+CREATE INDEX IF NOT EXISTS hotel_statement_hotel_idx
+    ON hotel_statement (hotel_id, week_start DESC);
+
+-- A cancelled or refunded booking stops being a stay. The row is kept, and
+-- these two columns say when it was taken out and why, so a hotel's statement
+-- can still show that the booking existed and was not paid.
+ALTER TABLE hotel_stay ADD COLUMN IF NOT EXISTS voided_at timestamptz;
+ALTER TABLE hotel_stay ADD COLUMN IF NOT EXISTS void_reason text NOT NULL DEFAULT '';
+"""
+
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS site_booking_pipeline_idx
     ON booking (pipeline_status, created_at DESC);
@@ -295,7 +452,7 @@ def ensure_schema() -> None:
                     "the booking table is missing — load db/schema.sql into DATABASE_URL"
                 )
             for statement in (
-                _SCHEMA + _COLUMNS + _AUDIT + _RELAX + _LEVELS + _INDEXES
+                _SCHEMA + _COLUMNS + _AUDIT + _HOTELS + _RELAX + _LEVELS + _INDEXES
             ).split(";"):
                 if statement.strip():
                     db.execute(statement)

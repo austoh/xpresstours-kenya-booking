@@ -46,6 +46,7 @@ import audit
 import backup
 import booking
 import briefings
+import hotel_portal
 import customers
 import env_file
 import fx
@@ -56,12 +57,14 @@ import price_audit
 import pricing
 import quote_expiry
 import quote_service
+import flight_feed
 import quote_store
 import reconciliation
 import site_bookings
 import site_db
 import suppliers
 import team
+import ticket_desk
 import transport
 from data import (
     FAQS,
@@ -117,6 +120,14 @@ REMINDER_MAX_AGE_DAYS = float(os.environ.get("REMINDER_MAX_AGE_DAYS", "14"))
 FX_REFRESH_ENABLED = os.environ.get("FX_REFRESH_ENABLED", "1") == "1"
 FX_REFRESH_HOUR = int(os.environ.get("FX_REFRESH_HOUR", "1"))
 FX_REFRESH_MINUTE = int(os.environ.get("FX_REFRESH_MINUTE", "15"))
+# The hotel portal opens in two stages. Until this is switched on, a hotel can
+# sign in and set up its account and its rooms, but sees no arrivals, no money
+# owed, no statements and no stay history — those blocks are off, and the
+# statement pages redirect. Set HOTEL_PORTAL_BOOKINGS=1 to open them.
+HOTEL_PORTAL_BOOKINGS_ENABLED = (
+    os.environ.get("HOTEL_PORTAL_BOOKINGS", "0").strip().lower()
+    in ("1", "true", "yes", "on")
+)
 # Retiring quotes nobody answered. A quote lives 40 minutes; sweep expired OPEN
 # ones so the table stays the live shop window, not a graveyard of offers.
 QUOTE_EXPIRY_ENABLED = os.environ.get("QUOTE_EXPIRY_ENABLED", "1") == "1"
@@ -418,6 +429,21 @@ def make_reference():
     return f"SSK-{stamp}-{suffix}"
 
 
+def package_closed_on(package, day):
+    """The closure window covering ``day``, or None.
+
+    A camp that shuts for the long rains must not be sold for those dates. The
+    quote engine prices any date the season calendar covers, so the closure is
+    checked here, where the booking form validates what a guest typed.
+    """
+    if package is None or day is None:
+        return None
+    for first, last in package.get("closed_ranges") or ():
+        if date.fromisoformat(first) <= day <= date.fromisoformat(last):
+            return first, last
+    return None
+
+
 def quote(package, adults, children):
     """Return (total_kes, total_usd) for a package, or (None, None).
 
@@ -696,6 +722,9 @@ def build_booking_email(values, reference, url_root):
     deposit_share = int(round(DEPOSIT_RATE * 100))
     admin_url = f"{url_root}admin"
     notes = (values.get("notes") or "").strip()
+    # The ticket's fare breakdown is for the team only; the guest's own copy of
+    # the request never carries it, which is why it arrives here as a team note.
+    ticket = (values.get("team_notes") or "").strip()
 
     subject = f"New booking {reference} — {values['package_name']}, {guests}"
 
@@ -732,6 +761,9 @@ def build_booking_email(values, reference, url_root):
             "CUSTOMER",
             _kv_text(customer_rows),
             "",
+        ]
+        + (["TICKET", ticket, ""] if ticket else [])
+        + [
             "NOTES",
             notes or "No special requests.",
             "",
@@ -752,6 +784,7 @@ def build_booking_email(values, reference, url_root):
       {_kv_html(trip_rows)}
       {_h2("Customer")}
       {_kv_html(customer_rows)}
+      {_h2("Ticket") + f'<p style="margin:0 0 14px;font-size:14px;color:#3d4a43;line-height:1.7;white-space:pre-wrap;">{_esc(ticket)}</p>' if ticket else ""}
       {_h2("Notes")}
       <p style="margin:0;font-size:14px;color:#3d4a43;line-height:1.7;white-space:pre-wrap;">{_esc(notes) if notes else "No special requests."}</p>
       {_note_box(
@@ -1888,6 +1921,122 @@ def clean(form):
     return {k: (form.get(k) or "").strip() for k in form.keys()}
 
 
+def ticket_note(service, origin, ticket):
+    """One plain line for the desk: the airport, the carrier, the fare, our fee.
+
+    The guest sees the same numbers in the panel before sending, so the desk
+    reads back exactly what was chosen rather than a description of it.
+    """
+    spot = ticket_desk.place(origin)
+    if spot is None:
+        return ""
+
+    if service == "sgr":
+        train = ticket_desk.sgr_for(origin)
+        row = ticket_desk.sgr_ticket(ticket) if ticket else None
+        if row:
+            return (
+                f"Ticket request — Madaraka Express, {train['direction']}. "
+                f"{row['name']}: face fare KES {row['face']:,} + our seat fee "
+                f"KES {row['fee']:,} = KES {row['total']:,} per person "
+                f"(fares checked {ticket_desk.UPDATED}; reconfirmed when we hold the seat)."
+            )
+        return (
+            f"Ticket request — Madaraka Express, {train['direction']}. "
+            "Class not chosen yet; our seat fee is KES 300–1,000 a ticket."
+        )
+
+    live = ticket_desk.live_ticket(ticket) if (ticket or "").startswith("LIVE|") else None
+    if live:
+        seats = f", {live['seats']} seat{'' if live['seats'] == '1' else 's'} left" if live["seats"] else ""
+        expiry = f", held until {live['expires']}" if live["expires"] else ""
+        fee_line = (
+            f" + our booking fee KES {live['fee']:,} = KES {live['total']:,} per person"
+            if live["fee"]
+            else " (our fee is added when we ticket, as the airline quotes in "
+            f"{live['currency']})"
+        )
+        return (
+            f"Live flight request — {live['airline']} {live['flight']}, "
+            f"{live['origin']} → {live['destination']}, departs {live['dep']}{seats}{expiry}. "
+            f"Airline fare {live['currency']} {live['fare']:,.0f}{fee_line}. "
+            f"Offer {live['id']}."
+        )
+
+    view = ticket_desk.flights_for(origin)
+    port = view["gateway"]
+    row = ticket_desk.flight_ticket(ticket) if ticket else None
+    if row is None:
+        return (
+            f"Flight request — nearest airport {port['short']} ({port['name']}). "
+            "No flight chosen yet."
+        )
+    hop = f"{ticket_desk.airport(row['from'])['short']} → {ticket_desk.airport(row['to'])['short']}"
+    if row["total"] is None:
+        return (
+            f"Flight request — {row['airline']}, {hop}, one way. Fare confirmed "
+            f"with the airline when we ticket; our booking fee is "
+            f"KES {row['fee']:,} per person."
+        )
+    return (
+        f"Flight request — {row['airline']}, {hop}, one way. Airline fare "
+        f"KES {row['fare']:,} + our booking fee KES {row['fee']:,} = "
+        f"KES {row['total']:,} per person (fare checked {ticket_desk.UPDATED}; "
+        "reconfirmed before we issue the ticket)."
+    )
+
+
+def ticket_panel(values):
+    """What the booking form's flight/train panel should show for these values.
+
+    With a route and a date in hand, and a feed configured, the airline is asked
+    for live offers at the moment the guest asks — not when the page was built.
+    """
+    service = values.get("service") or "package"
+    origin = values.get("origin") or ""
+    panel = {"service": service, "origin": origin, "flights": None, "train": None,
+             "updated": ticket_desk.UPDATED, "live": None, "live_error": "",
+             "live_ready": flight_feed.configured(), "destinations": [],
+             "destination": (values.get("destination") or "").upper()}
+    if service not in ("flight", "sgr") or not origin:
+        return panel
+    if service == "sgr":
+        panel["train"] = ticket_desk.sgr_for(origin)
+        return panel
+
+    view = ticket_desk.flights_for(origin)
+    panel["flights"] = view
+    if view is None:
+        return panel
+    panel["destinations"] = ticket_desk.destinations_for(
+        view["gateway_code"], view["nearest_code"]
+    )
+
+    day = (values.get("travel_date") or "")[:10]
+    destination = panel["destination"]
+    if not (destination and day and flight_feed.configured()):
+        return panel
+    try:
+        adults = int(values.get("adults") or 1)
+    except (TypeError, ValueError):
+        adults = 1
+    try:
+        panel["live"] = flight_feed.search(
+            view["gateway_code"], destination, day, adults
+        )
+        panel["live"]["fee"] = ticket_desk.FLIGHT_FEE
+    except flight_feed.FeedUnavailable as exc:
+        app.logger.warning(
+            "Live fares %s -> %s on %s unavailable: %s",
+            view["gateway_code"], destination, day, exc,
+        )
+        panel["live_error"] = (
+            "We couldn't pull the airline's live fares just now — "
+            "the last prices we checked are below."
+        )
+    return panel
+
+
 def validate(data):
     """Return (values, errors)."""
     errors = {}
@@ -1915,6 +2064,38 @@ def validate(data):
     if residency not in ("resident", "international"):
         residency = "resident"
 
+    # A flight or train request starts with where the guest is: that decides the
+    # airport, and it is the one question they cannot answer from our pages.
+    origin = (data.get("origin") or "").strip()
+    if service in ("flight", "sgr"):
+        if origin not in ticket_desk.PLACE_BY_SLUG:
+            errors["origin"] = (
+                "Tell us where you're travelling from so we can name the nearest airport."
+            )
+            origin = ""
+    else:
+        origin = ""
+
+    # The seat they picked. A code we do not recognise is dropped rather than
+    # guessed at; the desk still gets the airport from the line above.
+    destination = (data.get("destination") or "").strip().upper()
+    if service != "flight":
+        destination = ""
+
+    ticket = (data.get("ticket") or "").strip()
+    if service == "flight" and ticket.startswith("LIVE|"):
+        if ticket_desk.live_ticket(ticket) is None:
+            errors["ticket"] = "That live fare could not be read — search again."
+            ticket = ""
+    elif service == "flight" and ticket and ticket_desk.flight_ticket(ticket) is None:
+        errors["ticket"] = "Choose one of the listed flights, or leave it and we'll advise."
+        ticket = ""
+    if service == "sgr" and ticket and ticket_desk.sgr_ticket(ticket) is None:
+        errors["ticket"] = "Choose one of the three classes, or leave it and we'll advise."
+        ticket = ""
+    if service not in ("flight", "sgr"):
+        ticket = ""
+
     package = None
     if service == "package":
         package = PACKAGE_BY_SLUG.get(data.get("package_slug", ""))
@@ -1936,15 +2117,26 @@ def validate(data):
         errors["children"] = "That number of children looks unusual."
 
     travel_date = data.get("travel_date", "")
+    parsed_date = None
     if travel_date:
         try:
             parsed = datetime.strptime(travel_date, "%Y-%m-%d").date()
+            parsed_date = parsed
             if parsed < date.today():
                 errors["travel_date"] = "Please choose a date in the future."
         except ValueError:
             errors["travel_date"] = "Please use a valid date."
     elif service in ("package", "sgr", "flight"):
         errors["travel_date"] = "We need a travel date to check availability."
+
+    # A closed property cannot be booked for the dates it shuts, even though the
+    # season calendar covers them.
+    closed = package_closed_on(package, parsed_date) if service == "package" else None
+    if closed:
+        errors["travel_date"] = (
+            f"{package['name']} is closed from {_pretty_date(closed[0])} to "
+            f"{_pretty_date(closed[1])}. Please choose a date outside that window."
+        )
 
     pickup_point = data.get("pickup_point", "").strip()
     if pickup_point not in PICKUP_POINTS:
@@ -1984,8 +2176,17 @@ def validate(data):
         "total_kes": total_kes,
         "total_usd": total_usd,
         "promo_code": promo_code,
+        "origin": origin,
+        "destination": destination,
+        "ticket": ticket,
         "notes": data.get("notes", ""),
     }
+
+    # The chosen seat goes to the desk, priced, so it reads the airline, the fare
+    # and our fee instead of a note saying "flight please". It is a team note,
+    # not the guest's: the guest is shown one all-in price and nothing about how
+    # it is split.
+    values["team_notes"] = ticket_note(service, origin, ticket)
     return values, errors
 
 
@@ -2256,7 +2457,20 @@ def inject_globals():
         "deposit_percent": int(round(DEPOSIT_RATE * 100)),
         "pickup_points": PICKUP_POINTS,
         "room_types": ROOM_TYPES,
+        "ticket_places": ticket_desk.PLACES,
     }
+
+
+@app.template_global()
+def live_code(offer, origin, destination):
+    """The form value for one live offer in the booking panel."""
+    return ticket_desk.live_code(offer, origin, destination)
+
+
+@app.template_global()
+def tickets_airport(code):
+    """Airport name and short code for the fare table."""
+    return ticket_desk.airport(code) or {"name": code, "short": code, "city": "", "note": ""}
 
 
 @app.template_filter("kes")
@@ -2408,6 +2622,7 @@ def render_booking_form(values, errors, package, status=200, engine_quote=None):
             quote_kes=None,
             quote_usd=None,
             engine_quote=engine_quote,
+            ticket=ticket_panel(values),
         ),
         status,
     )
@@ -2436,6 +2651,7 @@ def book():
                         values["residency"],
                         values.get("promo_code"),
                     ),
+                    ticket=ticket_panel({**data, "email": values["email"]}),
                 ),
                 400,
             )
@@ -2546,6 +2762,25 @@ def book():
                 nights=booking_package.get("nights") if booking_package else None,
                 deposit_rate=DEPOSIT_RATE,
             )
+            # A ticket enquiry carries its fare breakdown as a team note only, so
+            # the guest's copy of the booking never shows the margin.
+            if values.get("team_notes"):
+                site_bookings.update(db, reference, team_notes=values["team_notes"])
+            # A hotel booking writes its commission now, with today's percentage
+            # copied onto the row, so a later change cannot rewrite this stay.
+            try:
+                hotel_portal.record_booking(
+                    db,
+                    reference=reference,
+                    variant_code=booking_package.get("variant") if booking_package else None,
+                    engine_quote=engine_quote,
+                    check_in=values["travel_date"] or None,
+                    check_out=(engine_quote or {}).get("stay", {}).get("check_out"),
+                    guest_name=values["full_name"],
+                    guest_phone=values["phone"],
+                )
+            except Exception as exc:  # noqa: BLE001 - never lose a booking over this
+                app.logger.error("Hotel ledger row for %s failed: %s", reference, exc)
             db.commit()
         except pricing.PricingError as exc:
             if db is not None:
@@ -2623,6 +2858,9 @@ def book():
         "pickup_point": request.args.get("pickup_point", ""),
         "room_type": request.args.get("room_type", ""),
         "promo_code": request.args.get("promo_code", "").strip().upper(),
+        "origin": request.args.get("origin", ""),
+        "destination": request.args.get("destination", ""),
+        "ticket": request.args.get("ticket", ""),
         "notes": request.args.get("notes", ""),
     }
     selected = PACKAGE_BY_SLUG.get(package_slug)
@@ -2650,6 +2888,7 @@ def book():
             values["residency"],
             values["promo_code"],
         ),
+        ticket=ticket_panel(values),
     )
 
 
@@ -3546,11 +3785,11 @@ def admin_key_ok(key):
     return bool(key) and hmac.compare_digest(key, ADMIN_KEY)
 
 
-def safe_next(target):
+def safe_next(target, fallback=None):
     """Only follow a path on this site — never an off-site redirect target."""
     target = (target or "").strip()
     if not target.startswith("/") or target.startswith("//"):
-        return url_for("admin")
+        return fallback or url_for("admin")
     return target
 
 
@@ -3849,6 +4088,575 @@ def admin_logout():
     return redirect(url_for("home"), code=303)
 
 
+# --------------------------------------------------------------- hotel partners
+# A hotel signs in here, not at /admin. Nothing in this section reads a hotel id
+# from the browser: it always comes from the session and is re-checked against
+# the database on every request, so a signed-out or suspended hotel cannot keep
+# looking at its old page.
+HOTEL_SESSION_KEY = "hotel_user_id"
+
+
+def current_hotel():
+    """The signed-in hotel account, or None."""
+    user_id = session.get(HOTEL_SESSION_KEY)
+    if not user_id:
+        return None
+    try:
+        user = hotel_portal.by_id(get_db(), user_id)
+    except site_db.StoreUnavailable:
+        return None
+    if user is None or not user["is_active"] or user["hotel_status"] == "suspended":
+        session.pop(HOTEL_SESSION_KEY, None)
+        return None
+    return user
+
+
+def require_hotel():
+    """Send a hotel to its own sign-in page if it is not signed in."""
+    if current_hotel() is not None:
+        return None
+    return redirect(url_for("partner_login", next=request.path), code=303)
+
+
+def _send_hotel_invite(hotel, link):
+    """Email the invite link. Returns True when it was handed to the server."""
+    settings = smtp_settings()
+    subject = f"Your XpressTours hotel account — {hotel['name']}"
+    text = "\n".join(
+        [
+            f"Hello {hotel['contact_name'] or hotel['name']},",
+            "",
+            "XpressTours has set up a hotel account for you. It shows only your",
+            "own arrivals, the commission on each stay, and your weekly statement.",
+            "",
+            "Set your password here (the link works once and expires in 7 days):",
+            link,
+            "",
+            f"Your agreed commission is {float(hotel['commission_pct']) * 100:g}% of the",
+            "accommodation on each booking. Guests pay XpressTours; we remit the rest",
+            "after the stay, on the weekly statement.",
+            "",
+            "If you were not expecting this, reply to this email and we will close it.",
+            "",
+            "XpressTours",
+        ]
+    )
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = hotel["contact_email"]
+    message.set_content(text)
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - the link is shown on screen anyway
+        app.logger.warning("Hotel invite to %s failed: %s", hotel["contact_email"], exc)
+        return False
+    app.logger.info("Hotel invite emailed to %s", hotel["contact_email"])
+    return True
+
+
+@app.route("/partners/login", methods=["GET", "POST"])
+def partner_login():
+    """Email and password for a hotel account."""
+    target = safe_next(request.values.get("next"), url_for("partner_home"))
+    if target.startswith("/admin"):
+        target = url_for("partner_home")
+    if current_hotel() is not None:
+        return redirect(target, code=303)
+
+    error = None
+    if request.method == "POST":
+        db = get_db()
+        email = (request.form.get("email") or "").strip()
+        password = request.form.get("password") or ""
+        wait = hotel_portal.lock_minutes(db, email)
+        if wait:
+            db.commit()
+            error = (
+                "Too many wrong passwords from this account. Try again in about "
+                f"{wait} minute{'s' if wait != 1 else ''}."
+            )
+            return render_template("partner_login.html", error=error, next=target), 429
+
+        user = hotel_portal.authenticate(db, email, password)
+        if user is not None and not user["is_active"]:
+            db.commit()
+            error = "This account has been closed. Call the office and we will reopen it."
+        elif user is not None and user["hotel_status"] == "suspended":
+            db.commit()
+            error = "This hotel account is paused. Call the office to sort it out."
+        elif user is not None:
+            hotel_portal.forget_failures(db, email)
+            db.commit()
+            session[HOTEL_SESSION_KEY] = str(user["id"])
+            session.permanent = True
+            return redirect(target, code=303)
+        else:
+            hotel_portal.note_failure(db, email)
+            db.commit()
+            error = "That email and password do not match an account."
+        return render_template("partner_login.html", error=error, next=target), 401
+
+    return render_template("partner_login.html", error=None, next=target)
+
+
+@app.route("/partners/logout", methods=["POST"])
+def partner_logout():
+    session.pop(HOTEL_SESSION_KEY, None)
+    return redirect(url_for("partner_login"), code=303)
+
+
+@app.route("/partners/join/<token>", methods=["GET", "POST"])
+def partner_join(token):
+    """Set the password from an invite link, then sign in."""
+    db = get_db()
+    user = hotel_portal.by_invite(db, token)
+    db.commit()
+    if user is None:
+        return (
+            render_template(
+                "partner_join.html",
+                user=None,
+                error="That link has expired or has already been used. Ask us for a new one.",
+            ),
+            410,
+        )
+
+    error = None
+    if request.method == "POST":
+        full_name = (request.form.get("full_name") or "").strip()
+        password = request.form.get("password") or ""
+        again = request.form.get("password_again") or ""
+        problem = hotel_portal.password_problem(password)
+        if len(full_name) < 2:
+            error = "Please give the name we should use when we write to you."
+        elif problem:
+            error = problem
+        elif password != again:
+            error = "The two passwords do not match."
+        else:
+            member = hotel_portal.accept_invite(db, token, full_name, password)
+            db.commit()
+            if member is None:
+                error = "That link has just expired. Ask us for a new one."
+            else:
+                session[HOTEL_SESSION_KEY] = str(member["id"])
+                session.permanent = True
+                app.logger.info("Hotel %s set its password", user["hotel_name"])
+                return redirect(url_for("partner_home"), code=303)
+        return render_template("partner_join.html", user=user, error=error), 400
+
+    return render_template("partner_join.html", user=user, error=None)
+
+
+@app.route("/partners")
+def partner_home():
+    denied = require_hotel()
+    if denied is not None:
+        return denied
+    user = current_hotel()
+    db = get_db()
+    totals = hotel_portal.totals_for(db, user["hotel_id"])
+    if HOTEL_PORTAL_BOOKINGS_ENABLED:
+        nights = hotel_portal.arrivals(db, user["hotel_id"], days=21)
+        recent = hotel_portal.stays(db, user["hotel_id"], limit=15)
+        weeks = hotel_portal.statement_weeks(db, user["hotel_id"], limit=6)
+    else:
+        # Not launched: nothing about guests or money is read, let alone shown.
+        nights, recent, weeks = [], [], []
+    db.commit()
+    return render_template(
+        "partner.html",
+        hotel=user,
+        totals=totals,
+        arrivals=nights,
+        recent=recent,
+        weeks=weeks,
+        show_bookings=HOTEL_PORTAL_BOOKINGS_ENABLED,
+        week_label=hotel_portal.week_label,
+        money=hotel_portal.money,
+    )
+
+
+@app.route("/partners/statement/<week>")
+def partner_statement(week):
+    denied = require_hotel()
+    if denied is not None:
+        return denied
+    if not HOTEL_PORTAL_BOOKINGS_ENABLED:
+        # A saved or emailed link must not open a statement before launch.
+        return redirect(url_for("partner_home"), code=303)
+    day = valid_date(week)
+    if day is None:
+        abort(404)
+    user = current_hotel()
+    db = get_db()
+    rows = hotel_portal.statement(db, user["hotel_id"], day)
+    db.commit()
+    if not rows:
+        abort(404)
+    gross = sum(int(row["gross_minor"]) for row in rows if row["status"] != "void")
+    commission = sum(int(row["commission_minor"]) for row in rows if row["status"] != "void")
+    net = sum(int(row["net_minor"]) for row in rows if row["status"] != "void")
+    return render_template(
+        "partner_statement.html",
+        hotel=user,
+        rows=rows,
+        week=day,
+        label=hotel_portal.week_label(day),
+        gross=gross,
+        commission=commission,
+        net=net,
+        money=hotel_portal.money,
+    )
+
+
+def _shillings(value):
+    """A price a hotel typed, as minor units. None when it is not a figure."""
+    text = str(value or "").replace(",", "").replace(" ", "").strip()
+    if not text:
+        return None
+    try:
+        amount = float(text)
+    except ValueError:
+        return None
+    if amount <= 0 or amount > 100_000_000:
+        return None
+    return int(round(amount * 100))
+
+
+@app.route("/partners/offers", methods=["GET", "POST"])
+def partner_offers():
+    """Where a hotel posts what it offers, its own rate, and its photos.
+
+    The hotel never types the guest price. It gives the rate it must receive and
+    the website adds our commission on top, so the price the guest sees always
+    has the commission inside it.
+    """
+    denied = require_hotel()
+    if denied is not None:
+        return denied
+    hotel = current_hotel()
+    db = get_db()
+    error = None
+
+    if request.method == "POST":
+        action = (request.form.get("action") or "offer").strip()
+        if action == "photo":
+            try:
+                hotel_portal.add_photo(
+                    db,
+                    hotel["hotel_id"],
+                    request.files.get("image"),
+                    offer_id=(request.form.get("offer_id") or "").strip(),
+                    caption=request.form.get("caption") or "",
+                )
+                db.commit()
+                return redirect(url_for("partner_offers", saved="photo"), code=303)
+            except photos.PhotoError as exc:
+                db.rollback()
+                error = str(exc)
+        else:
+            net = _shillings(request.form.get("net"))
+            if net is None:
+                db.rollback()
+                error = "Give the rate you must receive per night, in figures."
+            else:
+                saved = hotel_portal.save_offer(
+                    db,
+                    hotel["hotel_id"],
+                    offer_id=(request.form.get("offer_id") or "").strip() or None,
+                    title=request.form.get("title") or "",
+                    room_type=request.form.get("room_type") or "",
+                    description=request.form.get("description") or "",
+                    includes=request.form.get("includes") or "",
+                    sleeps=request.form.get("sleeps") or 2,
+                    net_minor=net,
+                    currency=request.form.get("currency") or "KES",
+                    is_active=bool(request.form.get("is_active")),
+                )
+                if saved is None:
+                    db.rollback()
+                    error = "Give the room a name, so guests know what it is."
+                else:
+                    db.commit()
+                    return redirect(url_for("partner_offers", saved="offer"), code=303)
+
+    listing = hotel_portal.offers(db, hotel["hotel_id"])
+    gallery = hotel_portal.photos(db, hotel["hotel_id"])
+    editing = None
+    wanted = (request.args.get("edit") or "").strip()
+    if wanted:
+        editing = hotel_portal.offer(db, hotel["hotel_id"], wanted)
+    db.commit()
+    return render_template(
+        "partner_offers.html",
+        hotel=hotel,
+        offers=listing,
+        photos=gallery,
+        editing=editing,
+        error=error,
+        saved=request.args.get("saved") or "",
+        money=hotel_portal.money,
+        client_price=hotel_portal.client_price,
+    )
+
+
+@app.route("/partners/offers/<offer_id>/visibility", methods=["POST"])
+def partner_offer_visibility(offer_id):
+    """Show or hide an offer on the website."""
+    denied = require_hotel()
+    if denied is not None:
+        return denied
+    hotel = current_hotel()
+    db = get_db()
+    visible = (request.form.get("visible") or "") == "1"
+    if not hotel_portal.set_offer_visible(db, hotel["hotel_id"], offer_id, visible):
+        db.rollback()
+        abort(404)
+    db.commit()
+    return redirect(url_for("partner_offers"), code=303)
+
+
+@app.route("/partners/offers/<offer_id>/delete", methods=["POST"])
+def partner_offer_delete(offer_id):
+    denied = require_hotel()
+    if denied is not None:
+        return denied
+    hotel = current_hotel()
+    db = get_db()
+    if not hotel_portal.delete_offer(db, hotel["hotel_id"], offer_id):
+        db.rollback()
+        abort(404)
+    db.commit()
+    return redirect(url_for("partner_offers"), code=303)
+
+
+@app.route("/partners/photos/<photo_id>/delete", methods=["POST"])
+def partner_photo_delete(photo_id):
+    denied = require_hotel()
+    if denied is not None:
+        return denied
+    hotel = current_hotel()
+    db = get_db()
+    if hotel_portal.delete_photo(db, hotel["hotel_id"], photo_id) is None:
+        db.rollback()
+        abort(404)
+    db.commit()
+    return redirect(url_for("partner_offers"), code=303)
+
+
+@app.route("/stays")
+def hotel_stays():
+    """Rooms our hotel partners have posted, at the price the guest pays."""
+    offers = []
+    try:
+        db = get_db()
+        offers = hotel_portal.public_offers(db)
+        db.commit()
+    except site_db.StoreUnavailable:
+        app.logger.warning("Hotel offers unavailable")
+    return render_template("stays.html", offers=offers, money=hotel_portal.money)
+
+
+@app.route("/admin/hotels", methods=["GET", "POST"])
+def admin_hotels():
+    """The hotel list, and where a new hotel account is created."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    db = get_db()
+    error = None
+    invite_link = None
+
+    if request.method == "POST":
+        if not can("team.manage"):
+            abort(403)
+        name = (request.form.get("name") or "").strip()
+        email = (request.form.get("contact_email") or "").strip()
+        problem = hotel_portal.email_problem(hotel_portal.tidy_email(email))
+        tier = (request.form.get("tier") or "standard").strip()
+        try:
+            typed = float(request.form.get("commission_pct") or "")
+        except ValueError:
+            typed = None
+        # The tier is the percentage: Premium stores 15 even if the number box
+        # was left showing Standard's 12.
+        pct = hotel_portal.percentage_for(tier, typed) / 100
+        if len(name) < 2:
+            error = "Give the hotel its name as guests see it."
+        elif problem:
+            error = problem
+        elif not 0 <= pct <= 0.5:
+            error = "The percentage must be between 0 and 50."
+        else:
+            try:
+                hotel = hotel_portal.create_partner(
+                    db,
+                    name=name,
+                    contact_email=email,
+                    area=(request.form.get("area") or "").strip(),
+                    contact_name=(request.form.get("contact_name") or "").strip(),
+                    phone=(request.form.get("phone") or "").strip(),
+                    commission_pct=pct,
+                    tier=tier if tier in hotel_portal.TIERS else "standard",
+                )
+                raw = hotel_portal.invite(db, hotel["id"])
+                db.commit()
+            except site_db.DatabaseError as exc:
+                db.rollback()
+                error = (
+                    "A hotel with that email already exists."
+                    if "duplicate" in str(exc).lower()
+                    else "The hotel could not be saved just now."
+                )
+            else:
+                if raw:
+                    invite_link = url_for("partner_join", token=raw, _external=True)
+                    _send_hotel_invite(hotel, invite_link)
+                return redirect(url_for("admin_hotel", hotel_id=hotel["id"]), code=303)
+
+    partners = hotel_portal.list_partners(db)
+    db.commit()
+    return render_template(
+        "admin_hotels.html",
+        partners=partners,
+        error=error,
+        invite_link=invite_link,
+        tiers=hotel_portal.TIERS,
+    )
+
+
+@app.route("/admin/hotels/<hotel_id>", methods=["GET", "POST"])
+def admin_hotel(hotel_id):
+    """One hotel: its terms, its login, its trips, and paying its weeks."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    db = get_db()
+    hotel = hotel_portal.get(db, hotel_id)
+    if hotel is None:
+        db.commit()
+        abort(404)
+
+    error = None
+    invite_link = None
+    notice = None
+    if request.method == "POST":
+        if not can("team.manage"):
+            abort(403)
+        action = request.form.get("action") or "save"
+        if action == "invite":
+            raw = hotel_portal.invite(db, hotel_id)
+            db.commit()
+            if raw:
+                invite_link = url_for("partner_join", token=raw, _external=True)
+                _send_hotel_invite(hotel, invite_link)
+                notice = "Invite link created. It expires in 7 days and works once."
+        elif action == "backfill":
+            written = hotel_portal.backfill(db, hotel_id)
+            db.commit()
+            notice = f"{written} existing booking(s) priced into the hotel ledger."
+        elif action in ("void_stay", "restore_stay"):
+            result = hotel_portal.set_stay_status(
+                db,
+                hotel_id,
+                (request.form.get("stay_id") or "").strip(),
+                "void" if action == "void_stay" else "due",
+                reason=(request.form.get("reason") or "").strip()
+                or "cancelled or refunded",
+            )
+            if result is None:
+                db.rollback()
+                error = "That stay is not this hotel's, or has gone."
+            elif result.get("blocked"):
+                db.rollback()
+                error = (
+                    "That week has already been paid out. Voiding it here would hide "
+                    "money that has left the account — settle it with the hotel instead."
+                )
+            else:
+                db.commit()
+                notice = (
+                    "Stay voided — it is no longer owed."
+                    if action == "void_stay"
+                    else "Stay put back — it is owed again."
+                )
+        elif action == "mark_paid":
+            week = valid_date(request.form.get("week"))
+            if week is None:
+                error = "Pick the week you paid."
+            else:
+                changed = hotel_portal.mark_paid(
+                    db, hotel_id, week, request.form.get("payout_reference") or ""
+                )
+                db.commit()
+                notice = f"{changed} stay(s) marked paid for the week of {week}."
+        else:
+            tier = (request.form.get("tier") or hotel["tier"]).strip()
+            try:
+                typed = float(request.form.get("commission_pct") or "")
+            except ValueError:
+                typed = None
+            # Same rule as the create form: the tier decides the percentage.
+            pct = hotel_portal.percentage_for(tier, typed) / 100
+            status = request.form.get("status") or "invited"
+            hotel_portal.update_partner(
+                db,
+                hotel_id,
+                name=(request.form.get("name") or hotel["name"]).strip(),
+                area=(request.form.get("area") or "").strip(),
+                contact_name=(request.form.get("contact_name") or "").strip(),
+                contact_email=(request.form.get("contact_email") or hotel["contact_email"]).strip(),
+                phone=(request.form.get("phone") or "").strip(),
+                commission_pct=max(0.0, min(pct, 0.5)),
+                tier=tier if tier in hotel_portal.TIERS else hotel["tier"],
+                status=status if status in hotel_portal.STATUSES else hotel["status"],
+                notes=(request.form.get("notes") or "").strip(),
+            )
+            codes = request.form.getlist("variants")
+            hotel_portal.set_variants(db, hotel_id, codes)
+            db.commit()
+            notice = "Saved."
+
+        hotel = hotel_portal.get(db, hotel_id)
+
+    trips = hotel_portal.variants(db, hotel_id)
+    rows = hotel_portal.stays(db, hotel_id, limit=200)
+    weeks = hotel_portal.statement_weeks(db, hotel_id, limit=26)
+    login = db.execute(
+        "SELECT email, password_hash IS NOT NULL AS ready, last_login_at "
+        "FROM hotel_user WHERE hotel_id = ? ORDER BY created_at LIMIT 1",
+        (hotel_id,),
+    ).fetchone()
+    db.commit()
+    return render_template(
+        "admin_hotel.html",
+        hotel=hotel,
+        trips=trips,
+        rows=rows,
+        weeks=weeks,
+        login=login,
+        error=error,
+        notice=notice,
+        invite_link=invite_link,
+        tiers=hotel_portal.TIERS,
+        statuses=hotel_portal.STATUSES,
+        packages=PACKAGES,
+        week_label=hotel_portal.week_label,
+        money=hotel_portal.money,
+    )
+
+
 def valid_date(value):
     """Accept only a real YYYY-MM-DD date, otherwise ignore the filter."""
     value = (value or "").strip()
@@ -4012,6 +4820,29 @@ def admin_update():
     if status in ("cancelled", "no_response"):
         changes["reminder_sent"] = True
     site_bookings.update(db, reference, **changes)
+
+    # The hotel ledger follows the booking. A cancelled trip is not a stay, so
+    # its row is voided and drops out of what we owe; if the team puts a
+    # booking back, the automatic void is undone. A stay already paid out is
+    # never touched here.
+    if status == "cancelled" and booking["status"] != "cancelled":
+        voided = hotel_portal.void_for_booking(db, reference, "cancelled")
+        if voided["voided"]:
+            app.logger.info(
+                "Cancelled %s voided %s hotel stay(s)", reference, voided["voided"]
+            )
+        if voided["kept_paid"]:
+            app.logger.warning(
+                "Cancelled %s had %s hotel stay(s) already paid out",
+                reference, voided["kept_paid"],
+            )
+    elif booking["status"] == "cancelled" and status != "cancelled":
+        restored = hotel_portal.restore_for_booking(db, reference)
+        if restored:
+            app.logger.info(
+                "Reinstated %s brought back %s hotel stay(s)", reference, restored
+            )
+
     db.commit()
 
     # Keep whatever filters were on screen when the save was pressed.
@@ -5013,6 +5844,7 @@ GOOGLE_SITE_VERIFICATION = os.environ.get("GOOGLE_SITE_VERIFICATION", "").strip(
 # Behind the team password, or tied to one guest's own booking: never indexed.
 PRIVATE_PATH_PREFIXES = (
     "/admin",
+    "/partners",
     "/booking/",
     "/pay/",
     "/payments/",
@@ -5028,6 +5860,7 @@ PUBLIC_ENDPOINTS = (
     "flights",
     "sgr",
     "book",
+    "hotel_stays",
     "privacy",
     "refund_policy",
     "terms",

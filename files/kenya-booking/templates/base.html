@@ -32,6 +32,7 @@
         <a href="{{ url_for('home') }}#destinations">Destinations</a>
         <a href="{{ url_for('home', short=1) }}#destinations">Staycations</a>
         <a href="{{ url_for('home') }}#occasions">Occasions</a>
+        <a href="{{ url_for('hotel_stays') }}">Places to stay</a>
         <a href="{{ url_for('tickets') }}">Flights &amp; SGR</a>
         <a href="{{ url_for('home') }}#how">How it works</a>
       </nav>
@@ -60,6 +61,7 @@
         <ul class="plain">
           <li><a href="{{ url_for('home') }}#destinations">Destinations</a></li>
           <li><a href="{{ url_for('home') }}#occasions">Occasions</a></li>
+          <li><a href="{{ url_for('hotel_stays') }}">Places to stay</a></li>
           <li><a href="{{ url_for('flights') }}">International flight times</a></li>
           <li><a href="{{ url_for('sgr') }}">SGR train times</a></li>
           <li><a href="{{ url_for('transport_page') }}">Getting around &amp; transfers</a></li>
@@ -86,6 +88,7 @@
         <a href="{{ url_for('refund_policy') }}">Refund &amp; cancellation policy</a> ·
         <a href="{{ url_for('terms') }}">Terms of service</a> ·
         <a href="{{ url_for('admin') }}">Team login</a>
+        <a href="{{ url_for('partner_login') }}">Hotel login</a>
       </p>
     </div>
   </footer>
@@ -114,6 +117,24 @@
       });
       document.addEventListener('click', function (event) {
         if (!header.contains(event.target)) setOpen(false);
+      });
+    })();
+  </script>
+
+  <script>
+    // A hotel's tier and its percentage are one choice: the tier labels are the
+    // percentage (Standard 12%, Premium placement 15%), so picking a tier moves
+    // the number box to match instead of leaving the old figure sitting there.
+    (function () {
+      var rates = { standard: 12, premium: 15 };
+      document.querySelectorAll('select[name="tier"]').forEach(function (select) {
+        var form = select.form;
+        var pct = form && form.querySelector('input[name="commission_pct"]');
+        if (!pct) return;
+        select.addEventListener('change', function () {
+          if (rates[select.value] === undefined) return;
+          pct.value = rates[select.value];
+        });
       });
     })();
   </script>

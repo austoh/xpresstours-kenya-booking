@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% block title %}{{ hotel.name }} · Hotel partner{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Hotel partners</p>
+    <h1 class="h2">{{ hotel.name }}</h1>
+    <p class="muted">{{ hotel.area or '—' }} · {{ hotel.contact_email }} · {{ hotel.phone or 'no phone' }}</p>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
+    {% if invite_link %}
+    <div class="card">
+      <h2 class="h3">Invite link</h2>
+      <p class="muted">Works once, expires in seven days. Sending a new one cancels any password they had set.</p>
+      <p><a href="{{ invite_link }}">{{ invite_link }}</a></p>
+    </div>
+    {% endif %}
+
+    <div class="card">
+      <h2 class="h3">Login</h2>
+      {% if login and login.ready %}
+      <p>Password set{% if login.last_login_at %} · last signed in {{ login.last_login_at.strftime('%d %b %Y, %H:%M') }}{% endif %} as {{ login.email }}.</p>
+      {% elif login %}
+      <p>Invite sent to {{ login.email }}, password not set yet.</p>
+      {% else %}
+      <p>No login created yet.</p>
+      {% endif %}
+      <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+        <input type="hidden" name="action" value="invite">
+        <button class="btn btn-small" type="submit">{% if login %}Send a new invite (resets password){% else %}Create login and invite{% endif %}</button>
+      </form>
+    </div>
+
+    <h2 class="h3">Terms</h2>
+    <form class="admin-filters" method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+      <input type="hidden" name="action" value="save">
+      <div class="field grow"><label for="name">Name</label><input type="text" id="name" name="name" value="{{ hotel.name }}"></div>
+      <div class="field grow"><label for="area">Area</label><input type="text" id="area" name="area" value="{{ hotel.area }}"></div>
+      <div class="field grow"><label for="contact_name">Contact person</label><input type="text" id="contact_name" name="contact_name" value="{{ hotel.contact_name }}"></div>
+      <div class="field grow"><label for="contact_email">Email (login)</label><input type="email" id="contact_email" name="contact_email" value="{{ hotel.contact_email }}"></div>
+      <div class="field grow"><label for="phone">Phone</label><input type="text" id="phone" name="phone" value="{{ hotel.phone }}"></div>
+      <div class="field"><label for="commission_pct">Commission %</label>
+        <input type="number" id="commission_pct" name="commission_pct" value="{{ '%.2f'|format(hotel.commission_pct * 100) }}" min="0" max="50" step="0.25">
+      </div>
+      <div class="field"><label for="tier">Tier</label>
+        <select id="tier" name="tier">
+          {% for key, label in tiers.items() %}
+          <option value="{{ key }}"{% if key == hotel.tier %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field"><label for="status">Status</label>
+        <select id="status" name="status">
+          {% for key, label in statuses.items() %}
+          <option value="{{ key }}"{% if key == hotel.status %} selected{% endif %}>{{ label }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn" type="submit">Save terms</button>
+    </form>
+    <p class="fineprint">Changing the percentage affects new bookings only — every stay keeps the percentage it was booked under.</p>
+
+    <h2 class="h3">Trips that sleep here</h2>
+    <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+      <input type="hidden" name="action" value="save">
+      <input type="hidden" name="name" value="{{ hotel.name }}">
+      <input type="hidden" name="area" value="{{ hotel.area }}">
+      <input type="hidden" name="contact_name" value="{{ hotel.contact_name }}">
+      <input type="hidden" name="contact_email" value="{{ hotel.contact_email }}">
+      <input type="hidden" name="phone" value="{{ hotel.phone }}">
+      <input type="hidden" name="commission_pct" value="{{ '%.2f'|format(hotel.commission_pct * 100) }}">
+      <input type="hidden" name="tier" value="{{ hotel.tier }}">
+      <input type="hidden" name="status" value="{{ hotel.status }}">
+      <div class="card">
+        {% for package in packages %}
+        <label style="display:block">
+          <input type="checkbox" name="variants" value="{{ package.variant }}"{% if package.variant in trips %} checked{% endif %}>
+          {{ package.name }} <span class="muted">({{ package.variant }})</span>
+        </label>
+        {% endfor %}
+      </div>
+      <button class="btn btn-small" type="submit">Save trips</button>
+    </form>
+    <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+      <input type="hidden" name="action" value="backfill">
+      <button class="btn btn-small btn-ghost" type="submit">Price in existing bookings for these trips</button>
+    </form>
+
+    <h2 class="h3">Weeks and payouts</h2>
+    {% if weeks %}
+    <table class="admin-table">
+      <thead><tr><th>Week</th><th>Stays</th><th>Gross</th><th>Commission</th><th>Net</th><th>Due</th><th>Mark paid</th></tr></thead>
+      <tbody>
+        {% for week in weeks %}
+        <tr>
+          <td>{{ week_label(week.week_start) }}</td>
+          <td>{{ week.stays }}</td>
+          <td>{{ week.currency or 'KES' }} {{ '{:,.0f}'.format(money(week.gross_minor)) }}</td>
+          <td>{{ week.currency or 'KES' }} {{ '{:,.0f}'.format(money(week.commission_minor)) }}</td>
+          <td>{{ week.currency or 'KES' }} {{ '{:,.0f}'.format(money(week.net_minor)) }}</td>
+          <td>{{ week.due }}</td>
+          <td>
+            <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+              <input type="hidden" name="action" value="mark_paid">
+              <input type="hidden" name="week" value="{{ week.week_start.isoformat() }}">
+              <input type="text" name="payout_reference" placeholder="M-Pesa / bank ref" style="max-width:160px">
+              <button class="btn btn-small btn-ghost" type="submit">Paid</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No stays yet.</p>
+    {% endif %}
+
+    <h2 class="h3">Stays</h2>
+    {% if rows %}
+    <table class="admin-table">
+      <thead><tr><th>Reference</th><th>Guest</th><th>Check-in</th><th>Check-out</th><th>Gross</th><th>%</th><th>Commission</th><th>Net</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+        {% for stay in rows %}
+        <tr>
+          <td>{{ stay.reference }}</td>
+          <td>{{ stay.guest_name or '—' }}<br><span class="muted">{{ stay.guest_phone or '' }}</span></td>
+          <td>{{ stay.check_in.strftime('%d %b %Y') if stay.check_in else '—' }}</td>
+          <td>{{ stay.check_out.strftime('%d %b %Y') if stay.check_out else '—' }}</td>
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.gross_minor)) }}</td>
+          <td>{{ '%.1f'|format(stay.commission_pct * 100) }}%</td>
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.commission_minor)) }}</td>
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.net_minor)) }}</td>
+          <td>{{ stay.status }}{% if stay.payout_reference %} · {{ stay.payout_reference }}{% endif %}
+            {% if stay.status == 'void' and stay.void_reason %}<br><span class="muted">{{ stay.void_reason }}</span>{% endif %}
+          </td>
+          <td>
+            {% if stay.status == 'due' %}
+            <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+              <input type="hidden" name="action" value="void_stay">
+              <input type="hidden" name="stay_id" value="{{ stay.id }}">
+              <input type="hidden" name="reason" value="cancelled or refunded">
+              <button class="btn btn-small btn-ghost" type="submit">Void — do not pay</button>
+            </form>
+            {% elif stay.status == 'void' %}
+            <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+              <input type="hidden" name="action" value="restore_stay">
+              <input type="hidden" name="stay_id" value="{{ stay.id }}">
+              <button class="btn btn-small btn-ghost" type="submit">Put back</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No stays yet. A booking of a trip ticked above writes its commission here automatically.</p>
+    {% endif %}
+    <p class="fineprint">Cancelling a booking voids its stay automatically, so it stops being owed. Use “Void — do not pay”
+      when you refund a guest without cancelling the booking in the pipeline. A stay already marked paid is never voided:
+      settle that with the hotel directly.</p>
+
+    <a class="btn btn-small btn-ghost" href="{{ url_for('admin_hotels') }}">Back to hotels</a>
+  </div>
+</section>
+{% endblock %}

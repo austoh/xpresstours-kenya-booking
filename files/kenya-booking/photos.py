@@ -89,13 +89,13 @@ def sniff_mime(head: bytes) -> str | None:
     return None
 
 
-def save(conn, upload, *, package_slug: str, caption: str = "", alt_text: str = "") -> dict:
-    """Store one uploaded photo and record it. Returns the new row.
+def store(upload) -> dict:
+    """Check one uploaded image and write it to the uploads folder.
 
     Raises ``PhotoError`` before writing anything if the file is missing, too
-    big, or not one of the three image types. The file is written first; if the
-    database insert then fails the caller's rollback leaves the file orphaned,
-    so it is removed here on the way out.
+    big, or not one of the three image types. Returns the storage key, the MIME
+    type and the size; the caller records the row. Shared with the hotel portal,
+    so a hotel's photos are checked exactly like the team's.
     """
     if upload is None or not (upload.filename or "").strip():
         raise PhotoError("Choose an image to upload.")
@@ -126,28 +126,53 @@ def save(conn, upload, *, package_slug: str, caption: str = "", alt_text: str = 
     with open(path, "wb") as handle:
         handle.write(data)
 
+    return {
+        "storage_key": f"{UPLOAD_SUBDIR}/{name}",
+        "path": path,
+        "mime_type": mime,
+        "byte_size": len(data),
+    }
+
+
+def discard(stored: dict | None) -> None:
+    """Remove a file written by ``store`` when its row could not be saved."""
+    path = (stored or {}).get("path")
+    if not path:
+        return
+    try:
+        os.remove(path)
+    except OSError:  # pragma: no cover - the file is already gone
+        pass
+
+
+def save(conn, upload, *, package_slug: str, caption: str = "", alt_text: str = "") -> dict:
+    """Store one uploaded photo and record it. Returns the new row.
+
+    Raises ``PhotoError`` before writing anything if the file is missing, too
+    big, or not one of the three image types. The file is written first; if the
+    database insert then fails the caller's rollback leaves the file orphaned,
+    so it is removed here on the way out.
+    """
+    stored = store(upload)
+
     caption = (caption or "").strip()
     alt_text = (alt_text or "").strip() or caption or "Photo from XpressTours"
-    storage_key = f"{UPLOAD_SUBDIR}/{name}"
 
     try:
         row = conn.execute(
             _INSERT,
             (
-                storage_key,
-                mime,
+                stored["storage_key"],
+                stored["mime_type"],
                 alt_text,
                 caption or None,
-                len(data),
+                stored["byte_size"],
                 package_slug,
                 _next_sort_order(conn, package_slug),
             ),
         ).fetchone()
     except Exception:
-        try:
-            os.remove(path)
-        except OSError:  # pragma: no cover - the file is already gone
-            pass
+        discard(stored)
         raise
 
     return row

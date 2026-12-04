@@ -25,5 +25,10 @@ PROJECT=/path/to/kenya-booking
 # Under gunicorn the in-process loops never start, so this job replaces them.
 5 7 * * * cd $PROJECT && ./.venv/bin/python price_audit.py >> $PROJECT/logs/price-check.log 2>&1 && ./.venv/bin/python price_audit.py --email >> $PROJECT/logs/price-check.log 2>&1
 
+# 06:00 every Monday — close last week's hotel statements and email each hotel
+# its statement plus a running total of what we owe it. Safe to re-run: a week
+# closes once and is emailed once.
+0 6 * * 1 cd $PROJECT && ./.venv/bin/python hotel_statements.py >> $PROJECT/logs/hotel-statements.log 2>&1
+
 # 10:20 daily — pull the CBK USD→KES daily mean (safe to re-run; it skips days it has)
 20 10 * * * cd $PROJECT && ./.venv/bin/python fx_job.py >> $PROJECT/logs/fx.log 2>&1

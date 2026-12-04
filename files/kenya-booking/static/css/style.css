@@ -607,22 +607,51 @@ legend {
   /* The links are out of the row now, so the booking button and the menu
      button travel together at the right-hand end. */
   .nav-cta { margin-left: auto; padding-left: 0.95rem; padding-right: 0.95rem; }
+  /* The links open as a card floating under the header rather than a band
+     welded to it: rounded corners, a soft shadow, and one full-width tap row
+     per link so nothing is a small target on a phone. */
   .nav {
     display: none; order: 0;
-    position: absolute; top: 100%; left: 0; right: 0;
-    margin: 0; padding: 0.3rem 4vw 0.6rem;
-    flex-direction: column; flex-wrap: nowrap; gap: 0;
-    background: var(--cream);
-    border-bottom: 1px solid var(--line);
-    box-shadow: 0 22px 32px -26px rgba(22, 33, 28, 0.55);
+    position: absolute; top: calc(100% + 0.55rem); left: 3vw; right: 3vw;
+    margin: 0; padding: 0.42rem;
+    flex-direction: column; flex-wrap: nowrap; gap: 0; align-items: stretch;
+    background: rgba(255, 253, 248, 0.98);
+    backdrop-filter: blur(14px) saturate(1.1);
+    border: 1px solid rgba(198, 180, 154, 0.5);
+    border-radius: 18px;
+    box-shadow: 0 24px 48px -18px rgba(22, 33, 28, 0.38),
+                0 2px 8px rgba(22, 33, 28, 0.06);
+    max-height: min(72vh, 34rem);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    transform-origin: top center;
+    animation: nav-panel-in 0.18s ease-out;
   }
   .nav.open { display: flex; }
   .nav a {
-    white-space: normal; font-size: 0.98rem;
-    padding: 0.85rem 0; border-top: 1px solid var(--line);
+    position: relative;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
+    white-space: normal; font-size: 0.98rem; font-weight: 500;
+    min-height: 48px; padding: 0.9rem 0.95rem;
+    border-radius: 12px; border-top: 0;
+    color: var(--ink-soft);
+    transition: background 0.14s ease, color 0.14s ease;
   }
-  .nav a:first-child { border-top: 0; }
-  .nav a:hover { color: var(--accent-dark); }
+  /* A hairline between rows, inset so it never cuts through the rounded edges. */
+  .nav a + a::before {
+    content: ""; position: absolute; left: 0.95rem; right: 0.95rem; top: 0;
+    border-top: 1px solid rgba(198, 180, 154, 0.42);
+  }
+  .nav a::after {
+    content: "\203A"; font-size: 1.2rem; line-height: 1; color: #b3a68f;
+    transition: transform 0.14s ease, color 0.14s ease;
+  }
+  .nav a:hover, .nav a:focus-visible {
+    background: rgba(192, 86, 42, 0.08); color: var(--ink); text-decoration: none;
+  }
+  .nav a:hover::after, .nav a:focus-visible::after {
+    transform: translateX(2px); color: var(--accent);
+  }
 }
 
 @media (max-width: 640px) {
@@ -742,6 +771,15 @@ legend {
   animation: spin 0.9s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
+
+/* The phone menu drops in under the header instead of appearing. */
+@keyframes nav-panel-in {
+  from { opacity: 0; transform: translateY(-6px) scale(0.99); }
+  to { opacity: 1; transform: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nav { animation: none; }
+}
 
 .pill {
   display: inline-block; font-size: 0.68rem; font-weight: 700;
@@ -1187,3 +1225,92 @@ legend {
   a { color: inherit; text-decoration: none; }
   .card, .admin-table, .sheet { box-shadow: none; }
 }
+
+/* --------------------------------------------------- flights & train picker
+   The booking form asks where the guest is, names the nearest airport, then
+   lists each seat we can sell with the carrier's fare, our fee and the total.
+   One row per option so the price columns line up down the table. */
+.ticket-block[hidden] { display: none; }
+
+.ticket-panel {
+  margin-top: 1rem;
+  padding: 1.1rem 1.2rem 0.4rem;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--shadow-soft);
+}
+
+.ticket-port { display: flex; flex-direction: column; gap: 0.28rem; margin: 0; }
+.ticket-eyebrow {
+  font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--accent); font-weight: 600;
+}
+.ticket-port strong { font-size: 1.02rem; }
+.ticket-port .muted { color: var(--ink-soft); font-size: 0.88rem; line-height: 1.5; }
+
+.fare-table { margin-top: 0.9rem; border-top: 1px solid var(--line); }
+.fare-head, .fare-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 0.42fr;
+  gap: 0.6rem;
+  align-items: center;
+}
+.fare-head span:last-child { text-align: right; }
+.fare-head {
+  padding: 0.5rem 0.2rem;
+  font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em;
+  color: #7b8781; border-bottom: 1px solid var(--line);
+}
+.fare-row {
+  position: relative;
+  padding: 0.72rem 0.2rem;
+  border-bottom: 1px solid rgba(227, 217, 201, 0.75);
+  cursor: pointer;
+}
+.fare-row:hover { background: #fdfaf3; }
+.fare-row input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.fare-row:has(input:checked) {
+  background: #fbf2e6;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.fare-row:focus-within { outline: 2px solid var(--accent); outline-offset: -2px; }
+.fare-who { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+.fare-who small { color: var(--ink-soft); font-size: 0.8rem; line-height: 1.45; }
+.fare-money, .fare-total { font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+.fare-fee { color: var(--ink-soft); }
+.fare-total { font-weight: 600; text-align: right; font-size: 0.95rem; }
+.fare-row em { font-style: normal; color: #8a938d; font-size: 0.82rem; }
+
+@media (max-width: 640px) {
+  .fare-head { display: none; }
+  .fare-table { border-top: 0; }
+  .fare-row { display: flex; flex-wrap: wrap; gap: 0.25rem 0.9rem; padding: 0.8rem 0.2rem; }
+  .fare-who { flex: 1 0 100%; }
+  .fare-money, .fare-total { flex: 0 1 auto; }
+  .fare-money::before, .fare-total::before {
+    content: attr(data-label) " ";
+    display: block;
+    font-size: 0.66rem; letter-spacing: 0.07em; text-transform: uppercase;
+    color: #7b8781; font-weight: 500;
+  }
+}
+
+/* Live airline fares: the same rows as the checked table, but with the seat
+   count and one price, straight from the provider the moment the guest asks. */
+.live-panel {
+  margin-top: 1rem;
+  padding: 0.9rem 1.1rem 0.4rem;
+  background: #f4faf5;
+  border: 1px solid #cfe6d6;
+  border-radius: 16px;
+}
+.live-head,
+.live-panel .fare-row { grid-template-columns: minmax(0, 1fr) 0.3fr 0.42fr; }
+.live-head span:nth-child(2) { text-align: center; }
+.fare-row .fare-money { text-align: center; }
+.live-panel .fare-table { border-top-color: #cfe6d6; }
+.live-panel .fare-row { border-bottom-color: #dcece1; }
+.live-panel .fare-row:hover { background: #eef8f1; }
+.live-panel .fare-row:has(input:checked) { background: #e2f2e8; box-shadow: inset 3px 0 0 #2c7a4b; }
+.live-panel .ticket-eyebrow { color: #1f6b45; }
