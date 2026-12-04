@@ -88,6 +88,12 @@
       <p class="eyebrow">Gallery</p>
       <h2 class="h3">More of {{ package.name }}</h2>
     </div>
+    {% if package.upgrade %}
+    <div class="note">
+      <strong>{{ package.upgrade.title }}</strong>
+      <p>{{ package.upgrade.text }}</p>
+    </div>
+    {% endif %}
     <div class="gallery" id="gallery">
       {% if not hero %}
       <figure class="gallery-item">

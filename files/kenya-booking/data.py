@@ -37,6 +37,20 @@ PACKAGES = [
         ],
         "best_time": "Jul–Oct for the migration · Jan–Mar for big cats and calving",
         "badge": "Most booked",
+        # The price above is a lodge inside the reserve. Kicheche Bush Olare sits
+        # in the conservancy next door and costs more, so it is offered as an
+        # alternative we quote rather than folded into the published figure.
+        "upgrade": {
+            "title": "Prefer a conservancy camp?",
+            "text": (
+                "The price on this page is built on a full-board lodge inside the reserve. "
+                "Kicheche Bush Olare, in the Olare Motorogi Conservancy on the reserve's "
+                "western border, is the premium alternative we can book instead: six tents, "
+                "its own game-viewing vehicles, off-road driving and no day-visitor traffic. "
+                "It costs more than the lodge, so we quote it to your dates — ask us and we "
+                "will price both for you."
+            ),
+        },
     },
     {
         "slug": "maasai-mara-budget",
@@ -639,6 +653,33 @@ GALLERY = {
          "caption": "Balloon safari at first light"},
         {"image": "mara-2.jpg", "alt": "Wildebeest crossing the Mara River",
          "caption": "River crossings, July to October"},
+        # Kicheche Bush Olare — the conservancy camp offered as the upgrade. Its
+        # own camp photography, credited; the frames with guests or staff serving
+        # were left out.
+        {"image": "kicheche-bush-olare-lounge-exterior.jpg",
+         "alt": "Kicheche Bush Olare's lounge deck lit at dusk, looking out over the Olare Motorogi plains",
+         "caption": "Kicheche Bush Olare at dusk — the conservancy camp we can book instead of the lodge",
+         "credit": "Photo: Kicheche Bush Olare"},
+        {"image": "kicheche-bush-olare-lounge.jpg",
+         "alt": "Armchairs, rugs and a drinks table inside Kicheche Bush Olare's lounge and dining tent",
+         "caption": "Bush Olare's lounge and dining tent, open to the plains",
+         "credit": "Photo: Kicheche Bush Olare"},
+        {"image": "kicheche-bush-olare-tent.jpg",
+         "alt": "A double bed in a Kicheche Bush Olare tent, with the conservancy framed by the canvas",
+         "caption": "A Bush Olare tent: canvas on three sides, the conservancy on the fourth",
+         "credit": "Photo: Kicheche Bush Olare"},
+        {"image": "kicheche-bush-olare-twin-tent.jpg",
+         "alt": "Twin beds, woven rugs and a wardrobe in one of Kicheche Bush Olare's tents",
+         "caption": "The twin tent, for two friends or children on their own beds",
+         "credit": "Photo: Kicheche Bush Olare"},
+        {"image": "kicheche-bush-olare-family-suite.jpg",
+         "alt": "The family suite at Kicheche Bush Olare with a double bed and a seating corner",
+         "caption": "The family suite: two bedrooms joined by their own lounge",
+         "credit": "Photo: Kicheche Bush Olare"},
+        {"image": "kicheche-bush-olare-bathroom.jpg",
+         "alt": "The en-suite bathroom behind canvas in a Kicheche Bush Olare tent",
+         "caption": "En-suite bathrooms, hot water and a shower that looks out over the bush",
+         "credit": "Photo: Kicheche Bush Olare"},
     ],
     "diani-mombasa": [
         {"image": "diani-1.jpg", "alt": "Palm trees and loungers on Diani Beach",
