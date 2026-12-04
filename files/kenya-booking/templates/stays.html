@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Where to stay · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Where to stay</p>
+      <h2>Rooms from the places we work with</h2>
+      <p class="lede">The lodges, camps and hotels we book every week, posted by the people who run them. Every rate
+        below is what you pay, per room per night, and it already includes our booking service — there is nothing
+        added at the end.</p>
+    </div>
+
+    {% if offers %}
+    <div class="grid cards">
+      {% for offer in offers %}
+      <article class="card">
+        {% if offer.cover_key %}
+        <div class="card-media">
+          <img src="{{ url_for('static', filename=offer.cover_key) }}" alt="{{ offer.title }} at {{ offer.hotel_name }}"
+               loading="lazy" decoding="async">
+        </div>
+        {% endif %}
+        <div class="card-body">
+          <p class="card-region">{{ offer.hotel_name }}{% if offer.hotel_area %} · {{ offer.hotel_area }}{% endif %}</p>
+          <h3>{{ offer.title }}</h3>
+          {% if offer.room_type %}<p class="fineprint">{{ offer.room_type }} · sleeps {{ offer.sleeps }}</p>{% endif %}
+          <p class="card-copy">{{ offer.description or 'Ask us about this room.' }}</p>
+          {% if offer.includes %}<p class="fineprint">{{ offer.includes }}</p>{% endif %}
+          <div class="price-row">
+            <div>
+              <span class="price-label">Per room, per night</span>
+              <span class="price">{{ offer.currency }} {{ '{:,.0f}'.format(money(offer.client_minor)) }}</span>
+            </div>
+          </div>
+          <div class="card-actions">
+            <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book it</a>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">Nothing posted just yet — send us your dates and we will find the right place for you.</p>
+    <p><a class="btn" href="{{ url_for('book') }}">Plan my trip</a></p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

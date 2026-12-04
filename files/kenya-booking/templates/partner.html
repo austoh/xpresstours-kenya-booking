@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}{{ hotel.hotel_name }} · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Hotel portal</p>
+    <h1 class="h2">{{ hotel.hotel_name }}</h1>
+    <p class="muted">
+      Signed in as {{ hotel.email }} · commission <strong>{{ '%.0f'|format(hotel.commission_pct * 100) }}%</strong>
+      on the accommodation of every booking
+    </p>
+
+    <p class="muted">
+      {% if show_bookings %}<strong>Bookings &amp; statements</strong> ·{% endif %}
+      <a href="{{ url_for('partner_offers') }}">What you offer</a> — post your rooms, your rate and your photos
+    </p>
+
+    {% if show_bookings %}
+    <div class="card">
+      <h2 class="h3">This is your own booking page</h2>
+      <p class="muted">Guests pay us in full; we keep our commission and send you the rest after the stay. Below is every stay booked with you, the commission we keep, and what we owe you.</p>
+    </div>
+    {% endif %}
+
+    {% if not show_bookings %}
+    <div class="card">
+      <h2 class="h3">Your account is open — the rest opens soon</h2>
+      <p class="muted">You can sign in, keep your contact details right, and post the rooms you want us to sell,
+        with your own rate and photographs. Your arrivals, your statements and the money we owe you will appear
+        on this page when we launch them, and we will write to you on the day they do.</p>
+      <p><a class="btn btn-small" href="{{ url_for('partner_offers') }}">Set up what you offer</a></p>
+    </div>
+    {% else %}
+    <table class="admin-table">
+      <tbody>
+        <tr>
+          <th>Owed to you now</th>
+          <td>{{ totals.currency or 'KES' }} {{ '{:,.0f}'.format(money(totals.due_net_minor)) }}</td>
+          <td class="muted">{{ totals.due_stays or 0 }} stay(s) not yet paid out</td>
+        </tr>
+        <tr>
+          <th>Commission to us, all stays</th>
+          <td>{{ totals.currency or 'KES' }} {{ '{:,.0f}'.format(money(totals.commission_minor)) }}</td>
+          <td class="muted">on {{ totals.currency or 'KES' }} {{ '{:,.0f}'.format(money(totals.gross_minor)) }} of accommodation</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2 class="h3">Arriving in the next three weeks</h2>
+    {% if arrivals %}
+    <table class="admin-table">
+      <thead>
+        <tr><th>Check-in</th><th>Check-out</th><th>Guest</th><th>Phone</th><th>Nights</th><th>Reference</th><th>Paid out</th></tr>
+      </thead>
+      <tbody>
+        {% for stay in arrivals %}
+        <tr>
+          <td>{{ stay.check_in.strftime('%d %b') if stay.check_in else '—' }}</td>
+          <td>{{ stay.check_out.strftime('%d %b') if stay.check_out else '—' }}</td>
+          <td>{{ stay.guest_name or '—' }}</td>
+          <td>{{ stay.guest_phone or '—' }}</td>
+          <td>{{ ((stay.check_out - stay.check_in).days) if stay.check_in and stay.check_out else '—' }}</td>
+          <td>{{ stay.reference }}</td>
+          <td>{% if stay.status == 'paid' %}Paid{% else %}Due after check-out{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Nothing booked for the next three weeks.</p>
+    {% endif %}
+
+    <h2 class="h3">Statements</h2>
+    {% if weeks %}
+    <table class="admin-table">
+      <thead>
+        <tr><th>Week</th><th>Stays</th><th>Accommodation</th><th>Commission</th><th>Owed to you</th><th></th></tr>
+      </thead>
+      <tbody>
+        {% for week in weeks %}
+        <tr>
+          <td>{{ week_label(week.week_start) }}</td>
+          <td>{{ week.stays }}</td>
+          <td>{{ week.currency or 'KES' }} {{ '{:,.0f}'.format(money(week.gross_minor)) }}</td>
+          <td>{{ week.currency or 'KES' }} {{ '{:,.0f}'.format(money(week.commission_minor)) }}</td>
+          <td>{{ week.currency or 'KES' }} {{ '{:,.0f}'.format(money(week.net_minor)) }}</td>
+          <td><a href="{{ url_for('partner_statement', week=week.week_start.isoformat()) }}">Open</a></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No statement yet — it appears after your first guest checks out.</p>
+    {% endif %}
+
+    <h2 class="h3">Recent stays</h2>
+    {% if recent %}
+    <table class="admin-table">
+      <thead>
+        <tr><th>Reference</th><th>Guest</th><th>Check-in</th><th>Nights</th><th>Accommodation</th><th>Commission</th><th>Net to you</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for stay in recent %}
+        <tr>
+          <td>{{ stay.reference }}</td>
+          <td>{{ stay.guest_name or '—' }}</td>
+          <td>{{ stay.check_in.strftime('%d %b %Y') if stay.check_in else '—' }}</td>
+          <td>{{ ((stay.check_out - stay.check_in).days) if stay.check_in and stay.check_out else '—' }}</td>
+          {% if stay.status == 'void' %}
+          <td>—</td><td>—</td><td>—</td>
+          <td>The guest cancelled — not paid</td>
+          {% else %}
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.gross_minor)) }}</td>
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.commission_minor)) }}</td>
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.net_minor)) }}</td>
+          <td>{% if stay.status == 'paid' %}Paid{% else %}Due{% endif %}</td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">No bookings yet. When a guest books a trip that stays with you, it appears here straight away.</p>
+    {% endif %}
+
+    <p class="fineprint">
+      You see the guest's name and phone number so you can arrange arrival; you do not see their email address, what they paid in total, or any other hotel's bookings.
+      Commission is charged on the accommodation only — the vehicle, guide and park fees are ours.
+    </p>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('partner_logout') }}">
+      <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

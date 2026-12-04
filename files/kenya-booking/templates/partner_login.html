@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Hotel sign-in · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap center narrow">
+    <p class="eyebrow">Hotel partners</p>
+    <h1 class="h2">Sign in</h1>
+    <p class="muted">Your arrivals, the commission on each stay, and your weekly statement — for your property only.</p>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <form class="admin-filters" method="post" action="{{ url_for('partner_login') }}">
+      <input type="hidden" name="next" value="{{ next }}">
+      <div class="field grow">
+        <label for="email">Email</label>
+        <input type="email" id="email" name="email" autocomplete="username" autofocus required>
+      </div>
+      <div class="field grow">
+        <label for="password">Password</label>
+        <input type="password" id="password" name="password" autocomplete="current-password" required>
+      </div>
+      <button class="btn" type="submit">Sign in</button>
+    </form>
+
+    <p class="fineprint">Accounts are created by XpressTours. You will get an email with a link to set your password — the link works once and expires after seven days. Five wrong passwords in a row rests this account for fifteen minutes.</p>
+    <p class="fineprint">Guests book and pay XpressTours, not the hotel. That is why this page never shows a guest's card, and why refunds come to us rather than to you.</p>
+    <a class="btn btn-ghost" href="{{ url_for('home') }}">Back to site</a>
+  </div>
+</section>
+{% endblock %}

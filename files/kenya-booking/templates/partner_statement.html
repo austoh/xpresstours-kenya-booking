@@ -1,0 +1,54 @@
+{% extends "base.html" %}
+{% block title %}Statement {{ label }} · {{ hotel.hotel_name }}{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Statement</p>
+    <h1 class="h2">{{ hotel.hotel_name }}</h1>
+    <p class="muted">Week of {{ label }} · commission {{ '%.0f'|format(hotel.commission_pct * 100) }}%</p>
+
+    <table class="admin-table">
+      <thead>
+        <tr><th>Reference</th><th>Guest</th><th>Check-in</th><th>Check-out</th><th>Accommodation</th><th>Commission</th><th>Net to you</th><th>Status</th></tr>
+      </thead>
+      <tbody>
+        {% for stay in rows %}
+        <tr>
+          <td>{{ stay.reference }}</td>
+          <td>{{ stay.guest_name or '—' }}</td>
+          <td>{{ stay.check_in.strftime('%d %b %Y') if stay.check_in else '—' }}</td>
+          <td>{{ stay.check_out.strftime('%d %b %Y') if stay.check_out else '—' }}</td>
+          {% if stay.status == 'void' %}
+          <td>—</td><td>—</td><td>—</td>
+          <td>Cancelled or refunded — not paid</td>
+          {% else %}
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.gross_minor)) }}</td>
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.commission_minor)) }}</td>
+          <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.net_minor)) }}</td>
+          <td>
+            {% if stay.status == 'paid' %}Paid{% if stay.payout_reference %} · {{ stay.payout_reference }}{% endif %}
+            {% else %}Due{% endif %}
+          </td>
+          {% endif %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+
+    <table class="admin-table">
+      <tbody>
+        <tr><th>Accommodation, gross</th><td>{{ rows[0].currency }} {{ '{:,.0f}'.format(money(gross)) }}</td></tr>
+        <tr><th>Commission kept by XpressTours</th><td>− {{ rows[0].currency }} {{ '{:,.0f}'.format(money(commission)) }}</td></tr>
+        <tr><th>Net payable to you</th><td><strong>{{ rows[0].currency }} {{ '{:,.0f}'.format(money(net)) }}</strong></td></tr>
+      </tbody>
+    </table>
+
+    <p class="fineprint">
+      Paid after the stay, on the Monday following check-out, within three working days. This statement doubles as the commission invoice for the period.
+      Commission is charged on the accommodation only.
+    </p>
+
+    <a class="btn btn-small btn-ghost" href="{{ url_for('partner_home') }}">Back to your page</a>
+  </div>
+</section>
+{% endblock %}

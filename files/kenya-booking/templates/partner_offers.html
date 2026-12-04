@@ -1,0 +1,175 @@
+{% extends "base.html" %}
+{% block title %}{{ hotel.hotel_name }} · what you offer · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Hotel portal</p>
+    <h1 class="h2">{{ hotel.hotel_name }}</h1>
+    <p class="muted">
+      <a href="{{ url_for('partner_home') }}">Bookings &amp; statements</a> ·
+      <strong>What you offer</strong>
+    </p>
+
+    <div class="card">
+      <h2 class="h3">Your rooms, your words, your photos</h2>
+      <p class="muted">
+        Post each room you want us to sell, the rate you must <em>receive</em> per night, and the photographs and
+        details that go with it. You never type the guest price: we add our
+        {{ '%.0f'|format(hotel.commission_pct * 100) }}% commission on top of your rate, so the price the guest
+        sees on the website already includes it.
+      </p>
+      <p class="muted">
+        For example, a room you post at KES 10,000 shows to the guest as
+        KES {{ '{:,.0f}'.format(money(client_price(1000000, hotel.commission_pct)[0])) }}, and you still receive
+        your KES 10,000 after the stay.
+      </p>
+      <p class="fineprint">Guests pay us in full. We keep the commission and send you your rate on the weekly statement, after the stay.</p>
+    </div>
+
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+    {% if saved == 'offer' %}<p class="muted"><strong>Saved.</strong> Your room is on your page.</p>{% endif %}
+    {% if saved == 'photo' %}<p class="muted"><strong>Photo added.</strong></p>{% endif %}
+
+    <h2 class="h3">What you have posted</h2>
+    {% if offers %}
+    <table class="admin-table">
+      <thead>
+        <tr>
+          <th>Room</th><th>Sleeps</th><th>You receive, per night</th>
+          <th>Guest pays, per night</th><th>On the website</th><th>Photos</th><th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for offer in offers %}
+        <tr>
+          <td>
+            <strong>{{ offer.title }}</strong>
+            {% if offer.room_type %}<br><small>{{ offer.room_type }}</small>{% endif %}
+          </td>
+          <td>{{ offer.sleeps }}</td>
+          <td>{{ offer.currency }} {{ '{:,.0f}'.format(money(offer.net_minor)) }}</td>
+          <td>
+            {{ offer.currency }} {{ '{:,.0f}'.format(money(offer.client_minor)) }}
+            <br><small>includes {{ offer.currency }} {{ '{:,.0f}'.format(money(offer.commission_minor)) }} commission</small>
+          </td>
+          <td>{% if offer.is_active %}Shown{% else %}Hidden{% endif %}</td>
+          <td>{{ offer.photo_count }}</td>
+          <td>
+            <a class="link" href="{{ url_for('partner_offers', edit=offer.id) }}">Edit</a>
+            <form method="post" action="{{ url_for('partner_offer_visibility', offer_id=offer.id) }}" style="display:inline">
+              <input type="hidden" name="visible" value="{{ '0' if offer.is_active else '1' }}">
+              <button class="btn btn-small btn-ghost" type="submit">{{ 'Hide' if offer.is_active else 'Show' }}</button>
+            </form>
+            <form method="post" action="{{ url_for('partner_offer_delete', offer_id=offer.id) }}" style="display:inline"
+                  onsubmit="return confirm('Remove this room from your page? Your photos stay.')">
+              <button class="btn btn-small btn-ghost" type="submit">Remove</button>
+            </form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    {% else %}
+    <p class="muted">Nothing posted yet. Add your first room below and it appears on our website once it is saved.</p>
+    {% endif %}
+
+    <h2 class="h3">{% if editing %}Edit “{{ editing.title }}”{% else %}Add a room{% endif %}</h2>
+    <form class="admin-filters" method="post" action="{{ url_for('partner_offers') }}">
+      {% if editing %}<input type="hidden" name="offer_id" value="{{ editing.id }}">{% endif %}
+      <div class="field grow">
+        <label for="title">What the room is called</label>
+        <input type="text" id="title" name="title" maxlength="140" required
+               value="{{ editing.title if editing else '' }}" placeholder="Garden view double">
+      </div>
+      <div class="field grow">
+        <label for="room_type">Room type</label>
+        <input type="text" id="room_type" name="room_type" maxlength="120"
+               value="{{ editing.room_type if editing else '' }}" placeholder="Double, tented camp, cottage…">
+      </div>
+      <div class="field">
+        <label for="sleeps">Sleeps</label>
+        <input type="number" id="sleeps" name="sleeps" min="1" max="12" value="{{ editing.sleeps if editing else 2 }}">
+      </div>
+      <div class="field">
+        <label for="net">Your rate per night</label>
+        <input type="text" id="net" name="net" inputmode="decimal" required
+               value="{{ '{:,.0f}'.format(money(editing.net_minor)) if editing else '' }}" placeholder="10,000">
+      </div>
+      <div class="field">
+        <label for="currency">Currency</label>
+        <select id="currency" name="currency">
+          <option value="KES"{% if not editing or editing.currency == 'KES' %} selected{% endif %}>KES</option>
+          <option value="USD"{% if editing and editing.currency == 'USD' %} selected{% endif %}>USD</option>
+        </select>
+      </div>
+      <div class="field grow">
+        <label for="description">What the guest should know</label>
+        <textarea id="description" name="description" maxlength="4000" rows="4"
+                  placeholder="The room, the view, the setting, how far it is from the gate…">{{ editing.description if editing else '' }}</textarea>
+      </div>
+      <div class="field grow">
+        <label for="includes">What is included</label>
+        <textarea id="includes" name="includes" maxlength="2000" rows="3"
+                  placeholder="Breakfast, airport transfer, park entry…">{{ editing.includes if editing else '' }}</textarea>
+      </div>
+      <div class="field">
+        <label for="is_active">Show on the website</label>
+        <label><input type="checkbox" id="is_active" name="is_active"{% if not editing or editing.is_active %} checked{% endif %}> yes</label>
+      </div>
+      <button class="btn" type="submit">{% if editing %}Save changes{% else %}Post this room{% endif %}</button>
+      {% if editing %}<a class="link" href="{{ url_for('partner_offers') }}">Cancel</a>{% endif %}
+    </form>
+
+    <h2 class="h3">Your photos</h2>
+    <form class="admin-filters" method="post" action="{{ url_for('partner_offers') }}" enctype="multipart/form-data">
+      <input type="hidden" name="action" value="photo">
+      <div class="field grow">
+        <label for="image">Choose a photo</label>
+        <input type="file" id="image" name="image" accept="image/jpeg,image/png,image/webp" required>
+      </div>
+      <div class="field grow">
+        <label for="caption">Caption</label>
+        <input type="text" id="caption" name="caption" maxlength="200" placeholder="The garden at dusk">
+      </div>
+      <div class="field grow">
+        <label for="offer_id">Belongs to</label>
+        <select id="offer_id" name="offer_id">
+          <option value="">The whole property</option>
+          {% for offer in offers %}
+          <option value="{{ offer.id }}">{{ offer.title }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <button class="btn" type="submit">Add photo</button>
+    </form>
+    <p class="muted">JPEG, PNG or WebP, up to 8 MB each. The first photo you post for the property is the one that
+      appears beside your rooms on the website.</p>
+
+    {% if photos %}
+    <div class="grid" style="grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));">
+      {% for photo in photos %}
+      <article class="card">
+        <div class="card-media">
+          <img src="{{ url_for('static', filename=photo.storage_key) }}" alt="{{ photo.alt_text }}" loading="lazy">
+        </div>
+        <div class="card-body">
+          <p class="card-copy">{{ photo.caption or 'No caption' }}</p>
+          <p class="fineprint">{{ photo.offer_title or 'The whole property' }}</p>
+          <form method="post" action="{{ url_for('partner_photo_delete', photo_id=photo.id) }}"
+                onsubmit="return confirm('Remove this photo?')">
+            <button class="btn btn-small btn-ghost" type="submit">Remove photo</button>
+          </form>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% else %}
+    <p class="muted">No photos yet.</p>
+    {% endif %}
+
+    <form method="post" action="{{ url_for('partner_logout') }}">
+      <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
+    </form>
+  </div>
+</section>
+{% endblock %}

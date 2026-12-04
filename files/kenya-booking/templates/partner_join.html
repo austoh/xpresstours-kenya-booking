@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Set your password · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap center narrow">
+    <p class="eyebrow">Hotel partners</p>
+    {% if user %}
+      <h1 class="h2">Set your password</h1>
+      <p class="muted">For <strong>{{ user.hotel_name }}</strong> · {{ user.email }}</p>
+
+      {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+      <form class="admin-filters" method="post" action="{{ url_for('partner_join', token=request.view_args['token']) }}">
+        <div class="field grow">
+          <label for="full_name">Your name</label>
+          <input type="text" id="full_name" name="full_name" value="{{ user.full_name }}" autocomplete="name" required>
+        </div>
+        <div class="field grow">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" autocomplete="new-password" minlength="8" required>
+        </div>
+        <div class="field grow">
+          <label for="password_again">Password again</label>
+          <input type="password" id="password_again" name="password_again" autocomplete="new-password" minlength="8" required>
+        </div>
+        <button class="btn" type="submit">Save and sign in</button>
+      </form>
+      <p class="fineprint">At least 8 characters. Nobody at XpressTours can read this password back — if you lose it, ask us for a fresh link.</p>
+    {% else %}
+      <h1 class="h2">This link has expired</h1>
+      <p class="error">{{ error }}</p>
+      <p class="muted">Invite links work once and last seven days. Ask the office for a new one and it will arrive by email.</p>
+      <a class="btn btn-ghost" href="{{ url_for('partner_login') }}">Go to sign-in</a>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
