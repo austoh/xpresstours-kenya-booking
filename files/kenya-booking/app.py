@@ -5525,11 +5525,8 @@ def admin_prices_csv():
         abort(404)
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(["Group", "Item", "Detail", "Currency", "Amount"])
-    for key, entry in sorted(report["entries"].items()):
-        writer.writerow(
-            [entry["group"], entry["label"], entry.get("detail", ""), entry["currency"], entry["amount"]]
-        )
+    writer.writerow(price_audit.CSV_HEADER)
+    writer.writerows(price_audit.csv_rows(report))
     return Response(
         out.getvalue(),
         mimetype="text/csv",

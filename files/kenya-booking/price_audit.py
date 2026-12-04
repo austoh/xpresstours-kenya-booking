@@ -576,6 +576,61 @@ def review_status(day: date | None = None) -> list[dict]:
     return rows
 
 
+def _group_checks(report: dict, today: date | None = None) -> dict[str, dict]:
+    """When each group of prices was last confirmed, and how long ago that was.
+
+    A group is confirmed by the re-check that covers it (hotels, flights, SGR,
+    transfers). The rest — trip prices, engine quotes, park gates — are read
+    straight from the live catalogue when the check runs, so the day of that
+    check is their confirmation date. The age is counted to ``today`` rather than
+    to the day the report was written, so a sheet downloaded a week later still
+    reads honestly.
+    """
+    today = today or date.today()
+    snapshot = _as_date(report.get("day"))
+    checked_by_group: dict[str, date | None] = {}
+    for row in report.get("reviews") or []:
+        checked_by_group[row.get("group", "")] = _as_date(row.get("checked"))
+    for entry in (report.get("entries") or {}).values():
+        checked_by_group.setdefault(entry.get("group", ""), snapshot)
+    out = {}
+    for group, checked in checked_by_group.items():
+        out[group] = {
+            "checked": checked.isoformat() if checked else "",
+            "days": max((today - checked).days, 0) if checked else "",
+        }
+    return out
+
+
+CSV_HEADER = [
+    "Group", "Item", "Detail", "Currency", "Amount", "Last checked", "Days old",
+]
+
+
+def csv_rows(report: dict, today: date | None = None) -> list[list]:
+    """The confirmed prices as spreadsheet rows, each carrying its own date.
+
+    The date columns sit on the row rather than in a separate freshness table so
+    the sheet can be opened, sorted and read on its own.
+    """
+    dates = _group_checks(report, today)
+    rows = []
+    for key, entry in sorted((report.get("entries") or {}).items()):
+        checked = dates.get(entry.get("group", ""), {})
+        rows.append(
+            [
+                entry["group"],
+                entry["label"],
+                entry.get("detail", ""),
+                entry["currency"],
+                entry["amount"],
+                checked.get("checked", ""),
+                checked.get("days", ""),
+            ]
+        )
+    return rows
+
+
 def _review_checks(reviews: list[dict]) -> list[dict]:
     checks = []
     for row in reviews:
