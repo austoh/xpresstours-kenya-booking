@@ -126,6 +126,32 @@ PLACES = [
 ]
 PLACE_BY_SLUG = {p["slug"]: p for p in PLACES}
 
+
+def _area(place: dict) -> str:
+    """The neighbourhoods inside a place, without its county repeated."""
+    label = place["label"]
+    tail = label.split(" — ", 1)[1] if " — " in label else label
+    return tail[:1].upper() + tail[1:]
+
+
+def county_groups() -> list[tuple[str, list[dict]]]:
+    """The places grouped by county, for the \"starting from\" picker.
+
+    A flat list of nineteen towns makes a guest hunt for their own; grouped by
+    county it reads like the map they know, and each option names the
+    neighbourhoods inside it ("Langata, Karen, Rongai") because "Nairobi" on
+    its own does not say which side of the city they are driving from.
+    """
+    order: list[str] = []
+    buckets: dict[str, list[dict]] = {}
+    for place in PLACES:
+        county = place.get("county") or "Kenya"
+        if county not in buckets:
+            order.append(county)
+            buckets[county] = []
+        buckets[county].append({**place, "area": _area(place)})
+    return [(county, buckets[county]) for county in order]
+
 # ---------------------------------------------------------------------------
 # The carriers, with a line on what each one is actually good at. Jambojet is
 # the low-cost arm of Kenya Airways and the one most guests mean by "the local

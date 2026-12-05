@@ -41,8 +41,12 @@
           <label for="origin">Starting from</label>
           <select id="origin" name="origin">
             <option value="">Choose your town or area…</option>
-            {% for place in ticket_places %}
-            <option value="{{ place.slug }}" {% if ticket.origin == place.slug %}selected{% endif %}>{{ place.label }}{% if place.county and place.county not in place.label %} · {{ place.county }}{% endif %}</option>
+            {% for county, places in ticket_places %}
+            <optgroup label="{{ county }}">
+              {% for place in places %}
+              <option value="{{ place.slug }}" {% if ticket.origin == place.slug %}selected{% endif %}>{{ place.area }}</option>
+              {% endfor %}
+            </optgroup>
             {% endfor %}
           </select>
           {% if errors.origin %}<p class="error">{{ errors.origin }}</p>{% endif %}
@@ -277,7 +281,15 @@
           </div>
           <div class="field">
             <label for="country">Where are you travelling from?</label>
-            <input type="text" id="country" name="country" value="{{ values.country }}" placeholder="Nairobi, London, Dubai…" autocomplete="country-name">
+            <input type="text" id="country" name="country" value="{{ values.country }}" placeholder="Nairobi, London, Dubai…" autocomplete="off" list="place-suggestions">
+            <datalist id="place-suggestions">
+              {% for county, places in ticket_places %}
+              {% for place in places %}
+              <option value="{{ county }} — {{ place.area }}"></option>
+              {% endfor %}
+              {% endfor %}
+            </datalist>
+            <span class="fineprint">Start typing a town or neighbourhood — or anywhere else in the world.</span>
           </div>
         </div>
         <div class="field">

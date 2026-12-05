@@ -2475,7 +2475,7 @@ def inject_globals():
         "pickup_points": PICKUP_POINTS,
         "contact_channels": CONTACT_CHANNELS,
         "room_types": ROOM_TYPES,
-        "ticket_places": ticket_desk.PLACES,
+        "ticket_places": ticket_desk.county_groups(),
     }
 
 
