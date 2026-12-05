@@ -72,12 +72,49 @@
       <div class="alert alert-error"><strong>Not saved</strong><p>{{ error }}</p></div>
       {% endif %}
       {% if saved %}
-      <div class="alert alert-ok"><strong>Saved</strong><p>{{ saved }} is updated. The next person who opens this page sees the new details.</p></div>
+      <div class="alert alert-ok"><strong>Saved</strong><p>{{ saved }}</p></div>
       {% endif %}
       {% if not editable %}
       <div class="alert alert-warn"><strong>Read only just now</strong><p>The contact database could not be reached, so this is the list in the code. Editing works again as soon as the connection is back.</p></div>
       {% endif %}
     </div>
+
+    {% if due_this_week %}
+    <div class="visit-due">
+      <h2 class="h3">Follow-ups due this week</h2>
+      <p class="fineprint">Visits already logged whose follow-up falls this week, earliest first. Anything that has slipped past its date is marked overdue. Log a new visit on the contact below to set the next date.</p>
+      <div class="table-wrap">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th>Property</th>
+              <th>Visited</th>
+              <th>Follow up</th>
+              <th>What was promised</th>
+              <th>Call</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for visit in due_this_week %}
+            <tr>
+              <td>
+                <strong>{{ visit.supplier.name }}</strong><br>
+                <small>{{ visit.supplier.area_label }}</small>
+              </td>
+              <td><small>{{ visit.visited_label }}</small></td>
+              <td>
+                <small>{{ visit.follow_up_label }}</small><br>
+                <span class="pill {% if visit.when == 'overdue' %}pill-cancelled{% else %}pill-quoted{% endif %}">{{ visit.when }}</span>
+              </td>
+              <td><small>{{ visit.follow_up_note or visit.note or '—' }}</small></td>
+              <td>{% if visit.supplier.phone %}<a href="tel:{{ visit.supplier.phone|replace(' ', '') }}">{{ visit.supplier.phone }}</a>{% else %}—{% endif %}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+    {% endif %}
 
     {% if editable and can_edit %}
     <details class="supplier-add">
@@ -96,6 +133,7 @@
             <th>Phone</th>
             <th>Email</th>
             <th>Before you call</th>
+            {% if editable %}<th>Visits</th>{% endif %}
             {% if editable and can_edit %}<th>Update</th>{% endif %}
           </tr>
         </thead>
@@ -110,6 +148,55 @@
             <td>{% if supplier.phone %}<a href="tel:{{ supplier.phone|replace(' ', '') }}">{{ supplier.phone }}</a>{% else %}—{% endif %}</td>
             <td>{% if supplier.email %}<a href="mailto:{{ supplier.email }}">{{ supplier.email }}</a>{% else %}—{% endif %}</td>
             <td><small>{{ supplier.note or '—' }}</small></td>
+            {% if editable %}
+            <td>
+              <details class="supplier-visits">
+                <summary>
+                  {% if supplier.visits %}Visits ({{ supplier.visits|length }}){% if supplier.due_count %} · {{ supplier.due_count }} due this week{% endif %}{% else %}Log a visit{% endif %}
+                </summary>
+                {% if supplier.visits %}
+                <ul class="visit-list">
+                  {% for visit in supplier.visits %}
+                  <li>
+                    <strong>{{ visit.visited_label }}</strong>
+                    {% if visit.when %}<span class="pill {% if visit.when == 'overdue' %}pill-cancelled{% elif visit.when == 'due this week' %}pill-quoted{% endif %}">{{ visit.when }}</span>{% endif %}
+                    {% if visit.note %}<span class="visit-note">{{ visit.note }}</span>{% endif %}
+                    {% if visit.follow_up_label %}<small>Follow up {{ visit.follow_up_label }}{% if visit.follow_up_note %} — {{ visit.follow_up_note }}{% endif %}</small>{% endif %}
+                  </li>
+                  {% endfor %}
+                </ul>
+                {% else %}
+                <p class="fineprint">No visits logged for this property yet.</p>
+                {% endif %}
+                {% if can_edit %}
+                <form class="visit-form" method="post" action="{{ url_for('admin_suppliers') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="action" value="visit">
+                  <input type="hidden" name="supplier_id" value="{{ supplier.id }}">
+                  <div class="field">
+                    <label for="visit-on-{{ supplier.id }}">Visited on</label>
+                    <input type="date" id="visit-on-{{ supplier.id }}" name="visited_on" value="{{ today }}">
+                  </div>
+                  <div class="field">
+                    <label for="visit-follow-{{ supplier.id }}">Follow up on</label>
+                    <input type="date" id="visit-follow-{{ supplier.id }}" name="follow_up_on">
+                  </div>
+                  <div class="field span-2">
+                    <label for="visit-note-{{ supplier.id }}">What came of it</label>
+                    <textarea id="visit-note-{{ supplier.id }}" name="note" rows="2" placeholder="Rooms seen, who we met, rate they promised…"></textarea>
+                  </div>
+                  <div class="field span-2">
+                    <label for="visit-promise-{{ supplier.id }}">What was promised for the follow-up</label>
+                    <input type="text" id="visit-promise-{{ supplier.id }}" name="follow_up_note" placeholder="Rate sheet by Friday, agreement to sign…">
+                  </div>
+                  <div class="span-2">
+                    <button class="btn btn-small" type="submit">Log this visit</button>
+                  </div>
+                </form>
+                {% endif %}
+              </details>
+            </td>
+            {% endif %}
             {% if editable and can_edit %}
             <td>
               <details class="supplier-edit">
@@ -131,7 +218,7 @@
     </div>
     {% endif %}
 
-    <p class="fineprint">The ticketing briefing email for a booking still lists the properties for that trip from the list this page was built from; wiring those emails to the database entries is the next step.</p>
+    <p class="fineprint">The ticketing briefing email for a booking reads the properties for that trip from this list, so a number corrected here is the number in the next briefing. Visits hang off the contact they were made at, so a follow-up due on a property shows on that property's row and in the list above.</p>
   </div>
 </section>
 {% endblock %}

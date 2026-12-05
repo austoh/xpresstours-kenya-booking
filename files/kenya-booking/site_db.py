@@ -453,6 +453,25 @@ CREATE TABLE IF NOT EXISTS supplier (
 );
 
 CREATE INDEX IF NOT EXISTS supplier_order_idx ON supplier (sort_order, name);
+
+-- A visit to a property, and what was promised on the way out. The follow-up
+-- date is what the page chases: no follow-up, no date. The row goes when its
+-- contact goes, so a contact removed from the list takes its history with it.
+CREATE TABLE IF NOT EXISTS supplier_visit (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    supplier_id    uuid NOT NULL REFERENCES supplier(id) ON DELETE CASCADE,
+    visited_on     date NOT NULL,
+    note           text NOT NULL DEFAULT '',
+    follow_up_on   date,
+    follow_up_note text NOT NULL DEFAULT '',
+    created_by     text NOT NULL DEFAULT '',
+    created_at     timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS supplier_visit_contact_idx
+    ON supplier_visit (supplier_id, visited_on DESC);
+CREATE INDEX IF NOT EXISTS supplier_visit_due_idx
+    ON supplier_visit (follow_up_on) WHERE follow_up_on IS NOT NULL;
 """
 
 _INDEXES = """

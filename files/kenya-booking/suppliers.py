@@ -13,6 +13,8 @@ renovation, or a hotel that sits outside the park it is sold under.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 # Checked: October 2026 for the airlines, November 2026 for the properties,
 # each against its own or its group's website.
 CHECKED = "October and November 2026"
@@ -344,9 +346,22 @@ SUPPLIERS = [
 ]
 
 
-def for_package(package_slug) -> list[dict]:
-    """The suppliers that can fill the beds on this trip."""
+def for_package(package_slug, db=None) -> list[dict]:
+    """The suppliers that can fill the beds on this trip.
+
+    Given a database handle, the briefing uses the corrected contacts, which is
+    the point of the page: a number fixed on a Tuesday has to be the number in
+    the email the next morning. Without a handle, or when the table cannot be
+    read, it falls back to the list in code so a briefing is never held up.
+    """
     slug = (package_slug or "").strip()
+    if db is not None:
+        try:
+            found = [row for row in listing(db) if row["area"] == slug]
+        except Exception:  # noqa: BLE001 - a briefing must still go out
+            found = []
+        if found:
+            return found
     return [supplier for supplier in SUPPLIERS if supplier["area"] == slug]
 
 
@@ -426,7 +441,7 @@ def seed(db) -> int:
     return len(SUPPLIERS)
 
 
-def listing(db, query="") -> list[dict]:
+def listing(db, query: str | None = "") -> list[dict]:
     """Every contact, area by area, narrowed by what the desk typed."""
     rows = [_as_row(row) for row in db.execute(_SELECT).fetchall()]
     rows.sort(key=lambda row: (_rank(row["area"]), row["sort_order"], row["name"]))
@@ -508,3 +523,138 @@ def search(query) -> list[dict]:
             ]
         ).lower()
     ]
+
+
+# ------------------------------------------------------------- hotel visits
+# A visit is a date, what came of it, and the day somebody promised to follow
+# up. They hang off the contact, so opening a property shows its history rather
+# than a separate diary nobody keeps in step with the phone numbers.
+
+_VISITS = (
+    "SELECT id, supplier_id, visited_on, note, follow_up_on, follow_up_note, "
+    "created_by FROM supplier_visit ORDER BY visited_on DESC, created_at DESC"
+)
+
+
+def _day(value, what: str) -> date | None:
+    """A date the desk typed, or a message they can act on."""
+    text = _tidy(value)
+    if not text:
+        return None
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        raise ValueError(f"Give the {what} as a date like 2026-12-04.") from None
+
+
+def _pretty(day) -> str:
+    if day is None:
+        return ""
+    if not hasattr(day, "strftime"):
+        day = _day(day, "date")
+        if day is None:
+            return ""
+    return f"{day:%a %d %b %Y}"
+
+
+def _week_ends(today: date) -> tuple[date, date]:
+    """Monday to Sunday around today — what "this week" means to the desk."""
+    start = today - timedelta(days=today.weekday())
+    return start, start + timedelta(days=6)
+
+
+def _visit_row(row, today: date) -> dict:
+    """One stored visit, with the follow-up already judged against this week."""
+    follow = row["follow_up_on"]
+    if follow is not None and not hasattr(follow, "strftime"):
+        follow = _day(follow, "follow-up date")
+    _, week_end = _week_ends(today)
+    overdue = follow is not None and follow < today
+    this_week = follow is not None and not overdue and follow <= week_end
+    when = "overdue" if overdue else ("due this week" if this_week else ("later" if follow else ""))
+    return {
+        "id": str(row["id"]),
+        "visited_on": row["visited_on"].isoformat() if hasattr(row["visited_on"], "isoformat") else "",
+        "visited_label": _pretty(row["visited_on"]),
+        "note": row["note"] or "",
+        "follow_up_on": follow.isoformat() if follow else "",
+        "follow_up_label": _pretty(follow),
+        "follow_up_note": row["follow_up_note"] or "",
+        "when": when,
+        "overdue": overdue,
+        "due_this_week": this_week,
+        "created_by": row["created_by"] or "",
+    }
+
+
+def visits_for(db, supplier_ids, today: date | None = None) -> dict[str, list[dict]]:
+    """Every visit logged against these contacts, newest first.
+
+    A contact with no visits still gets an empty list, so the page can say so
+    instead of leaving the desk wondering whether it failed to load.
+    """
+    today = today or date.today()
+    wanted = {str(supplier_id) for supplier_id in supplier_ids if supplier_id}
+    out: dict[str, list[dict]] = {supplier_id: [] for supplier_id in wanted}
+    if not wanted:
+        return out
+    try:
+        rows = db.execute(_VISITS).fetchall()
+    except Exception:  # noqa: BLE001 - a page without visits beats no page
+        return out
+    for row in rows:
+        key = str(row["supplier_id"])
+        if key in out:
+            out[key].append(_visit_row(row, today))
+    return out
+
+
+def log_visit(
+    db,
+    supplier_id,
+    visited_on=None,
+    note="",
+    follow_up_on=None,
+    follow_up_note="",
+    by="team",
+) -> dict:
+    """Record a visit to a property and the day to chase it again."""
+    supplier_id = _tidy(supplier_id)
+    if not supplier_id:
+        raise ValueError("That contact is missing its id — reload the page.")
+    visited = _day(visited_on, "visit date") or date.today()
+    follow = _day(follow_up_on, "follow-up date")
+    if follow is not None and follow < visited:
+        raise ValueError("A follow-up cannot fall before the visit itself.")
+    row = db.execute(
+        "INSERT INTO supplier_visit (supplier_id, visited_on, note, follow_up_on, "
+        "follow_up_note, created_by) VALUES (?::uuid, ?, ?, ?, ?, ?) RETURNING id",
+        (
+            supplier_id,
+            visited,
+            _tidy(note),
+            follow,
+            _tidy(follow_up_note),
+            _tidy(by) or "team",
+        ),
+    ).fetchone()
+    return {
+        "id": str(row["id"]),
+        "visited_on": visited.isoformat(),
+        "follow_up_on": follow.isoformat() if follow else "",
+    }
+
+
+def follow_ups_due(rows, visits: dict[str, list[dict]]) -> list[dict]:
+    """The visits whose follow-up falls this week or has already passed.
+
+    Returned earliest date first, each carrying the contact it belongs to, so
+    the page can be read as a list of calls to make rather than a list of files.
+    """
+    due = []
+    for row in rows:
+        for visit in visits.get(row.get("id", ""), []):
+            if visit["due_this_week"] or visit["overdue"]:
+                due.append({**visit, "supplier": row})
+    due.sort(key=lambda visit: visit["follow_up_on"] or "")
+    return due

@@ -202,8 +202,13 @@ def driver_briefing(booking, driver_name, sheet) -> tuple[str, str, list]:
     return subject, _text(title, sections), sections
 
 
-def ticketing_briefing(booking, staff_name, sheet) -> tuple[str, str, list]:
-    """The ticketing desk's list: the beds, the nights, the people to book for."""
+def ticketing_briefing(booking, staff_name, sheet, db=None) -> tuple[str, str, list]:
+    """The ticketing desk's list: the beds, the nights, the people to book for.
+
+    ``db`` is optional so the briefing still builds without a database; when it
+    is given, the properties come from the contacts table, so a number corrected
+    on the supplier page is the number in today's email.
+    """
     reference = _clean(booking.get("reference"))
     nights = _nights(booking)
     start = _pretty_date(booking.get("travel_date"))
@@ -214,6 +219,8 @@ def ticketing_briefing(booking, staff_name, sheet) -> tuple[str, str, list]:
     instructions = _clean(sheet.get("accommodation_note")) or suggested_accommodation(
         booking
     )
+    # Read once: the same list decides both the section and whether it appears.
+    booking_partners = suppliers.for_package(booking.get("package_slug"), db=db)
 
     sections = [
         (
@@ -239,13 +246,11 @@ def ticketing_briefing(booking, staff_name, sheet) -> tuple[str, str, list]:
                             supplier["name"],
                             f"{supplier['phone']} · {supplier['email']}\n{supplier['website']}",
                         )
-                        for supplier in suppliers.for_package(
-                            booking.get("package_slug")
-                        )
+                        for supplier in booking_partners
                     ],
                 )
             ]
-            if suppliers.for_package(booking.get("package_slug"))
+            if booking_partners
             else []
         ),
         (

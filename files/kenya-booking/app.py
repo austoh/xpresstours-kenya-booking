@@ -5100,7 +5100,7 @@ def admin_booking_brief(reference):
                 problems.append("Choose who handles ticketing first, then email them.")
             else:
                 subject, text, sections = briefings.ticketing_briefing(
-                    booking, who["full_name"], sheet
+                    booking, who["full_name"], sheet, db=db
                 )
                 ok, why = send_briefing_email(
                     who["email"], subject, text, sections, reference=reference
@@ -5691,9 +5691,22 @@ def admin_suppliers():
         action = (request.form.get("action") or "save").strip()
         fields = {name: request.form.get(name, "") for name in suppliers.COLUMNS}
         try:
-            if action == "add":
+            if action == "visit":
+                suppliers.log_visit(
+                    db,
+                    request.form.get("supplier_id", ""),
+                    visited_on=request.form.get("visited_on", ""),
+                    note=request.form.get("note", ""),
+                    follow_up_on=request.form.get("follow_up_on", ""),
+                    follow_up_note=request.form.get("follow_up_note", ""),
+                    by=(current_actor() or {}).get("name") or "team",
+                )
+                saved_name = (
+                    "Visit logged. Its follow-up now sits on that contact."
+                )
+            elif action == "add":
                 suppliers.add(db, **fields)
-                saved_name = fields["name"].strip()
+                saved_name = f"{fields['name'].strip()} is on the list."
             else:
                 saved = suppliers.save(
                     db, (request.form.get("supplier_id") or "").strip(), **fields
@@ -5702,7 +5715,10 @@ def admin_suppliers():
                     raise ValueError(
                         "That contact has gone from the list — reload and try again."
                     )
-                saved_name = saved["name"]
+                saved_name = (
+                    f"{saved['name']} is updated. The next person who opens "
+                    "this page sees the new details."
+                )
             db.commit()
         except ValueError as exc:
             db.rollback()
@@ -5712,14 +5728,28 @@ def admin_suppliers():
             app.logger.exception("Supplier contact save failed")
             error = "That contact could not be saved just now. Try again in a moment."
         else:
-            app.logger.info("Supplier contact saved: %s", saved_name)
+            app.logger.info("Supplier page saved: %s", saved_name)
             return redirect(
                 url_for("admin_suppliers", key=key, q=query or None, saved=saved_name),
                 code=303,
             )
 
+    due_this_week = []
     if db is not None:
-        rows = suppliers.listing(db, query)
+        # Read every contact first, so the follow-ups due this week are the
+        # whole list's, not just whatever the search box happens to be showing.
+        everyone = suppliers.listing(db)
+        visits = suppliers.visits_for(db, [row["id"] for row in everyone])
+        for row in everyone:
+            row["visits"] = visits.get(row["id"], [])
+            row["due_count"] = sum(
+                1 for visit in row["visits"] if visit["due_this_week"]
+            )
+        due_this_week = suppliers.follow_ups_due(everyone, visits)
+        rows = everyone
+        if query:
+            matched = {row["id"] for row in suppliers.listing(db, query)}
+            rows = [row for row in everyone if row["id"] in matched]
         db.commit()
         groups = suppliers.grouped_from(rows)
         total = len(rows)
@@ -5737,6 +5767,8 @@ def admin_suppliers():
         groups=groups,
         total=total,
         query=query,
+        due_this_week=due_this_week,
+        today=date.today().isoformat(),
         checked=suppliers.CHECKED,
         areas=suppliers.AREAS,
         editable=db is not None,
