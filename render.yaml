@@ -35,10 +35,10 @@ services:
         fromDatabase:
           name: xpresstours-preview-db
           property: connectionString
-      # Render asks for these two when the blueprint is created.
+      # Render asks for the team password when the blueprint is created.
+      # SITE_URL is deliberately not set: the site falls back to the address the
+      # visitor used, so links and the pay page are correct on the preview host.
       - key: ADMIN_KEY
-        sync: false
-      - key: SITE_URL
         sync: false
 
 databases:
