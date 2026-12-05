@@ -1,12 +1,54 @@
 {% extends "base.html" %}
 {% block title %}Hotel, flight and B&B contacts · XpressTours team{% endblock %}
 {% block content %}
+{% macro contact_form(action, supplier, suffix, areas) %}
+<form class="supplier-form" method="post" action="{{ url_for('admin_suppliers') }}">
+  <input type="hidden" name="key" value="{{ key }}">
+  <input type="hidden" name="action" value="{{ action }}">
+  {% if supplier.id %}<input type="hidden" name="supplier_id" value="{{ supplier.id }}">{% endif %}
+  <div class="field">
+    <label for="sup-name-{{ suffix }}">Name</label>
+    <input type="text" id="sup-name-{{ suffix }}" name="name" value="{{ supplier.name or '' }}" required>
+  </div>
+  <div class="field">
+    <label for="sup-kind-{{ suffix }}">What it is</label>
+    <input type="text" id="sup-kind-{{ suffix }}" name="kind" value="{{ supplier.kind or '' }}" placeholder="Lodge, airline, B&B…">
+  </div>
+  <div class="field">
+    <label for="sup-area-{{ suffix }}">Area</label>
+    <select id="sup-area-{{ suffix }}" name="area">
+      {% for slug, label in areas %}
+      <option value="{{ slug }}" {% if (supplier.area or '') == slug %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="sup-phone-{{ suffix }}">Phone</label>
+    <input type="tel" id="sup-phone-{{ suffix }}" name="phone" value="{{ supplier.phone or '' }}">
+  </div>
+  <div class="field">
+    <label for="sup-email-{{ suffix }}">Email</label>
+    <input type="email" id="sup-email-{{ suffix }}" name="email" value="{{ supplier.email or '' }}">
+  </div>
+  <div class="field">
+    <label for="sup-web-{{ suffix }}">Website</label>
+    <input type="url" id="sup-web-{{ suffix }}" name="website" value="{{ supplier.website or '' }}">
+  </div>
+  <div class="field span-2">
+    <label for="sup-note-{{ suffix }}">Before you call</label>
+    <textarea id="sup-note-{{ suffix }}" name="note" rows="2" placeholder="Group inbox rather than the lodge, closed for renovation, which gate to use…">{{ supplier.note or '' }}</textarea>
+  </div>
+  <div class="span-2">
+    <button class="btn btn-small" type="submit">{{ 'Add to the list' if action == 'add' else 'Save this contact' }}</button>
+  </div>
+</form>
+{% endmacro %}
 <section class="section tight">
   <div class="wrap">
     <div class="section-head left">
       <p class="eyebrow">Team</p>
       <h1 class="h2">Hotel, flight and B&B contacts</h1>
-      <p class="muted">The properties we book beds with, the airlines we ticket with, and how to reach them. Every number and address here was taken from the company's own or its group's website and checked in {{ checked }}. When a line does not answer or a property changes hands, correct the entry rather than keeping a private list, so the next person gets the fix.</p>
+      <p class="muted">The properties we book beds with, the airlines we ticket with, and how to reach them. Every number and address was taken from the company's own or its group's website and checked in {{ checked }}. When a line does not answer or a property changes hands, correct the entry rather than keeping a private list, so the next person gets the fix.</p>
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
@@ -25,7 +67,24 @@
       <p class="fineprint">
         {{ total }} contact{{ '' if total == 1 else 's' }}{% if query %} matching “{{ query }}”{% endif %}{% if query %} · <a href="{{ url_for('admin_suppliers', key=key) }}">show all</a>{% endif %}
       </p>
+
+      {% if error %}
+      <div class="alert alert-error"><strong>Not saved</strong><p>{{ error }}</p></div>
+      {% endif %}
+      {% if saved %}
+      <div class="alert alert-ok"><strong>Saved</strong><p>{{ saved }} is updated. The next person who opens this page sees the new details.</p></div>
+      {% endif %}
+      {% if not editable %}
+      <div class="alert alert-warn"><strong>Read only just now</strong><p>The contact database could not be reached, so this is the list in the code. Editing works again as soon as the connection is back.</p></div>
+      {% endif %}
     </div>
+
+    {% if editable and can_edit %}
+    <details class="supplier-add">
+      <summary>Add a property, airline or guest house that is missing</summary>
+      {{ contact_form('add', {}, 'new', areas) }}
+    </details>
+    {% endif %}
 
     {% for label, rows in groups %}
     <h2 class="h3">{{ label }}</h2>
@@ -37,6 +96,7 @@
             <th>Phone</th>
             <th>Email</th>
             <th>Before you call</th>
+            {% if editable and can_edit %}<th>Update</th>{% endif %}
           </tr>
         </thead>
         <tbody>
@@ -45,10 +105,19 @@
             <td>
               <strong>{{ supplier.name }}</strong><br>
               <small>{{ supplier.kind }}{% if supplier.website %} · <a href="{{ supplier.website }}" target="_blank" rel="noopener">their website</a>{% endif %}</small>
+              {% if supplier.checked_label %}<br><small>last corrected {{ supplier.checked_label }}</small>{% endif %}
             </td>
-            <td><a href="tel:{{ supplier.phone|replace(' ', '') }}">{{ supplier.phone }}</a></td>
+            <td>{% if supplier.phone %}<a href="tel:{{ supplier.phone|replace(' ', '') }}">{{ supplier.phone }}</a>{% else %}—{% endif %}</td>
             <td>{% if supplier.email %}<a href="mailto:{{ supplier.email }}">{{ supplier.email }}</a>{% else %}—{% endif %}</td>
             <td><small>{{ supplier.note or '—' }}</small></td>
+            {% if editable and can_edit %}
+            <td>
+              <details class="supplier-edit">
+                <summary>Edit</summary>
+                {{ contact_form('save', supplier, supplier.id or loop.index, areas) }}
+              </details>
+            </td>
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -62,7 +131,7 @@
     </div>
     {% endif %}
 
-    <p class="fineprint">The ticketing briefing email for a booking now lists the properties for that trip with the same numbers, so the desk has them without opening this page.</p>
+    <p class="fineprint">The ticketing briefing email for a booking still lists the properties for that trip from the list this page was built from; wiring those emails to the database entries is the next step.</p>
   </div>
 </section>
 {% endblock %}

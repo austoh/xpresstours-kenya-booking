@@ -432,6 +432,29 @@ ALTER TABLE hotel_stay ADD COLUMN IF NOT EXISTS voided_at timestamptz;
 ALTER TABLE hotel_stay ADD COLUMN IF NOT EXISTS void_reason text NOT NULL DEFAULT '';
 """
 
+# The properties and agencies the desk books with. These started life as a list
+# in suppliers.py; they live here now so a wrong number can be corrected from the
+# team page without a code change and a redeploy. `checked_on` is the day the
+# entry was last corrected, so a stale entry can be spotted at a glance.
+_SUPPLIERS = """
+CREATE TABLE IF NOT EXISTS supplier (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    area        text NOT NULL DEFAULT '',
+    name        text NOT NULL,
+    kind        text NOT NULL DEFAULT '',
+    phone       text NOT NULL DEFAULT '',
+    email       text NOT NULL DEFAULT '',
+    website     text NOT NULL DEFAULT '',
+    note        text NOT NULL DEFAULT '',
+    checked_on  date,
+    sort_order  int NOT NULL DEFAULT 0,
+    created_at  timestamptz NOT NULL DEFAULT now(),
+    updated_at  timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS supplier_order_idx ON supplier (sort_order, name);
+"""
+
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS site_booking_pipeline_idx
     ON booking (pipeline_status, created_at DESC);
@@ -455,7 +478,7 @@ def ensure_schema() -> None:
                     "the booking table is missing — load db/schema.sql into DATABASE_URL"
                 )
             for statement in (
-                _SCHEMA + _COLUMNS + _AUDIT + _HOTELS + _RELAX + _LEVELS + _INDEXES
+                _SCHEMA + _COLUMNS + _AUDIT + _HOTELS + _SUPPLIERS + _RELAX + _LEVELS + _INDEXES
             ).split(";"):
                 if statement.strip():
                     db.execute(statement)

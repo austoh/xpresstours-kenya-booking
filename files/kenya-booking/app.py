@@ -5658,25 +5658,91 @@ def admin_rates():
     )
 
 
-@app.route("/admin/suppliers")
+@app.route("/admin/suppliers", methods=["GET", "POST"])
 def admin_suppliers():
-    """The hotels and camps the reservations and ticketing desks book with."""
+    """The hotels and camps the reservations and ticketing desks book with.
+
+    The contacts live in the database, so a number that changed is corrected here
+    rather than in the code. The list in suppliers.py is only the seed and the
+    fallback: if the database is unreachable the page still renders what the desk
+    needs to dial, it just cannot be edited until the connection is back.
+    """
     denied = require_permission("bookings.view")
     if denied is not None:
         return denied
     key = request.values.get("key", "")
     query = (request.args.get("q") or "").strip()
-    found = suppliers.search(query)
-    groups = [
-        (label, [row for row in found if row["area"] == slug])
-        for slug, label in suppliers.AREAS
-    ]
+    error = None
+
+    db = None
+    try:
+        db = get_db()
+        suppliers.seed(db)
+        db.commit()
+    except site_db.StoreUnavailable:
+        db = None
+        app.logger.warning("Supplier contacts running from the list in code")
+
+    if request.method == "POST":
+        if not can("bookings.update"):
+            abort(403)
+        if db is None:
+            abort(503)
+        action = (request.form.get("action") or "save").strip()
+        fields = {name: request.form.get(name, "") for name in suppliers.COLUMNS}
+        try:
+            if action == "add":
+                suppliers.add(db, **fields)
+                saved_name = fields["name"].strip()
+            else:
+                saved = suppliers.save(
+                    db, (request.form.get("supplier_id") or "").strip(), **fields
+                )
+                if saved is None:
+                    raise ValueError(
+                        "That contact has gone from the list — reload and try again."
+                    )
+                saved_name = saved["name"]
+            db.commit()
+        except ValueError as exc:
+            db.rollback()
+            error = str(exc)
+        except Exception:  # noqa: BLE001 - a bad save must not lose the page
+            db.rollback()
+            app.logger.exception("Supplier contact save failed")
+            error = "That contact could not be saved just now. Try again in a moment."
+        else:
+            app.logger.info("Supplier contact saved: %s", saved_name)
+            return redirect(
+                url_for("admin_suppliers", key=key, q=query or None, saved=saved_name),
+                code=303,
+            )
+
+    if db is not None:
+        rows = suppliers.listing(db, query)
+        db.commit()
+        groups = suppliers.grouped_from(rows)
+        total = len(rows)
+    else:
+        found = suppliers.search(query)
+        total = len(found)
+        groups = [
+            (label, [row for row in found if row["area"] == slug])
+            for slug, label in suppliers.AREAS
+        ]
+        groups = [(label, rows) for label, rows in groups if rows]
+
     return render_template(
         "suppliers.html",
-        groups=[(label, rows) for label, rows in groups if rows],
-        total=len(found),
+        groups=groups,
+        total=total,
         query=query,
         checked=suppliers.CHECKED,
+        areas=suppliers.AREAS,
+        editable=db is not None,
+        can_edit=can("bookings.update"),
+        error=error,
+        saved=(request.args.get("saved") or "").strip(),
         key=key,
     )
 

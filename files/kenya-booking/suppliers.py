@@ -359,6 +359,140 @@ def grouped() -> list[tuple[str, list[dict]]]:
     ]
 
 
+# ------------------------------------------------------------ the live list
+# The list above is the seed, not the record. Once the site has a database these
+# contacts live in the ``supplier`` table, because a number changes on a Tuesday
+# and nobody should have to edit Python and redeploy to fix it. The static list
+# still serves two jobs: it fills an empty table the first time the page is
+# opened, and the page falls back to it when the database is unreachable.
+
+COLUMNS = ("area", "name", "kind", "phone", "email", "website", "note")
+
+_SELECT = (
+    "SELECT id, area, name, kind, phone, email, website, note, checked_on, "
+    "sort_order FROM supplier"
+)
+
+
+def _tidy(value) -> str:
+    """One line, no stray spaces — a pasted number often arrives with both."""
+    return " ".join(str(value or "").split())
+
+
+def _as_row(row) -> dict:
+    """A stored contact in the shape the page and the briefing render."""
+    area = row["area"] or ""
+    return {
+        "id": str(row["id"]),
+        "area": area,
+        "area_label": AREA_LABELS.get(area, area.replace("-", " ").title()),
+        "name": row["name"],
+        "kind": row["kind"] or "",
+        "phone": row["phone"] or "",
+        "email": row["email"] or "",
+        "website": row["website"] or "",
+        "note": row["note"] or "",
+        "checked_on": row["checked_on"],
+        # Rendered on the page, so it is formatted here rather than in the template.
+        "checked_label": (
+            row["checked_on"].strftime("%d %b %Y")
+            if hasattr(row["checked_on"], "strftime")
+            else ""
+        ),
+        "sort_order": row["sort_order"] or 0,
+    }
+
+
+def _rank(area: str) -> int:
+    slugs = [slug for slug, _ in AREAS]
+    return slugs.index(area) if area in slugs else len(slugs)
+
+
+def seed(db) -> int:
+    """Fill an empty table with the starting list. Returns how many were added."""
+    found = db.execute("SELECT count(*) AS n FROM supplier").fetchone()
+    if found and int(found["n"]) > 0:
+        return 0
+    for order, supplier in enumerate(SUPPLIERS):
+        db.execute(
+            "INSERT INTO supplier (area, name, kind, phone, email, website, note, "
+            "sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                supplier["area"], supplier["name"], supplier["kind"],
+                supplier["phone"], supplier["email"], supplier["website"],
+                supplier["note"], order,
+            ),
+        )
+    return len(SUPPLIERS)
+
+
+def listing(db, query="") -> list[dict]:
+    """Every contact, area by area, narrowed by what the desk typed."""
+    rows = [_as_row(row) for row in db.execute(_SELECT).fetchall()]
+    rows.sort(key=lambda row: (_rank(row["area"]), row["sort_order"], row["name"]))
+    needle = " ".join(str(query or "").split()).lower()
+    if not needle:
+        return rows
+    return [
+        row
+        for row in rows
+        if needle in " ".join(
+            [row["name"], row["area_label"], row["kind"], row["phone"],
+             row["email"], row["note"]]
+        ).lower()
+    ]
+
+
+def grouped_from(rows) -> list[tuple[str, list[dict]]]:
+    """Rows grouped into the areas, in the order a trip runs."""
+    groups = []
+    for slug, label in AREAS:
+        matching = [row for row in rows if row["area"] == slug]
+        if matching:
+            groups.append((label, matching))
+    other = [row for row in rows if row["area"] not in AREA_LABELS]
+    if other:
+        groups.append(("Other places", other))
+    return groups
+
+
+def _values(fields) -> dict:
+    values = {name: _tidy(fields.get(name)) for name in COLUMNS}
+    if len(values["name"]) < 2:
+        raise ValueError("Give the property the name the desk uses.")
+    return values
+
+
+def save(db, supplier_id: str, **fields) -> dict | None:
+    """Correct one contact. Returns the saved row, or None if that id has gone."""
+    supplier_id = _tidy(supplier_id)
+    if not supplier_id:
+        raise ValueError("That contact is missing its id — reload the page.")
+    values = _values(fields)
+    assignments = ", ".join(f"{name} = ?" for name in COLUMNS)
+    db.execute(
+        f"UPDATE supplier SET {assignments}, checked_on = CURRENT_DATE, "
+        "updated_at = now() WHERE id = ?::uuid",
+        tuple(values[name] for name in COLUMNS) + (supplier_id,),
+    )
+    row = db.execute(_SELECT + " WHERE id = ?::uuid", (supplier_id,)).fetchone()
+    return _as_row(row) if row else None
+
+
+def add(db, **fields) -> dict:
+    """A property that was missing from the list."""
+    values = _values(fields)
+    row = db.execute(
+        "INSERT INTO supplier (area, name, kind, phone, email, website, note, "
+        "sort_order, checked_on) VALUES (?, ?, ?, ?, ?, ?, ?, "
+        "COALESCE((SELECT max(sort_order) + 1 FROM supplier), 0), CURRENT_DATE) "
+        "RETURNING id",
+        tuple(values[name] for name in COLUMNS),
+    ).fetchone()
+    saved = db.execute(_SELECT + " WHERE id = ?::uuid", (str(row["id"]),)).fetchone()
+    return _as_row(saved)
+
+
 def search(query) -> list[dict]:
     """Everything matching a name, town or email — what the desk types in a hurry."""
     needle = " ".join(str(query or "").split()).lower()
