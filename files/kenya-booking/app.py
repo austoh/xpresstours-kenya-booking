@@ -425,8 +425,15 @@ def init_db():
     """Create/upgrade the site's tables in PostgreSQL. Never fatal at startup."""
     try:
         site_db.ensure_schema()
-    except Exception as exc:  # noqa: BLE001 - a missing database must not stop the site
-        app.logger.error("Booking database unavailable at startup — %s", exc)
+    except Exception:  # noqa: BLE001 - a missing database must not stop the site
+        # Every worker upgrades the schema as it boots. Started together they
+        # can collide (a deadlock, or a row the other one just inserted), so the
+        # loser of that race waits a moment and tries once more.
+        time.sleep(1)
+        try:
+            site_db.ensure_schema()
+        except Exception as exc:  # noqa: BLE001 - still not fatal
+            app.logger.error("Booking database unavailable at startup — %s", exc)
 
 
 init_db()

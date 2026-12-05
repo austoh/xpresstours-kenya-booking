@@ -465,6 +465,10 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 
+-- The first schema pinned `kind` to a short uppercase list. The contacts page
+-- keeps its own labels ("Lodge", "Transfer"...), so that old check goes.
+ALTER TABLE supplier DROP CONSTRAINT IF EXISTS supplier_kind_check;
+
 CREATE INDEX IF NOT EXISTS supplier_order_idx ON supplier (sort_order, name);
 
 -- A visit to a property, and what was promised on the way out. The follow-up
