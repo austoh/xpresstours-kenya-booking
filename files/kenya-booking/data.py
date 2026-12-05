@@ -15,10 +15,10 @@ PACKAGES = [
         "region": "Narok, Rift Valley",
         "tagline": "The Greatest Show on Earth — and you have a front-row seat.",
         "duration": "3 days / 2 nights",
-        "image": "mara.jpg",
+        "image": "mara-balloon.jpg",
         "kes": 43500,
         "usd": 1000,
-        "alt": "Two lions at sunrise on the Maasai Mara plains",
+        "alt": "Hot-air balloon drifting over the Maasai Mara at sunrise, with game scattered across the plains below",
         "summary": "Big Five game drives, the Great Migration and balloon safaris on Kenya's most famous plains.",
         "meta": "Three days in the Mara: Big Five game drives, Great Migration river crossings in season and an optional balloon safari.",
         "blurb": (
@@ -649,8 +649,7 @@ STEPS = [
 # that show something different about the place.
 GALLERY = {
     "maasai-mara": [
-        {"image": "mara-1.jpg", "alt": "Hot air balloon over the Maasai Mara at sunrise",
-         "caption": "Balloon safari at first light"},
+        # The balloon is the package hero, so it is not repeated here.
         {"image": "mara-2.jpg", "alt": "Wildebeest crossing the Mara River",
          "caption": "River crossings, July to October"},
         # Kicheche Bush Olare — the conservancy camp offered as the upgrade. Its
