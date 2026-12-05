@@ -32,3 +32,8 @@ PROJECT=/path/to/kenya-booking
 
 # 10:20 daily — pull the CBK USD→KES daily mean (safe to re-run; it skips days it has)
 20 10 * * * cd $PROJECT && ./.venv/bin/python fx_job.py >> $PROJECT/logs/fx.log 2>&1
+
+# every 2 minutes — put pushed changes live: pull, install new requirements if
+# they changed, reload gunicorn. Silent when there is nothing new, and it goes
+# back to the old commit by itself if the new code does not answer.
+*/2 * * * * $PROJECT/deploy/update.sh
