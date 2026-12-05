@@ -10,13 +10,17 @@
 # anything answering afterwards is running the code on disk. The gap is about a
 # second; --graceful-timeout lets a request that is already in flight finish.
 #
-# PORT, WORKERS and THREADS can be overridden:
+# PORT, WORKERS and THREADS can be overridden. BIND is the address gunicorn
+# listens on; it stays loopback because the live site is reached through the
+# Cloudflare tunnel, and only a preview on another machine needs to widen it:
 #   PORT=3001 ./deploy/restart.sh
+#   BIND=0.0.0.0 ./deploy/restart.sh
 
 set -uo pipefail
 cd "$(dirname "$0")/.."
 
 PORT=${PORT:-3000}
+BIND=${BIND:-127.0.0.1}
 WORKERS=${WORKERS:-2}
 THREADS=${THREADS:-4}
 PIDFILE=server.pid
@@ -105,6 +109,6 @@ fi
 rm -f "$PIDFILE"
 mkdir -p logs
 nohup ./.venv/bin/gunicorn -w "$WORKERS" --threads "$THREADS" --graceful-timeout 20 \
-    -b "127.0.0.1:$PORT" --timeout 60 --pid "$PIDFILE" app:app \
+    -b "$BIND:$PORT" --timeout 60 --pid "$PIDFILE" app:app \
     >> logs/gunicorn.log 2>&1 9>&- &
 echo "$(date '+%F %T') started gunicorn on port $PORT"
