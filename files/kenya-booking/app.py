@@ -2021,6 +2021,16 @@ def ticket_panel(values):
     panel["destinations"] = ticket_desk.destinations_for(
         view["gateway_code"], view["nearest_code"]
     )
+    # The guest picked where they are going, so show that route and nothing else.
+    # Twenty-one legs they never asked for is not a price list, it is noise.
+    destination = panel["destination"]
+    if destination:
+        chosen = [row for row in view["rows"] if row["to"] == destination]
+        if chosen:
+            view = {**view, "rows": chosen}
+            panel["flights"] = view
+    # The fee the unpriced rows have to name, so the guest knows what is added.
+    panel["fee"] = ticket_desk.FLIGHT_FEE
 
     day = (values.get("travel_date") or "")[:10]
     destination = panel["destination"]

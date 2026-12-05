@@ -144,11 +144,19 @@
                 <strong>{{ r.airline }}</strong>
                 <small>{{ tickets_airport(r.from).short }} → {{ tickets_airport(r.to).short }}, {{ r.to_name }}{% if r.note %} · {{ r.note }}{% endif %}</small>
               </span>
-              <span class="fare-total" data-label="You pay">{% if r.total %}{{ r.total|kes }}{% else %}<em>Fare confirmed with the airline</em>{% endif %}</span>
+              <span class="fare-total" data-label="You pay">
+                {% if r.total %}
+                {{ r.total|kes }}
+                {% if r.checked %}<br><small class="fare-checked">checked {{ r.checked }}</small>{% endif %}
+                {% else %}
+                <em>Priced within 24 hours</em>
+                <br><small class="fare-checked">fare plus our {{ ticket.fee|kes }} fee</small>
+                {% endif %}
+              </span>
             </label>
             {% endfor %}
           </div>
-          <p class="fineprint">Per person, one way, all in. Fares move with demand and the class the airline releases, so we reconfirm your seat with the airline before the ticket is issued — you approve the exact amount first, and it is the only amount you pay us for the ticket.</p>
+          <p class="fineprint">Per person, one way, all in. Fares move with demand and the class the airline releases, so we reconfirm your seat with the airline before the ticket is issued — you approve the exact amount first, and it is the only amount you pay us for the ticket. Where we hold no current fare, we ask the airline for that date and come back to you within 24 hours with the price plus our named fee.</p>
           {% else %}
           <p class="fineprint">We don't hold a scheduled fare from {{ f.gateway.short }} yet — send the request and we'll come back with today's price and our fee.</p>
           {% endif %}

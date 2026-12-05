@@ -1291,6 +1291,9 @@ legend {
 .fare-money, .fare-total { font-variant-numeric: tabular-nums; font-size: 0.9rem; }
 .fare-fee { color: var(--ink-soft); }
 .fare-total { font-weight: 600; text-align: right; font-size: 0.95rem; }
+/* The date the fare was read off the airline, so a number never reads as live. */
+.fare-checked { display: inline-block; font-weight: 500; font-size: 0.7rem; color: #6b7772; }
+.fare-total em { font-weight: 500; font-size: 0.82rem; color: var(--ink-soft); font-style: normal; }
 .fare-row em { font-style: normal; color: #8a938d; font-size: 0.82rem; }
 
 @media (max-width: 640px) {
