@@ -452,6 +452,19 @@ CREATE TABLE IF NOT EXISTS supplier (
     updated_at  timestamptz NOT NULL DEFAULT now()
 );
 
+-- An older install already has a `supplier` table from the first version of
+-- the schema, so the CREATE above is skipped and the columns the contacts page
+-- reads would be missing. Add them here — on a fresh table this does nothing.
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS area text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS phone text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS email text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS website text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS checked_on date;
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
+
 CREATE INDEX IF NOT EXISTS supplier_order_idx ON supplier (sort_order, name);
 
 -- A visit to a property, and what was promised on the way out. The follow-up
