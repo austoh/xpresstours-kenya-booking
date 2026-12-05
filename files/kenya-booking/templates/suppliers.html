@@ -133,7 +133,6 @@
             <th>Phone</th>
             <th>Email</th>
             <th>Before you call</th>
-            {% if editable %}<th>Visits</th>{% endif %}
             {% if editable and can_edit %}<th>Update</th>{% endif %}
           </tr>
         </thead>
@@ -144,30 +143,47 @@
               <strong>{{ supplier.name }}</strong><br>
               <small>{{ supplier.kind }}{% if supplier.website %} · <a href="{{ supplier.website }}" target="_blank" rel="noopener">their website</a>{% endif %}</small>
               {% if supplier.checked_label %}<br><small>last corrected {{ supplier.checked_label }}</small>{% endif %}
+              {% if editable %}
+              <a class="visit-toggle" href="#visit-{{ supplier.id }}" data-visit-toggle="visit-{{ supplier.id }}" aria-expanded="false" aria-controls="visit-{{ supplier.id }}">
+                <span class="visit-caret" aria-hidden="true">▸</span>
+                {% if supplier.visits %}Visits ({{ supplier.visits|length }}){% if supplier.due_count %} · {{ supplier.due_count }} due this week{% endif %}{% else %}Log a visit{% endif %}
+              </a>
+              {% endif %}
             </td>
             <td>{% if supplier.phone %}<a href="tel:{{ supplier.phone|replace(' ', '') }}">{{ supplier.phone }}</a>{% else %}—{% endif %}</td>
             <td>{% if supplier.email %}<a href="mailto:{{ supplier.email }}">{{ supplier.email }}</a>{% else %}—{% endif %}</td>
             <td><small>{{ supplier.note or '—' }}</small></td>
-            {% if editable %}
+            {% if editable and can_edit %}
             <td>
-              <details class="supplier-visits">
-                <summary>
-                  {% if supplier.visits %}Visits ({{ supplier.visits|length }}){% if supplier.due_count %} · {{ supplier.due_count }} due this week{% endif %}{% else %}Log a visit{% endif %}
-                </summary>
-                {% if supplier.visits %}
-                <ul class="visit-list">
-                  {% for visit in supplier.visits %}
-                  <li>
-                    <strong>{{ visit.visited_label }}</strong>
-                    {% if visit.when %}<span class="pill {% if visit.when == 'overdue' %}pill-cancelled{% elif visit.when == 'due this week' %}pill-quoted{% endif %}">{{ visit.when }}</span>{% endif %}
-                    {% if visit.note %}<span class="visit-note">{{ visit.note }}</span>{% endif %}
-                    {% if visit.follow_up_label %}<small>Follow up {{ visit.follow_up_label }}{% if visit.follow_up_note %} — {{ visit.follow_up_note }}{% endif %}</small>{% endif %}
-                  </li>
-                  {% endfor %}
-                </ul>
-                {% else %}
-                <p class="fineprint">No visits logged for this property yet.</p>
-                {% endif %}
+              <details class="supplier-edit">
+                <summary>Edit</summary>
+                {{ contact_form('save', supplier, supplier.id or loop.index, areas) }}
+              </details>
+            </td>
+            {% endif %}
+          </tr>
+          {% if editable %}
+          <tr class="visit-row" id="visit-{{ supplier.id }}" hidden>
+            <td colspan="{{ 5 if can_edit else 4 }}">
+              <div class="visit-panel">
+                <div class="visit-history">
+                  <p class="visit-heading">Visits at {{ supplier.name }}</p>
+                  {% if supplier.visits %}
+                  <ul class="visit-list">
+                    {% for visit in supplier.visits %}
+                    <li>
+                      <strong>{{ visit.visited_label }}</strong>
+                      {% if visit.when %}<span class="pill {% if visit.when == 'overdue' %}pill-cancelled{% elif visit.when == 'due this week' %}pill-quoted{% endif %}">{{ visit.when }}</span>{% endif %}
+                      {% if visit.note %}<span class="visit-note">{{ visit.note }}</span>{% endif %}
+                      {% if visit.follow_up_label %}<small>Follow up {{ visit.follow_up_label }}{% if visit.follow_up_note %} — {{ visit.follow_up_note }}{% endif %}</small>{% endif %}
+                      {% if visit.created_by %}<small class="visit-by">logged by {{ visit.created_by }}</small>{% endif %}
+                    </li>
+                    {% endfor %}
+                  </ul>
+                  {% else %}
+                  <p class="fineprint">No visits logged at this property yet.</p>
+                  {% endif %}
+                </div>
                 {% if can_edit %}
                 <form class="visit-form" method="post" action="{{ url_for('admin_suppliers') }}">
                   <input type="hidden" name="key" value="{{ key }}">
@@ -194,18 +210,10 @@
                   </div>
                 </form>
                 {% endif %}
-              </details>
+              </div>
             </td>
-            {% endif %}
-            {% if editable and can_edit %}
-            <td>
-              <details class="supplier-edit">
-                <summary>Edit</summary>
-                {{ contact_form('save', supplier, supplier.id or loop.index, areas) }}
-              </details>
-            </td>
-            {% endif %}
           </tr>
+          {% endif %}
           {% endfor %}
         </tbody>
       </table>
@@ -218,7 +226,26 @@
     </div>
     {% endif %}
 
-    <p class="fineprint">The ticketing briefing email for a booking reads the properties for that trip from this list, so a number corrected here is the number in the next briefing. Visits hang off the contact they were made at, so a follow-up due on a property shows on that property's row and in the list above.</p>
+    <p class="fineprint">The ticketing briefing email for a booking reads the properties for that trip from this list, so a number corrected here is the number in the next briefing. Visits hang off the contact they were made at, so a follow-up due on a property shows under that contact and in the list above.</p>
   </div>
 </section>
+<script>
+  (function () {
+    document.querySelectorAll('[data-visit-toggle]').forEach(function (link) {
+      link.addEventListener('click', function (event) {
+        var row = document.getElementById(link.getAttribute('data-visit-toggle'));
+        if (!row) return;
+        event.preventDefault();
+        var opening = row.hasAttribute('hidden');
+        if (opening) {
+          row.removeAttribute('hidden');
+        } else {
+          row.setAttribute('hidden', '');
+        }
+        link.setAttribute('aria-expanded', opening ? 'true' : 'false');
+        link.classList.toggle('is-open', opening);
+      });
+    });
+  })();
+</script>
 {% endblock %}

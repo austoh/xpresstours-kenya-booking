@@ -937,29 +937,60 @@ legend {
 .supplier-form textarea { font-size: 0.82rem; padding: 0.4rem 0.55rem; min-height: 0; }
 .supplier-form textarea { min-height: 3.2rem; }
 
-/* Visits hang off a contact: closed they are a count, open they are the history
-   and the form for the next one, so a property's story lives on its own row. */
-.supplier-visits summary {
-  cursor: pointer;
+/* Visits hang off a contact: closed they are a count, and open they are a
+   full-width row beneath the contact, so the history and the form for the next
+   visit have the whole table to themselves rather than being squeezed into a
+   column that pushed the table wider than the page. */
+.visit-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.45rem;
   font-size: 0.78rem;
   font-weight: 600;
   color: var(--accent-dark);
   white-space: nowrap;
 }
+.visit-caret {
+  display: inline-block;
+  font-size: 0.7rem;
+  line-height: 1;
+  transition: transform 0.15s ease;
+}
+.visit-toggle.is-open .visit-caret { transform: rotate(90deg); }
+.visit-row > td {
+  background: #fffdf8;
+  padding: 1.05rem 1.2rem 1.35rem;
+}
+.visit-panel {
+  display: grid;
+  grid-template-columns: minmax(220px, 0.9fr) minmax(320px, 1.1fr);
+  gap: 1.6rem;
+  align-items: start;
+}
+.visit-heading {
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #78857e;
+  font-weight: 600;
+  margin: 0 0 0.55rem;
+}
+.visit-by { color: #8c958f; }
 .visit-list {
   list-style: none;
-  margin: 0.55rem 0 0;
+  margin: 0;
   padding: 0;
   display: grid;
   gap: 0.5rem;
   font-size: 0.8rem;
-  min-width: 230px;
 }
 .visit-list li {
   border-left: 2px solid var(--line);
   padding-left: 0.55rem;
 }
 .visit-list strong { font-size: 0.8rem; display: block; }
+.visit-list li { max-width: 46em; }
 .visit-list .pill { margin-left: 0.35rem; }
 .visit-list small { display: block; color: var(--ink-soft); line-height: 1.45; }
 .visit-note { display: block; color: var(--ink-soft); }
@@ -976,8 +1007,7 @@ legend {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.5rem 0.65rem;
-  margin-top: 0.7rem;
-  min-width: 260px;
+  margin-top: 0;
 }
 .visit-form .field { margin-bottom: 0; }
 .visit-form .span-2 { grid-column: 1 / -1; }
@@ -991,6 +1021,9 @@ legend {
 .visit-form input,
 .visit-form textarea { font-size: 0.8rem; padding: 0.35rem 0.5rem; min-height: 0; }
 .visit-form textarea { min-height: 3rem; }
+@media (max-width: 900px) {
+  .visit-panel { grid-template-columns: 1fr; gap: 1.1rem; }
+}
 .supplier-edit summary {
   cursor: pointer;
   font-size: 0.78rem;
