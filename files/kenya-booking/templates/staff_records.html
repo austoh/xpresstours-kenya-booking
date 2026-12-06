@@ -12,7 +12,8 @@
         with the same dates. The job description is the role's own wording: change the job on
         the Accounts page and the description here changes with it. The contracts, agreements
         and undertakings are the ones you have actually signed and handed over, kept with
-        their dates so nothing runs out unnoticed.
+        their dates so nothing runs out unnoticed. Every entry also has a draft of the document
+        itself, written from that record: open it to read it, print it or save it as a PDF.
       </p>
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
@@ -140,6 +141,7 @@
             <td>
               <strong>{{ doc.title }}</strong><br>
               <small>{{ doc.kind_label }} · {% if doc.owner_is_supplier %}🏨 {% endif %}{{ doc.owner_name }}{% if doc.owner_is_supplier %}{% if doc.owner_note %} ({{ doc.owner_note }}){% endif %}{% elif not doc.person_active %} (paused account){% endif %}</small>
+              <br><small><a href="{{ url_for('admin_staff_record_draft', document_id=doc.id, key=key) }}">Read the draft</a> · <a href="{{ url_for('admin_staff_record_draft_file', document_id=doc.id, key=key) }}">Download it</a></small>
               {% if doc.file_name %}
               <br><small><a href="{{ url_for('admin_staff_record_file', document_id=doc.id, key=key) }}" target="_blank" rel="noopener">Open the signed {{ doc.file_label or 'copy' }}</a> · {{ doc.file_size_label }}</small>
               <details class="team-notes">

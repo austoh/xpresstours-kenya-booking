@@ -204,6 +204,20 @@ def documents(db, today: date | None = None) -> list[dict]:
     return [_as_doc(row, today) for row in rows]
 
 
+def get(db, document_id, today: date | None = None) -> dict | None:
+    """One record by its id, for the draft written from it. None when gone."""
+    document_id = _uuid(
+        document_id,
+        "That entry could not be identified — reload the page and try again.",
+    )
+    row = db.execute(
+        _SELECT + " WHERE d.id = ?::uuid", (document_id,)
+    ).fetchone()
+    if row is None:
+        return None
+    return _as_doc(row, today or date.today())
+
+
 def people(db, today: date | None = None) -> list[dict]:
     """The team list with its job description and the paperwork on file."""
     today = today or date.today()

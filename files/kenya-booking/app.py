@@ -49,6 +49,7 @@ import briefings
 import hotel_portal
 import customers
 import discounts
+import drafts
 import env_file
 import fx
 import fx_job
@@ -6497,6 +6498,73 @@ def admin_staff_records_csv():
         out.getvalue(),
         mimetype="text/csv",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+def _logo_data_uri() -> str:
+    """The company mark as a data URI, so a downloaded draft still carries it."""
+    path = os.path.join(BASE_DIR, "static", "img", "logo-compass.svg")
+    try:
+        with open(path, "rb") as handle:
+            return "data:image/svg+xml;base64," + base64.b64encode(handle.read()).decode()
+    except OSError:
+        return ""
+
+
+@app.route("/admin/staff-records/<document_id>/draft")
+def admin_staff_record_draft(document_id: str):
+    """The draft agreement or contract written from one record, ready to print."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    key = request.args.get("key", "")
+    try:
+        doc = staff_records.get(get_db(), document_id)
+    except ValueError:
+        abort(404)
+    if doc is None:
+        abort(404)
+    return render_template(
+        "staff_record_draft.html",
+        draft=drafts.build(doc),
+        document_id=document_id,
+        key=key,
+        download=False,
+        logo=_logo_data_uri(),
+    )
+
+
+@app.route("/admin/staff-records/<document_id>/draft/download")
+def admin_staff_record_draft_file(document_id: str):
+    """The same draft as a file the office can keep, send or print later."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    key = request.args.get("key", "")
+    try:
+        doc = staff_records.get(get_db(), document_id)
+    except ValueError:
+        abort(404)
+    if doc is None:
+        abort(404)
+    draft = drafts.build(doc)
+    page = render_template(
+        "staff_record_draft.html",
+        draft=draft,
+        document_id=document_id,
+        key=key,
+        download=True,
+        logo=_logo_data_uri(),
+    )
+    # A file name a Windows machine, a mail client and a phone all accept.
+    filename = draft["filename"].encode("ascii", "ignore").decode() or "draft.html"
+    return Response(
+        page,
+        content_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{filename}"',
+            "Cache-Control": "private, no-store",
+        },
     )
 
 
