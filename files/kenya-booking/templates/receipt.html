@@ -18,6 +18,14 @@
     background: #fff; box-shadow: 0 8px 30px rgba(20,25,20,.18);
     position: relative;
   }
+  /* The company mark faintly across the sheet, so a printed copy or a PDF
+     forwarded on still says whose document it is. Kept very light so it
+     never gets in the way of reading the figures. */
+  .sheet::before {
+    content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: url("{{ url_for('static', filename='img/logo-compass.svg') }}") center 42% no-repeat;
+    background-size: 100mm auto; opacity: 0.06;
+  }
   header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
   .brand { font-size: 24px; letter-spacing: -.02em; font-weight: 700; }
   .brand span { color: var(--accent); }

@@ -1385,6 +1385,14 @@ legend {
 @media print {
   .nav, .nav-cta, .site-footer, .trend-nav, .actions, .filters, .btn, form { display: none !important; }
   body { background: #fff; }
+  /* Anything printed from the site carries the faint company mark, so a page
+     left on a desk or filed in a folder says whose it is. Fixed, so it repeats
+     on every printed sheet rather than only the first. */
+  body::before {
+    content: ""; position: fixed; inset: 0; pointer-events: none;
+    background: url("../img/logo-compass.svg") center center no-repeat;
+    background-size: 100mm auto; opacity: 0.06;
+  }
   .section, .section-sand, .band-dark, .stat-band { background: #fff !important; }
   a { color: inherit; text-decoration: none; }
   .card, .admin-table, .sheet { box-shadow: none; }
