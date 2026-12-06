@@ -245,6 +245,30 @@ ALTER TABLE team_user ADD CONSTRAINT team_user_permission_level_check
     CHECK (permission_level IN ('staff', 'manager', 'owner'));
 """
 
+# The paperwork behind each person: their contract, any agreement, the
+# confidentiality undertaking and the job description handed over (see
+# staff_records.py). The signed dates are kept here so the owner can see who is
+# covered and what is about to run out; the job description itself is the
+# role's wording in team.py, so it cannot drift from the job the account has.
+# The row goes when its account goes, so no paperwork is left without a person.
+_STAFF_RECORDS = """
+CREATE TABLE IF NOT EXISTS staff_document (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id    uuid NOT NULL REFERENCES team_user(id) ON DELETE CASCADE,
+    kind       text NOT NULL DEFAULT 'contract',
+    title      text NOT NULL DEFAULT '',
+    signed_on  date,
+    starts_on  date,
+    ends_on    date,
+    note       text NOT NULL DEFAULT '',
+    created_by text NOT NULL DEFAULT '',
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS staff_document_person_idx
+    ON staff_document (user_id, kind);
+"""
+
 # Who used the team area and what they did. Kept apart from team_user so a
 # deleted account still leaves an honest record of its visits, and so the
 # reports have one place to read (see audit.py).
@@ -514,7 +538,15 @@ def ensure_schema() -> None:
                     "the booking table is missing — load db/schema.sql into DATABASE_URL"
                 )
             for statement in (
-                _SCHEMA + _COLUMNS + _AUDIT + _HOTELS + _SUPPLIERS + _RELAX + _LEVELS + _INDEXES
+                _SCHEMA
+                + _COLUMNS
+                + _AUDIT
+                + _HOTELS
+                + _SUPPLIERS
+                + _RELAX
+                + _LEVELS
+                + _STAFF_RECORDS
+                + _INDEXES
             ).split(";"):
                 if statement.strip():
                     db.execute(statement)

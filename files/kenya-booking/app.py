@@ -62,6 +62,7 @@ import quote_store
 import reconciliation
 import site_bookings
 import site_db
+import staff_records
 import suppliers
 import team
 import ticket_desk
@@ -5895,6 +5896,84 @@ def admin_team():
             error=error,
             created=request.args.get("created", ""),
             changed=request.args.get("changed", ""),
+        ),
+        400 if error else 200,
+    )
+
+
+@app.route("/admin/staff-records", methods=["GET", "POST"])
+def admin_staff_records():
+    """Who does what, the job description behind it, and the paperwork on file.
+
+    The job description is the role's own wording, so it is shown from team.py
+    rather than stored per person: changing the job on the Accounts page
+    changes the description here. What is saved is the signed paperwork — the
+    contract, any agreement, the confidentiality undertaking and the job
+    description handed over — with its dates, so nothing quietly runs out.
+    """
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    error = ""
+
+    if request.method == "POST":
+        action = (request.form.get("action") or "add").strip()
+        try:
+            if action == "delete":
+                if not staff_records.delete(db, request.form.get("document_id")):
+                    raise ValueError(
+                        "That entry has already gone — reload the page and check."
+                    )
+                db.commit()
+                return redirect(
+                    url_for(
+                        "admin_staff_records",
+                        key=key,
+                        saved="That entry is off the list.",
+                    ),
+                    code=303,
+                )
+            title = staff_records.add(
+                db,
+                user_id=request.form.get("user_id"),
+                kind=request.form.get("kind"),
+                title=request.form.get("title"),
+                signed_on=request.form.get("signed_on"),
+                starts_on=request.form.get("starts_on"),
+                ends_on=request.form.get("ends_on"),
+                note=request.form.get("note"),
+                by=(current_actor() or {}).get("name") or "team",
+            )
+            db.commit()
+            app.logger.info("Staff paperwork recorded: %s", title)
+            return redirect(
+                url_for(
+                    "admin_staff_records", key=key, saved=f"{title} is on file."
+                ),
+                code=303,
+            )
+        except ValueError as exc:
+            db.rollback()
+            error = str(exc)
+        except Exception:  # noqa: BLE001 - a bad save must not lose the page
+            db.rollback()
+            app.logger.exception("Staff paperwork save failed")
+            error = "That could not be saved just now. Try again in a moment."
+
+    people = staff_records.people(db)
+    return (
+        render_template(
+            "staff_records.html",
+            people=people,
+            documents=staff_records.documents(db),
+            kinds=staff_records.DOC_KINDS,
+            uncovered=[person for person in people if not person["covered"]],
+            today=date.today().isoformat(),
+            key=key,
+            error=error,
+            saved=request.args.get("saved", ""),
         ),
         400 if error else 200,
     )

@@ -12,6 +12,7 @@
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_activity', key=key) }}">Activity report</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Hotel, flight & B&B</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_staff_records', key=key) }}">Agreements &amp; contracts</a>
         <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
           <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
         </form>

@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% block title %}Agreements, contracts and job descriptions · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Agreements, contracts and job descriptions</h1>
+      <p class="muted">
+        Every member of staff, what their job is, and the paperwork behind it. The job
+        description is the role's own wording — change the job on the Accounts page and the
+        description here changes with it. The contracts, agreements and undertakings are the
+        ones you have actually signed and handed over, kept with their dates so nothing runs
+        out unnoticed.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Hotel, flight &amp; B&amp;B</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_activity', key=key) }}">Activity report</a>
+      </p>
+    </div>
+
+    {% if error %}
+    <div class="alert alert-error"><strong>Not saved</strong><p>{{ error }}</p></div>
+    {% endif %}
+    {% if saved %}
+    <div class="alert alert-ok"><strong>Saved</strong><p>{{ saved }}</p></div>
+    {% endif %}
+
+    <div class="admin-filters">
+      <div class="field">
+        <label>People on the team</label>
+        <strong>{{ people|length }}</strong>
+      </div>
+      <div class="field">
+        <label>Paperwork on file</label>
+        <strong>{{ documents|length }}</strong>
+      </div>
+      <div class="field">
+        <label>Without a running contract</label>
+        <strong>{{ uncovered|length }}</strong>
+      </div>
+    </div>
+
+    {% if uncovered %}
+    <div class="alert alert-warn">
+      <strong>No running contract on file</strong>
+      <p>
+        {% for person in uncovered %}{{ person.full_name }}{% if not loop.last %}, {% endif %}{% endfor %}
+        — record the contract below once it is signed, so the list matches what is actually in the file.
+      </p>
+    </div>
+    {% endif %}
+
+    {% if people %}
+    <h2 class="h3">People and their job</h2>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Person</th>
+            <th>Job and level</th>
+            <th>What the job is</th>
+            <th>What they can see</th>
+            <th>Paperwork</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for person in people %}
+          <tr>
+            <td>
+              <strong>{{ person.full_name }}</strong><br>
+              <small>{{ person.email }}</small>
+              {% if not person.is_active %}<br><span class="pill pill-cancelled">Paused</span>{% endif %}
+            </td>
+            <td>
+              <strong>{{ person.role_label }}</strong><br>
+              <small>{{ person.level_label }}{% if person.briefing %} · {{ person.briefing }}{% endif %}</small>
+            </td>
+            <td><small>{{ person.job_note or 'No job set — pick one on the Accounts page.' }}</small></td>
+            <td><small>{{ person.job_access or 'Nothing until a job is set.' }}</small></td>
+            <td>
+              {% if person.documents %}
+                <small>
+                {% for doc in person.documents %}
+                  {{ doc.kind_label }} ({{ doc.status }}){% if not loop.last %}<br>{% endif %}
+                {% endfor %}
+                </small>
+              {% else %}
+                <span class="pill pill-cancelled">Nothing on file</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>No named accounts yet. Create one on the Accounts page and that person appears here with their job description.</p>
+      <p><a class="btn btn-small" href="{{ url_for('admin_team', key=key) }}">Create the first account</a></p>
+    </div>
+    {% endif %}
+
+    <h2 class="h3">Paperwork on file</h2>
+    {% if documents %}
+    <p class="fineprint">
+      Newest first. A contract ending within 30 days is called out here, so a renewal is not missed.
+    </p>
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Person</th>
+            <th>Paperwork</th>
+            <th>Signed</th>
+            <th>Runs</th>
+            <th>Standing</th>
+            <th>Note</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in documents %}
+          <tr>
+            <td>
+              <strong>{{ doc.person_name }}</strong>
+              {% if not doc.person_active %}<br><small>paused account</small>{% endif %}
+            </td>
+            <td>
+              <strong>{{ doc.title }}</strong><br>
+              <small>{{ doc.kind_label }}</small>
+            </td>
+            <td><small>{{ doc.signed_on or 'not recorded' }}</small></td>
+            <td>
+              <small>
+                {{ doc.starts_on or 'not recorded' }} → {{ doc.ends_on or 'no end date' }}
+              </small>
+            </td>
+            <td>
+              {% if doc.status == 'Ended' %}
+                <span class="pill pill-cancelled">Ended</span>
+              {% elif doc.status.startswith('Ends') %}
+                <span class="pill pill-quoted">{{ doc.status }}</span>
+              {% elif doc.status == 'Starts later' %}
+                <span class="pill">{{ doc.status }}</span>
+              {% else %}
+                <span class="pill pill-confirmed">{{ doc.status }}</span>
+              {% endif %}
+            </td>
+            <td><small>{{ doc.note or '—' }}</small></td>
+            <td>
+              <form class="inline-form" method="post" action="{{ url_for('admin_staff_records') }}"
+                    onsubmit="return confirm('Take this entry off the list? The paperwork itself is not deleted, only this record of it.');">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="action" value="delete">
+                <input type="hidden" name="document_id" value="{{ doc.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty">
+      <p>Nothing recorded yet. Add the first contract below and it appears here with its dates.</p>
+    </div>
+    {% endif %}
+
+    {% if people %}
+    <h2 class="h3">Add paperwork</h2>
+    <p class="fineprint">
+      Record what has been signed. The dates are optional — leave a box empty rather than
+      guessing, and the entry simply shows “not recorded”.
+    </p>
+    <form method="post" action="{{ url_for('admin_staff_records') }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <input type="hidden" name="action" value="add">
+      <div class="admin-filters">
+        <div class="field grow">
+          <label for="doc-person">Who it is for</label>
+          <select id="doc-person" name="user_id" required>
+            {% for person in people %}
+            <option value="{{ person.id }}">{{ person.full_name }} — {{ person.role_label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field grow">
+          <label for="doc-kind">What it is</label>
+          <select id="doc-kind" name="kind">
+            {% for slug, label in kinds.items() %}<option value="{{ slug }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field grow">
+          <label for="doc-title">Title on the document</label>
+          <input type="text" id="doc-title" name="title" placeholder="Leave empty to use the kind above">
+        </div>
+      </div>
+      <div class="admin-filters">
+        <div class="field">
+          <label for="doc-signed">Signed on</label>
+          <input type="date" id="doc-signed" name="signed_on">
+        </div>
+        <div class="field">
+          <label for="doc-starts">Starts</label>
+          <input type="date" id="doc-starts" name="starts_on">
+        </div>
+        <div class="field">
+          <label for="doc-ends">Ends</label>
+          <input type="date" id="doc-ends" name="ends_on">
+        </div>
+        <div class="field grow">
+          <label for="doc-note">Note</label>
+          <input type="text" id="doc-note" name="note" placeholder="Probation until March, renewal discussed…">
+        </div>
+        <button class="btn btn-small" type="submit">Save this paperwork</button>
+      </div>
+    </form>
+    {% endif %}
+
+    <p class="fineprint">
+      This page records paperwork; it does not scan or store the documents themselves, and it is
+      not a substitute for a lawyer's contract. Keep the signed originals in the staff file.
+    </p>
+  </div>
+</section>
+{% endblock %}
