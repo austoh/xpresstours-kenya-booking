@@ -405,6 +405,59 @@ def add(
     return title
 
 
+def update(
+    db,
+    document_id,
+    kind,
+    title="",
+    signed_on="",
+    starts_on="",
+    ends_on="",
+    note="",
+) -> str:
+    """Correct an entry that is already on the list. Returns the new title."""
+    document_id = _uuid(
+        document_id,
+        "That entry could not be identified — reload the page and try again.",
+    )
+    found = db.execute(
+        "SELECT to_char(ends_on, 'YYYY-MM-DD') AS ends_on FROM staff_document "
+        "WHERE id = ?::uuid",
+        (document_id,),
+    ).fetchone()
+    if found is None:
+        raise ValueError("That entry has gone — reload the page and try again.")
+    kind = tidy(kind).lower()
+    if kind not in DOC_KINDS:
+        raise ValueError("Choose what kind of paperwork this is.")
+    starts = _day(starts_on, "start date")
+    ends = _day(ends_on, "end date")
+    if starts and ends and ends < starts:
+        raise ValueError("The end date is before the start date — check the two dates.")
+    title = tidy(title) or DOC_KINDS[kind]
+    db.execute(
+        "UPDATE staff_document SET kind = ?, title = ?, signed_on = ?, "
+        "starts_on = ?, ends_on = ?, note = ? WHERE id = ?::uuid",
+        (
+            kind,
+            title,
+            _day(signed_on, "signed date"),
+            starts,
+            ends,
+            tidy(note),
+            document_id,
+        ),
+    )
+    # A new end date is a new warning: a renewal should be able to reach the
+    # office by email again, where the old date had already been mentioned.
+    if (found["ends_on"] or "") != (ends.isoformat() if ends else ""):
+        db.execute(
+            "UPDATE staff_document SET reminder_sent_on = NULL WHERE id = ?::uuid",
+            (document_id,),
+        )
+    return title
+
+
 def delete(db, document_id) -> bool:
     """Take one entry off the list. False when it has already gone."""
     document_id = _uuid(

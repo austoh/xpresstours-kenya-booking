@@ -166,6 +166,32 @@
                 <button class="btn btn-small btn-ghost" type="submit">Attach the signed copy</button>
               </form>
               {% endif %}
+              <details class="team-notes">
+                <summary>Edit this entry</summary>
+                <form method="post" action="{{ url_for('admin_staff_records') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="action" value="edit">
+                  <input type="hidden" name="document_id" value="{{ doc.id }}">
+                  <label for="kind-{{ doc.id }}">What it is</label>
+                  <select id="kind-{{ doc.id }}" name="kind">
+                    {% for slug, label in kinds.items() %}
+                    <option value="{{ slug }}"{% if doc.kind == slug %} selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                  </select>
+                  <label for="title-{{ doc.id }}">Title on the document</label>
+                  <input type="text" id="title-{{ doc.id }}" name="title" value="{{ doc.title }}" maxlength="120">
+                  <label for="signed-{{ doc.id }}">Signed on</label>
+                  <input type="date" id="signed-{{ doc.id }}" name="signed_on" value="{{ doc.signed_on or '' }}">
+                  <label for="starts-{{ doc.id }}">Starts</label>
+                  <input type="date" id="starts-{{ doc.id }}" name="starts_on" value="{{ doc.starts_on or '' }}">
+                  <label for="ends-{{ doc.id }}">Ends</label>
+                  <input type="date" id="ends-{{ doc.id }}" name="ends_on" value="{{ doc.ends_on or '' }}">
+                  <label for="note-{{ doc.id }}">Note</label>
+                  <input type="text" id="note-{{ doc.id }}" name="note" value="{{ doc.note }}" placeholder="Renewal discussed, probation extended…">
+                  <button class="btn btn-small" type="submit">Save these details</button>
+                  <p class="fineprint">Leave a date empty rather than guessing — it shows “not recorded”. A new end date can be emailed to the office again.</p>
+                </form>
+              </details>
             </td>
             <td>
               <small>

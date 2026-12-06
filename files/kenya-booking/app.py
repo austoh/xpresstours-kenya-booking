@@ -6225,6 +6225,25 @@ def admin_staff_records():
                     ),
                     code=303,
                 )
+            if action == "edit":
+                title = staff_records.update(
+                    db,
+                    request.form.get("document_id"),
+                    kind=request.form.get("kind"),
+                    title=request.form.get("title"),
+                    signed_on=request.form.get("signed_on"),
+                    starts_on=request.form.get("starts_on"),
+                    ends_on=request.form.get("ends_on"),
+                    note=request.form.get("note"),
+                )
+                db.commit()
+                app.logger.info("Staff paperwork corrected: %s", title)
+                return redirect(
+                    url_for(
+                        "admin_staff_records", key=key, saved=f"{title} is updated."
+                    ),
+                    code=303,
+                )
             if action == "attach":
                 name = staff_records.attach(
                     db, request.form.get("document_id"), request.files.get("file")
