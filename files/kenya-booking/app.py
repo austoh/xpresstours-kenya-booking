@@ -1407,7 +1407,9 @@ def send_booking_email(values, reference, url_root):
     return True
 
 
-def build_customer_acknowledgement(values, reference, url_root, deposit_kes=None):
+def build_customer_acknowledgement(
+    values, reference, url_root, deposit_kes=None, share_code="", friend_credits=0
+):
     """Return (subject, plain text, html) — "we've got it, here's what next"."""
     guests = _guest_words(values["adults"], values["children"])
     package = PACKAGE_BY_SLUG.get(values.get("package_slug") or "")
@@ -1439,6 +1441,40 @@ def build_customer_acknowledgement(values, reference, url_root, deposit_kes=None
     notes = (values.get("notes") or "").strip()
 
     subject = f"We've got your booking request — {reference}"
+
+    # The same offer as the confirmation page: a code to pass on, and how many
+    # friend discounts are already waiting. A guest who only reads the email
+    # should not miss it.
+    friend_lines = []
+    if share_code:
+        friend_lines = [
+            "YOUR 10% FOR A FRIEND",
+            "-" * 52,
+            f"Your code: {share_code}",
+            "When a friend books their first trip and gives this code, you get 10%",
+            "off your next trip — applied automatically, nothing to type.",
+        ]
+        if friend_credits:
+            friend_lines.append(
+                f"You have {friend_credits} friend discount"
+                f"{'s' if friend_credits != 1 else ''} waiting."
+            )
+        friend_lines.append("")
+
+    friend_box = ""
+    if share_code:
+        friend_box = _note_box(
+            "<strong>Your 10% for a friend:</strong> give a friend the code "
+            '<span style="font-family:monospace;font-size:15px;letter-spacing:1px;'
+            f'color:#16211c;">{escape(share_code)}</span> — when they book their '
+            "first trip with it, you get 10% off your next trip, applied automatically."
+            + (
+                f"<br>You have <strong>{friend_credits}</strong> friend discount"
+                f"{'s' if friend_credits != 1 else ''} waiting."
+                if friend_credits
+                else ""
+            )
+        )
 
     rows = [
         ("Reference", reference),
@@ -1479,6 +1515,7 @@ def build_customer_acknowledgement(values, reference, url_root, deposit_kes=None
             "",
             f"Pay your deposit: {pay_url}",
             "",
+            *friend_lines,
             "Want to change a detail? Just reply to this email, or call",
             "+254 793 847 917 (WhatsApp welcome).",
             "",
@@ -1503,6 +1540,7 @@ def build_customer_acknowledgement(values, reference, url_root, deposit_kes=None
           f"To hold your places, {_esc(deposit_note)}"
       )}
       {_button(pay_url, "Pay your deposit")}
+      {friend_box}
       <p style="margin:18px 0 0;font-size:13px;color:#3d4a43;line-height:1.7;">Want to change a detail? Reply to this email or call
       <strong>+254 793 847 917</strong> — WhatsApp welcome.</p>
       <p style="margin:20px 0 0;font-size:14px;color:#16211c;line-height:1.7;">Asante sana,<br><strong>The {BRAND} team</strong></p>
@@ -1533,8 +1571,30 @@ def send_customer_acknowledgement(values, reference, url_root):
     except Exception as exc:  # noqa: BLE001 - the amount is nice to have, not vital
         app.logger.warning("Booking %s: could not read deposit for the email — %s", reference, exc)
 
+    # The friend code is made here if the guest has none yet, because the
+    # booking's own bookkeeping only runs after this email has gone out.
+    share_code = ""
+    friend_credits = 0
+    try:
+        conn = standalone_db()
+        try:
+            share_code = discounts.share_code(conn, values["email"])
+            friend_credits = discounts.credits(conn, values["email"])
+            if values.get("promo_code") == discounts.AUTO_CODES["referral"]:
+                # This booking is the one spending a friend discount.
+                friend_credits = max(friend_credits - 1, 0)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as exc:  # noqa: BLE001 - a missing code is not worth a lost email
+        app.logger.warning(
+            "Booking %s: could not read the friend code for the email — %s",
+            reference,
+            exc,
+        )
+
     subject, text, html = build_customer_acknowledgement(
-        values, reference, url_root, deposit_kes
+        values, reference, url_root, deposit_kes, share_code, friend_credits
     )
 
     message = EmailMessage()
