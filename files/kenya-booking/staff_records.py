@@ -13,7 +13,7 @@ run out.
 from __future__ import annotations
 
 import re
-from datetime import date
+from datetime import date, timedelta
 
 import team
 
@@ -42,6 +42,10 @@ ENDING_SOON_DAYS = 30
 # The signed copy itself: a scan or a photo of the signed page. Kept small
 # enough to travel with a database backup, and stuck to two formats the office
 # actually produces — anything else is probably the wrong file.
+# How far ahead of its end date a contract is brought to the office's
+# attention, by email, without anyone opening this page.
+WARNING_DAYS = 30
+
 MAX_FILE_BYTES = 8 * 1024 * 1024
 FILE_TYPES = {"application/pdf": "PDF", "image/png": "PNG scan", "image/jpeg": "JPEG scan"}
 
@@ -202,6 +206,64 @@ def people(db, today: date | None = None) -> list[dict]:
             }
         )
     return out
+
+
+_EXPIRING = """
+SELECT d.id::text AS id,
+       d.title,
+       d.kind,
+       to_char(d.ends_on, 'YYYY-MM-DD') AS ends_on,
+       d.ends_on AS ends_day,
+       u.full_name AS person_name,
+       u.job_role AS person_role
+  FROM staff_document d
+  JOIN team_user u ON u.id = d.user_id
+ WHERE d.ends_on IS NOT NULL
+   AND d.reminder_sent_on IS NULL
+   AND d.ends_on <= ?::date
+ ORDER BY d.ends_on, u.full_name
+"""
+
+
+def expiring(db, today: date | None = None, days: int = WARNING_DAYS) -> list[dict]:
+    """Contracts inside the warning window that nobody has been told about yet.
+
+    A contract that has already ended is included too: it is exactly the one
+    that needs saying out loud, and it is only mentioned once.
+    """
+    today = today or date.today()
+    horizon = today + timedelta(days=days)
+    rows = db.execute(_EXPIRING, (horizon,)).fetchall()
+    out = []
+    for row in rows:
+        left = (row["ends_day"] - today).days
+        out.append(
+            {
+                "id": row["id"],
+                "title": row["title"],
+                "kind_label": DOC_KINDS.get(row["kind"], row["kind"]),
+                "person_name": row["person_name"],
+                "person_role_label": team.JOB_ROLES.get(
+                    row["person_role"] or "", "No job set"
+                ),
+                "ends_on": row["ends_on"],
+                "days_left": left,
+            }
+        )
+    return out
+
+
+def mark_reminded(db, document_ids, day: date | None = None) -> int:
+    """Note that the office has been told about these, so it is said once."""
+    day = day or date.today()
+    ids = [str(item) for item in document_ids if item]
+    if not ids:
+        return 0
+    cursor = db.execute(
+        "UPDATE staff_document SET reminder_sent_on = ? WHERE id = ANY(?::uuid[])",
+        (day, ids),
+    )
+    return cursor.rowcount
 
 
 def _size_label(size) -> str:

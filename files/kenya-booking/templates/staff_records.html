@@ -44,6 +44,16 @@
       </div>
     </div>
 
+    <p class="fineprint">
+      {% if reminder_to %}
+      A contract within {{ warning_days }} days of its end date emails {{ reminder_to }} once, so nothing
+      lapses because nobody looked at this page. Record the renewal here and that warning stops.
+      {% else %}
+      No warning email yet: set <strong>NOTIFY_EMAIL</strong> in the site settings and a contract within
+      {{ warning_days }} days of ending will email you once. Until then the list here is the only warning.
+      {% endif %}
+    </p>
+
     {% if uncovered %}
     <div class="alert alert-warn">
       <strong>No running contract on file</strong>

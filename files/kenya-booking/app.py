@@ -2361,6 +2361,174 @@ def send_unpaid_reminder(booking, hours_waiting):
     return True
 
 
+# How far ahead of its end date a contract is emailed about (staff_records.py).
+CONTRACT_WARNING_DAYS = staff_records.WARNING_DAYS
+
+
+# The last day the contract check ran, so a 15-minute loop does not repeat an
+# email it has already sent or keep retrying a server that is not answering.
+_contract_checked_on = None
+
+
+def _contract_when(days_left: int) -> str:
+    """"ended 3 days ago", "ends today", "ends in 12 days" — in plain words."""
+    if days_left < 0:
+        gone = -days_left
+        return f"ended {gone} day{'' if gone == 1 else 's'} ago"
+    if days_left == 0:
+        return "ends today"
+    return f"ends in {days_left} day{'' if days_left == 1 else 's'}"
+
+
+def build_contract_email(docs):
+    """(subject, text, html) telling the office a contract is running out."""
+    # A link only when it would actually open: on a machine with no public
+    # address yet, SITE_URL is still a localhost guess and a dead link in an
+    # email is worse than none.
+    at_home = "localhost" in SITE_URL or "127.0.0.1" in SITE_URL
+    page_url = "" if at_home else f"{SITE_URL}/admin/staff-records"
+    where = (
+        f"Agreements page: {page_url}"
+        if page_url
+        else "Agreements page: open the team area, then Agreements & contracts."
+    )
+    rows = [
+        (
+            doc["person_name"],
+            doc["title"],
+            doc["kind_label"],
+            f"{_contract_when(doc['days_left'])} · {doc['ends_on']}",
+        )
+        for doc in docs
+    ]
+    count = len(docs)
+    subject = f"{count} contract{'s' if count != 1 else ''} running out"
+
+    text = "\n".join(
+        [
+            "CONTRACTS RUNNING OUT",
+            "=" * 44,
+            f"{count} on file need a look, so nobody is left working without a",
+            "current contract.",
+            "",
+            *(f"{person} — {title} ({kind})\n    {when}" for person, title, kind, when in rows),
+            "",
+            where,
+            "",
+            "Record the renewal there once it is signed, and the warning stops.",
+        ]
+    )
+
+    table = "".join(
+        f'<tr><td style="padding:8px 14px 8px 0;font-size:14px;color:#16211c;">'
+        f'<strong>{person}</strong><br><span style="color:#7d8a83;font-size:12px;">{kind}</span></td>'
+        f'<td style="padding:8px 0;font-size:14px;color:#16211c;">{title}<br>'
+        f'<span style="color:#b07a1e;font-size:12px;">{when}</span></td></tr>'
+        for person, title, kind, when in rows
+    )
+    button = (
+        f'<p style="margin:22px 0 0;">'
+        f'<a href="{page_url}" style="background:#c0562a;color:#ffffff;text-decoration:none;'
+        f'padding:11px 20px;border-radius:999px;font-size:14px;font-weight:bold;">'
+        f'Open the agreements page</a></p>'
+        if page_url
+        else ""
+    )
+    html = f"""\
+<div style="font-family:Helvetica,Arial,sans-serif;background:#fbf8f1;padding:24px;">
+  <div style="max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e3d9c9;border-radius:12px;overflow:hidden;">
+    <div style="background:#1f4634;padding:20px 24px;">
+      <p style="margin:0;color:#cfe0d6;font-size:11px;letter-spacing:2px;text-transform:uppercase;">Staff paperwork</p>
+      <h1 style="margin:6px 0 0;color:#ffffff;font-size:20px;">{count} contract{'s' if count != 1 else ''} running out</h1>
+    </div>
+    <div style="padding:22px 24px;">
+      <p style="margin:0 0 16px;font-size:14px;color:#3d4a43;">So nobody is left working without a current contract. Each one is mentioned once, on the day it comes within {CONTRACT_WARNING_DAYS} days of its end date.</p>
+      <table style="width:100%;border-collapse:collapse;">{table}</table>
+      {button}
+      <p style="margin:16px 0 0;font-size:12px;color:#7d8a83;">Record the renewal there once it is signed, and the warning stops.</p>
+    </div>
+  </div>
+</div>"""
+    return subject, text, html
+
+
+def send_contract_reminder(docs):
+    """Email the office about the contracts running out. Never raises."""
+    recipients = notify_recipients()
+    if not recipients:
+        app.logger.warning(
+            "Contract warning not sent: set NOTIFY_EMAIL to be told about them"
+        )
+        return False
+
+    settings = smtp_settings()
+    if settings["password"].startswith("PASTE-"):
+        return False
+
+    subject, text, html = build_contract_email(docs)
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Date"] = formatdate(localtime=True)
+    message["X-Event"] = "contract_expiry"
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error("Contract warning failed to send — %s", exc)
+        return False
+
+    return True
+
+
+def run_contract_check(today=None):
+    """Email once about any contract near its end date. Returns how many."""
+    global _contract_checked_on
+    today = today or date.today()
+    if _contract_checked_on == today:
+        return 0
+    _contract_checked_on = today
+
+    conn = standalone_db()
+    try:
+        docs = staff_records.expiring(conn, today, CONTRACT_WARNING_DAYS)
+        if not docs:
+            return 0
+        if not send_contract_reminder(docs):
+            # Leave the day open so the next pass tries again once the mail
+            # settings are sorted out.
+            _contract_checked_on = None
+            return 0
+        staff_records.mark_reminded(conn, [doc["id"] for doc in docs], today)
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001 - a failed check must not stop the site
+        app.logger.error("Contract expiry check failed — %s", exc)
+        _contract_checked_on = None
+        return 0
+    finally:
+        conn.close()
+
+    app.logger.info("Contract warning emailed for %s document(s)", len(docs))
+    print(
+        f"Contract warning sent for {len(docs)} document"
+        f"{'s' if len(docs) != 1 else ''}.",
+        flush=True,
+    )
+    return len(docs)
+
+
 def run_reminder_check():
     """Chase every overdue unpaid booking once. Returns how many were sent."""
     sent = 0
@@ -2393,6 +2561,10 @@ def start_reminder_loop():
                 run_reminder_check()
             except Exception as exc:  # noqa: BLE001
                 app.logger.error("Unpaid reminder check failed — %s", exc)
+            try:
+                run_contract_check()
+            except Exception as exc:  # noqa: BLE001
+                app.logger.error("Contract reminder check failed — %s", exc)
             time.sleep(max(REMINDER_INTERVAL_MINUTES, 1) * 60)
 
     thread = threading.Thread(target=loop, name="unpaid-reminders", daemon=True)
@@ -5997,6 +6169,8 @@ def admin_staff_records():
             documents=staff_records.documents(db),
             kinds=staff_records.DOC_KINDS,
             uncovered=[person for person in people if not person["covered"]],
+            reminder_to=", ".join(notify_recipients()),
+            warning_days=CONTRACT_WARNING_DAYS,
             today=date.today().isoformat(),
             key=key,
             error=error,
@@ -6332,6 +6506,14 @@ if __name__ == "__main__":
         print(
             f"Checked unpaid bookings: {count} reminder"
             f"{'s' if count != 1 else ''} sent."
+        )
+        raise SystemExit(0)
+
+    if "--contract-reminders" in sys.argv:
+        count = run_contract_check()
+        print(
+            f"Checked staff contracts: {count} document"
+            f"{'s' if count != 1 else ''} in the warning."
         )
         raise SystemExit(0)
 

@@ -275,6 +275,9 @@ ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_type text NOT NULL DEFA
 ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_size int;
 ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_bytes bytea;
 ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_added_at timestamptz;
+-- The day the office was last emailed that this one is running out, so the
+-- warning goes once rather than every morning until somebody renews it.
+ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS reminder_sent_on date;
 
 CREATE INDEX IF NOT EXISTS staff_document_person_idx
     ON staff_document (user_id, kind);
