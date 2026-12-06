@@ -51,6 +51,7 @@
       <p class="muted">The properties we book beds with, the airlines we ticket with, and how to reach them. Every number and address was taken from the company's own or its group's website and checked in {{ checked }}. When a line does not answer or a property changes hands, correct the entry rather than keeping a private list, so the next person gets the fix.</p>
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers_csv', key=key) }}">Download contacts (.csv)</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Transport rates</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_photos', key=key) }}">Photos</a>

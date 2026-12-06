@@ -5786,6 +5786,42 @@ def admin_suppliers():
     )
 
 
+@app.route("/admin/suppliers.csv")
+def admin_suppliers_csv():
+    """Every hotel, airline and B&B contact as a spreadsheet you can open."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    try:
+        db = get_db()
+        suppliers.seed(db)
+        rows = suppliers.listing(db)
+        db.commit()
+    except site_db.StoreUnavailable:
+        # Same as the page: the list in code is better than no download at all.
+        app.logger.warning("Contacts download running from the list in code")
+        rows = suppliers.search("")
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(
+        ["Area", "Name", "Type", "Phone", "Email", "Website", "Before you call"]
+    )
+    for row in rows:
+        writer.writerow(
+            [
+                row.get("area_label") or row.get("area"), row.get("name"),
+                row.get("kind"), row.get("phone"), row.get("email"),
+                row.get("website"), row.get("note"),
+            ]
+        )
+    filename = f"xpresstours-contacts-{date.today().isoformat()}.csv"
+    return Response(
+        out.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
 @app.route("/admin/activity")
 def admin_activity():
     """The owner's short report: who signed in, for how long, and what they changed."""
