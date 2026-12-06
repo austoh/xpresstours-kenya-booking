@@ -57,13 +57,12 @@
     {% if people %}
     <h2 class="h3">People and their job</h2>
     <div class="table-wrap">
-      <table class="admin-table">
+      <table class="admin-table narrow">
         <thead>
           <tr>
             <th>Person</th>
             <th>Job and level</th>
-            <th>What the job is</th>
-            <th>What they can see</th>
+            <th>The job, and what they can see</th>
             <th>Paperwork</th>
           </tr>
         </thead>
@@ -79,8 +78,12 @@
               <strong>{{ person.role_label }}</strong><br>
               <small>{{ person.level_label }}{% if person.briefing %} · {{ person.briefing }}{% endif %}</small>
             </td>
-            <td><small>{{ person.job_note or 'No job set — pick one on the Accounts page.' }}</small></td>
-            <td><small>{{ person.job_access or 'Nothing until a job is set.' }}</small></td>
+            <td>
+              <small>
+                {{ person.job_note or 'No job set — pick one on the Accounts page.' }}<br>
+                {{ person.job_access or 'Nothing until a job is set.' }}
+              </small>
+            </td>
             <td>
               {% if person.documents %}
                 <small>
@@ -110,13 +113,11 @@
       Newest first. A contract ending within 30 days is called out here, so a renewal is not missed.
     </p>
     <div class="table-wrap">
-      <table class="admin-table">
+      <table class="admin-table narrow">
         <thead>
           <tr>
-            <th>Person</th>
-            <th>Paperwork</th>
-            <th>Signed</th>
-            <th>Runs</th>
+            <th>Person and paperwork</th>
+            <th>Signed and runs</th>
             <th>Standing</th>
             <th>Note</th>
             <th></th>
@@ -126,16 +127,12 @@
           {% for doc in documents %}
           <tr>
             <td>
-              <strong>{{ doc.person_name }}</strong>
-              {% if not doc.person_active %}<br><small>paused account</small>{% endif %}
-            </td>
-            <td>
               <strong>{{ doc.title }}</strong><br>
-              <small>{{ doc.kind_label }}</small>
+              <small>{{ doc.kind_label }} · {{ doc.person_name }}{% if not doc.person_active %} (paused account){% endif %}</small>
             </td>
-            <td><small>{{ doc.signed_on or 'not recorded' }}</small></td>
             <td>
               <small>
+                Signed {{ doc.signed_on or 'not recorded' }}<br>
                 {{ doc.starts_on or 'not recorded' }} → {{ doc.ends_on or 'no end date' }}
               </small>
             </td>

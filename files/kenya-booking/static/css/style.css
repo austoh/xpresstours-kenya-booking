@@ -513,6 +513,9 @@ legend {
 }
 .admin-table { width: 100%; border-collapse: collapse; font-size: 0.86rem; min-width: 900px; }
 .admin-table th, .admin-table td { text-align: left; padding: 0.7rem 0.85rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+/* A few short columns do not need the 900px floor the wide desk tables use,
+   so these fit an ordinary laptop or tablet without scrolling sideways. */
+.admin-table.narrow { min-width: 0; width: 100%; }
 .admin-table th {
   background: var(--sand); font-size: 0.7rem; letter-spacing: 0.1em;
   text-transform: uppercase; color: #78857e; font-weight: 600;
