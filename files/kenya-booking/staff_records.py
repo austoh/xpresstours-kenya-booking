@@ -133,6 +133,10 @@ def status(doc, today: date | None = None) -> str:
     today = today or date.today()
     starts = _day(doc.get("starts_on"), "start")
     ends = _day(doc.get("ends_on"), "end")
+    # An entry with neither date is not "running": nobody knows yet, and saying
+    # it runs would quietly pass for cover.
+    if starts is None and ends is None:
+        return "No dates recorded"
     if starts and starts > today:
         return "Starts later"
     if ends and ends < today:
@@ -222,9 +226,11 @@ def people(db, today: date | None = None) -> list[dict]:
                 "job_access": team.JOB_ACCESS.get(role, ""),
                 "briefing": BRIEFINGS.get(team.JOB_BRIEFINGS.get(role), ""),
                 "documents": docs,
-                # A contract that ran out is not cover, so it does not count.
+                # A contract that ran out is not cover, and neither is one with
+                # no dates on it — those still need chasing.
                 "covered": any(
-                    doc["kind"] == "contract" and doc["status"] != "Ended"
+                    doc["kind"] == "contract"
+                    and doc["status"] not in ("Ended", "No dates recorded")
                     for doc in docs
                 ),
             }

@@ -205,7 +205,7 @@
                 <span class="pill pill-cancelled">Ended</span>
               {% elif doc.status.startswith('Ends') %}
                 <span class="pill pill-quoted">{{ doc.status }}</span>
-              {% elif doc.status == 'Starts later' %}
+              {% elif doc.status == 'Starts later' or doc.status == 'No dates recorded' %}
                 <span class="pill">{{ doc.status }}</span>
               {% else %}
                 <span class="pill pill-confirmed">{{ doc.status }}</span>
