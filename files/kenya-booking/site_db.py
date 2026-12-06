@@ -281,6 +281,15 @@ ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS reminder_sent_on date;
 
 CREATE INDEX IF NOT EXISTS staff_document_person_idx
     ON staff_document (user_id, kind);
+
+-- A hotel or supplier agreement lives in the same table: the same title, the
+-- same dates and the same scanned copy, only the other party differs. So the
+-- person is optional and the hotel takes their place.
+ALTER TABLE staff_document ALTER COLUMN user_id DROP NOT NULL;
+ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS supplier_id uuid
+    REFERENCES supplier(id) ON DELETE CASCADE;
+CREATE INDEX IF NOT EXISTS staff_document_supplier_idx
+    ON staff_document (supplier_id, kind);
 """
 
 # Who used the team area and what they did. Kept apart from team_user so a

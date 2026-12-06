@@ -25,8 +25,13 @@ DOC_KINDS = {
     "agreement": "Agreement",
     "job_description": "Job description",
     "confidentiality": "Confidentiality undertaking",
+    "supplier_agreement": "Hotel or supplier agreement",
     "other": "Other paperwork",
 }
+
+# The paperwork a hotel or a supplier signs rather than a member of staff. The
+# rest of the kinds still apply, so an old agreement can be filed here too.
+SUPPLIER_KINDS = ("supplier_agreement", "agreement", "other")
 
 # What each job is emailed for a booking, in the owner's words (see team.py).
 BRIEFINGS = {
@@ -63,6 +68,7 @@ def _sniff(head: bytes) -> str:
 _SELECT = """
 SELECT d.id::text AS id,
        d.user_id::text AS user_id,
+       d.supplier_id::text AS supplier_id,
        d.kind,
        d.title,
        d.note,
@@ -77,9 +83,13 @@ SELECT d.id::text AS id,
        u.full_name AS person_name,
        u.job_role AS person_role,
        u.permission_level AS person_level,
-       u.is_active AS person_active
+       u.is_active AS person_active,
+       s.name AS supplier_name,
+       s.area AS supplier_area,
+       s.kind AS supplier_kind
   FROM staff_document d
-  JOIN team_user u ON u.id = d.user_id
+  LEFT JOIN team_user u ON u.id = d.user_id
+  LEFT JOIN supplier s ON s.id = d.supplier_id
 """
 
 
@@ -137,9 +147,12 @@ def status(doc, today: date | None = None) -> str:
 
 
 def _as_doc(row, today: date) -> dict:
+    owner_is_supplier = bool(row["supplier_id"])
     doc = {
         "id": row["id"],
-        "user_id": row["user_id"],
+        "user_id": row["user_id"] or "",
+        "supplier_id": row["supplier_id"] or "",
+        "owner_is_supplier": owner_is_supplier,
         "kind": row["kind"],
         "kind_label": DOC_KINDS.get(row["kind"], row["kind"]),
         "title": row["title"],
@@ -152,7 +165,7 @@ def _as_doc(row, today: date) -> dict:
         "file_label": FILE_TYPES.get(row["file_type"] or "", ""),
         "file_size_label": _size_label(row["file_size"]),
         "file_added": row["file_added"] or "",
-        "person_name": row["person_name"],
+        "person_name": row["person_name"] or row["supplier_name"] or "",
         "person_role": row["person_role"] or "",
         "person_role_label": team.JOB_ROLES.get(
             row["person_role"] or "", row["person_role"] or "No job set"
@@ -160,8 +173,19 @@ def _as_doc(row, today: date) -> dict:
         "person_level_label": team.LEVELS.get(
             row["person_level"] or "", row["person_level"] or ""
         ),
-        "person_active": row["person_active"],
+        "person_active": bool(row["person_active"]),
+        "supplier_name": row["supplier_name"] or "",
+        "supplier_area": row["supplier_area"] or "",
+        "supplier_kind": row["supplier_kind"] or "",
     }
+    # One name for whoever the paperwork is with, so the lists and the emails
+    # read the same whether it is a person or a hotel.
+    doc["owner_name"] = doc["supplier_name"] if owner_is_supplier else doc["person_name"]
+    # The supplier's own "kind" is already written for people ("Hotel · Naivasha"),
+    # where "area" is only the slug the contacts page filters on.
+    doc["owner_note"] = (
+        doc["supplier_kind"] if owner_is_supplier else doc["person_role_label"]
+    )
     doc["status"] = status(doc, today)
     doc["running"] = doc["status"] in ("Running", "Ends today") or doc[
         "status"
@@ -215,14 +239,37 @@ SELECT d.id::text AS id,
        to_char(d.ends_on, 'YYYY-MM-DD') AS ends_on,
        d.ends_on AS ends_day,
        u.full_name AS person_name,
-       u.job_role AS person_role
+       u.job_role AS person_role,
+       s.name AS supplier_name
   FROM staff_document d
-  JOIN team_user u ON u.id = d.user_id
+  LEFT JOIN team_user u ON u.id = d.user_id
+  LEFT JOIN supplier s ON s.id = d.supplier_id
  WHERE d.ends_on IS NOT NULL
    AND d.reminder_sent_on IS NULL
    AND d.ends_on <= ?::date
- ORDER BY d.ends_on, u.full_name
+ ORDER BY d.ends_on, u.full_name, s.name
 """
+
+
+def hotels(db) -> list[dict]:
+    """Every hotel and supplier an agreement could be signed with, by name."""
+    rows = db.execute(
+        "SELECT id::text AS id, name, area, kind FROM supplier ORDER BY name"
+    ).fetchall()
+    return [
+        {
+            "id": row["id"],
+            "name": row["name"],
+            "area": row["area"] or "",
+            "kind": row["kind"] or "",
+            # The kind already carries the area ("Hotel · Naivasha"), so the
+            # list reads as a name and what the place is, nothing repeated.
+            "label": " — ".join(
+                part for part in (row["name"], row["kind"]) if part
+            ),
+        }
+        for row in rows
+    ]
 
 
 def expiring(db, today: date | None = None, days: int = WARNING_DAYS) -> list[dict]:
@@ -242,10 +289,15 @@ def expiring(db, today: date | None = None, days: int = WARNING_DAYS) -> list[di
                 "id": row["id"],
                 "title": row["title"],
                 "kind_label": DOC_KINDS.get(row["kind"], row["kind"]),
-                "person_name": row["person_name"],
-                "person_role_label": team.JOB_ROLES.get(
-                    row["person_role"] or "", "No job set"
+                # A hotel agreement is chased exactly like a contract, so the
+                # warning names whichever party signed it.
+                "person_name": row["supplier_name"] or row["person_name"],
+                "person_role_label": (
+                    "Hotel or supplier"
+                    if row["supplier_name"]
+                    else team.JOB_ROLES.get(row["person_role"] or "", "No job set")
                 ),
+                "is_supplier": bool(row["supplier_name"]),
                 "ends_on": row["ends_on"],
                 "days_left": left,
             }
@@ -358,8 +410,9 @@ def detach(db, document_id) -> bool:
 
 def add(
     db,
-    user_id,
-    kind,
+    user_id="",
+    kind="contract",
+    supplier_id="",
     title="",
     signed_on="",
     starts_on="",
@@ -371,17 +424,34 @@ def add(
     kind = tidy(kind).lower()
     if kind not in DOC_KINDS:
         raise ValueError("Choose what kind of paperwork this is.")
-    user_id = _uuid(
-        user_id,
-        "Choose whose paperwork this is — reload the page and pick the person again.",
-    )
-    found = db.execute(
-        "SELECT full_name FROM team_user WHERE id = ?::uuid", (user_id,)
-    ).fetchone()
-    if found is None:
-        raise ValueError(
-            "That person is no longer on the team list — reload and try again."
+    supplier_id = tidy(supplier_id)
+    if supplier_id:
+        # A hotel or supplier agreement: the other party is not on the team.
+        supplier_id = _uuid(
+            supplier_id,
+            "Choose the hotel or supplier — reload the page and pick it again.",
         )
+        found = db.execute(
+            "SELECT name FROM supplier WHERE id = ?::uuid", (supplier_id,)
+        ).fetchone()
+        if found is None:
+            raise ValueError(
+                "That hotel is no longer on the supplier list — reload and try again."
+            )
+        user_id = ""
+    else:
+        supplier_id = ""
+        user_id = _uuid(
+            user_id,
+            "Choose whose paperwork this is — reload the page and pick the person again.",
+        )
+        found = db.execute(
+            "SELECT full_name FROM team_user WHERE id = ?::uuid", (user_id,)
+        ).fetchone()
+        if found is None:
+            raise ValueError(
+                "That person is no longer on the team list — reload and try again."
+            )
     starts = _day(starts_on, "start date")
     ends = _day(ends_on, "end date")
     if starts and ends and ends < starts:
@@ -389,10 +459,12 @@ def add(
     title = tidy(title) or DOC_KINDS[kind]
     db.execute(
         "INSERT INTO staff_document "
-        "(user_id, kind, title, signed_on, starts_on, ends_on, note, created_by) "
-        "VALUES (?::uuid, ?, ?, ?, ?, ?, ?, ?)",
+        "(user_id, supplier_id, kind, title, signed_on, starts_on, ends_on, "
+        "note, created_by) "
+        "VALUES (?::uuid, ?::uuid, ?, ?, ?, ?, ?, ?, ?)",
         (
-            user_id,
+            user_id or None,
+            supplier_id or None,
             kind,
             title,
             _day(signed_on, "signed date"),

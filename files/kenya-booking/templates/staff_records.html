@@ -7,11 +7,12 @@
       <p class="eyebrow">Team</p>
       <h1 class="h2">Agreements, contracts and job descriptions</h1>
       <p class="muted">
-        Every member of staff, what their job is, and the paperwork behind it. The job
-        description is the role's own wording — change the job on the Accounts page and the
-        description here changes with it. The contracts, agreements and undertakings are the
-        ones you have actually signed and handed over, kept with their dates so nothing runs
-        out unnoticed.
+        Every member of staff, what their job is, and the paperwork behind it — plus the
+        agreements you hold with hotels, camps and other suppliers, kept in the same list
+        with the same dates. The job description is the role's own wording: change the job on
+        the Accounts page and the description here changes with it. The contracts, agreements
+        and undertakings are the ones you have actually signed and handed over, kept with
+        their dates so nothing runs out unnoticed.
       </p>
       <p>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
@@ -138,7 +139,7 @@
           <tr>
             <td>
               <strong>{{ doc.title }}</strong><br>
-              <small>{{ doc.kind_label }} · {{ doc.person_name }}{% if not doc.person_active %} (paused account){% endif %}</small>
+              <small>{{ doc.kind_label }} · {% if doc.owner_is_supplier %}🏨 {% endif %}{{ doc.owner_name }}{% if doc.owner_is_supplier %}{% if doc.owner_note %} ({{ doc.owner_note }}){% endif %}{% elif not doc.person_active %} (paused account){% endif %}</small>
               {% if doc.file_name %}
               <br><small><a href="{{ url_for('admin_staff_record_file', document_id=doc.id, key=key) }}" target="_blank" rel="noopener">Open the signed {{ doc.file_label or 'copy' }}</a> · {{ doc.file_size_label }}</small>
               <details class="team-notes">
@@ -231,22 +232,32 @@
     </div>
     {% endif %}
 
-    {% if people %}
+    {% if people or hotels %}
     <h2 class="h3">Add paperwork</h2>
     <p class="fineprint">
-      Record what has been signed. The dates are optional — leave a box empty rather than
-      guessing, and the entry simply shows “not recorded”.
+      Record what has been signed — by a member of staff, or by a hotel or supplier. The
+      dates are optional: leave a box empty rather than guessing, and the entry simply
+      shows “not recorded”.
     </p>
     <form method="post" action="{{ url_for('admin_staff_records') }}">
       <input type="hidden" name="key" value="{{ key }}">
       <input type="hidden" name="action" value="add">
       <div class="admin-filters">
         <div class="field grow">
-          <label for="doc-person">Who it is for</label>
-          <select id="doc-person" name="user_id" required>
-            {% for person in people %}
-            <option value="{{ person.id }}">{{ person.full_name }} — {{ person.role_label }}</option>
-            {% endfor %}
+          <label for="doc-person">Who it is with</label>
+          <select id="doc-person" name="owner" required>
+            <optgroup label="Team">
+              {% for person in people %}
+              <option value="user:{{ person.id }}">{{ person.full_name }} — {{ person.role_label }}</option>
+              {% endfor %}
+            </optgroup>
+            {% if hotels %}
+            <optgroup label="Hotels, camps and suppliers">
+              {% for hotel in hotels %}
+              <option value="supplier:{{ hotel.id }}">{{ hotel.label }}</option>
+              {% endfor %}
+            </optgroup>
+            {% endif %}
           </select>
         </div>
         <div class="field grow">
@@ -287,6 +298,28 @@
       kept with the record, so the paperwork travels with the dates. It is not a substitute for a
       lawyer's contract: keep the signed originals in the staff file as well.
     </p>
+
+    <script>
+      // Choosing a hotel suggests “hotel or supplier agreement”, and choosing a
+      // person suggests an employment contract, so the common case needs no
+      // second decision. Either can still be overridden by hand.
+      (function () {
+        var owner = document.getElementById('doc-person');
+        var kind = document.getElementById('doc-kind');
+        if (!owner || !kind) return;
+        var suggested = false;
+        owner.addEventListener('change', function () {
+          var isHotel = owner.value.indexOf('supplier:') === 0;
+          var wanted = isHotel ? 'supplier_agreement' : 'contract';
+          var other = isHotel ? 'contract' : 'supplier_agreement';
+          if (kind.value === wanted) return;
+          if (kind.value === other || suggested || kind.value === '') {
+            kind.value = wanted;
+            suggested = true;
+          }
+        });
+      })();
+    </script>
   </div>
 </section>
 {% endblock %}

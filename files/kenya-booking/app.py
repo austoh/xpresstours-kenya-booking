@@ -2477,14 +2477,15 @@ def build_contract_email(docs):
         for doc in docs
     ]
     count = len(docs)
-    subject = f"{count} contract{'s' if count != 1 else ''} running out"
+    # A hotel agreement is chased the same way, so the subject covers both.
+    subject = f"{count} contract{'s' if count != 1 else ''} or agreement{'s' if count != 1 else ''} running out"
 
     text = "\n".join(
         [
             "CONTRACTS RUNNING OUT",
             "=" * 44,
             f"{count} on file need a look, so nobody is left working without a",
-            "current contract.",
+            "current contract, and no hotel agreement lapses unnoticed.",
             "",
             *(f"{person} — {title} ({kind})\n    {when}" for person, title, kind, when in rows),
             "",
@@ -6333,9 +6334,20 @@ def admin_staff_records():
                     ),
                     code=303,
                 )
+            # One dropdown carries both kinds of other party: "user:<id>" for a
+            # member of staff, "supplier:<id>" for a hotel, camp or airline.
+            owner = (request.form.get("owner") or "").strip()
+            user_id = supplier_id = ""
+            if owner.startswith("supplier:"):
+                supplier_id = owner.split(":", 1)[1]
+            elif owner.startswith("user:"):
+                user_id = owner.split(":", 1)[1]
+            else:  # an older form, or a page kept open while this shipped
+                user_id = request.form.get("user_id") or ""
             title = staff_records.add(
                 db,
-                user_id=request.form.get("user_id"),
+                user_id=user_id,
+                supplier_id=supplier_id,
                 kind=request.form.get("kind"),
                 title=request.form.get("title"),
                 signed_on=request.form.get("signed_on"),
@@ -6366,6 +6378,7 @@ def admin_staff_records():
             "staff_records.html",
             people=people,
             documents=staff_records.documents(db),
+            hotels=staff_records.hotels(db),
             kinds=staff_records.DOC_KINDS,
             uncovered=[person for person in people if not person["covered"]],
             reminder_to=", ".join(notify_recipients()),
@@ -6397,7 +6410,8 @@ def admin_staff_records_csv():
             "Starts", "Ends", "Standing", "Signed copy", "Note", "Recorded by",
         ]
     )
-    for person in staff_records.people(get_db()):
+    db = get_db()
+    for person in staff_records.people(db):
         recorded = person["documents"]
         if not recorded:
             writer.writerow(
@@ -6420,6 +6434,20 @@ def admin_staff_records_csv():
                     row.get("note"), row.get("created_by"),
                 ]
             )
+    # The hotels and suppliers sign the same kind of paperwork, so their
+    # agreements belong on the same sheet rather than a separate one.
+    for row in staff_records.documents(db):
+        if not row.get("owner_is_supplier"):
+            continue
+        writer.writerow(
+            [
+                row.get("owner_name"), "Hotel or supplier", row.get("supplier_area"),
+                row.get("title"), row.get("kind_label"), row.get("signed_on"),
+                row.get("starts_on"), row.get("ends_on"), row.get("status"),
+                "Attached" if row.get("file_name") else "Not attached",
+                row.get("note"), row.get("created_by"),
+            ]
+        )
     filename = f"xpresstours-staff-records-{date.today().isoformat()}.csv"
     return Response(
         out.getvalue(),
