@@ -3204,8 +3204,9 @@ def book():
 
         return redirect(url_for("booking_confirmation", reference=reference), code=303)
 
-    # GET — prefill from query string
-    package_slug = request.args.get("package", "")
+    # GET — prefill from query string. The form's own dropdown is named
+    # "package_slug"; the home page's quick search links in as "package".
+    package_slug = request.args.get("package_slug") or request.args.get("package", "")
     service = request.args.get("service", "package" if package_slug else "package")
     if service not in SERVICE_BY_SLUG:
         service = "package"
