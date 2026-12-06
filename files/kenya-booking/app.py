@@ -5979,6 +5979,39 @@ def admin_staff_records():
     )
 
 
+@app.route("/admin/staff-records.csv")
+def admin_staff_records_csv():
+    """The paperwork on file as a spreadsheet you can open in Excel or Sheets."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    rows = staff_records.documents(get_db())
+    out = io.StringIO()
+    writer = csv.writer(out)
+    writer.writerow(
+        [
+            "Person", "Job", "Level", "Paperwork", "Type", "Signed",
+            "Starts", "Ends", "Standing", "Note", "Recorded by",
+        ]
+    )
+    for row in rows:
+        writer.writerow(
+            [
+                row.get("person_name"), row.get("person_role_label"),
+                row.get("person_level_label"), row.get("title"),
+                row.get("kind_label"), row.get("signed_on"),
+                row.get("starts_on"), row.get("ends_on"), row.get("status"),
+                row.get("note"), row.get("created_by"),
+            ]
+        )
+    filename = f"xpresstours-staff-records-{date.today().isoformat()}.csv"
+    return Response(
+        out.getvalue(),
+        mimetype="text/csv",
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
 @app.route("/admin/team/update", methods=["POST"])
 def admin_team_update():
     """Pause, resume, re-level, re-name, re-password or delete one account."""

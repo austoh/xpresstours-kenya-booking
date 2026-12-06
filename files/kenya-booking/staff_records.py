@@ -51,6 +51,7 @@ SELECT d.id::text AS id,
        to_char(d.ends_on, 'YYYY-MM-DD') AS ends_on,
        u.full_name AS person_name,
        u.job_role AS person_role,
+       u.permission_level AS person_level,
        u.is_active AS person_active
   FROM staff_document d
   JOIN team_user u ON u.id = d.user_id
@@ -123,6 +124,13 @@ def _as_doc(row, today: date) -> dict:
         "starts_on": row["starts_on"],
         "ends_on": row["ends_on"],
         "person_name": row["person_name"],
+        "person_role": row["person_role"] or "",
+        "person_role_label": team.JOB_ROLES.get(
+            row["person_role"] or "", row["person_role"] or "No job set"
+        ),
+        "person_level_label": team.LEVELS.get(
+            row["person_level"] or "", row["person_level"] or ""
+        ),
         "person_active": row["person_active"],
     }
     doc["status"] = status(doc, today)
