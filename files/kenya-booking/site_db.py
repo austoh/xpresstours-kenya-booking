@@ -529,6 +529,47 @@ CREATE INDEX IF NOT EXISTS supplier_visit_due_idx
     ON supplier_visit (follow_up_on) WHERE follow_up_on IS NOT NULL;
 """
 
+# The two automatic 10% discounts (see discounts.py): one for a guest who has
+# booked before, one for a guest whose shared code a new customer used. They are
+# ordinary promo codes, so a quote, a booking and a receipt treat them exactly
+# like a code somebody typed. The long window and the per-customer ceiling are
+# what keep them available.
+#
+# `customer_discount` is one row per email: their share code and the friend
+# discounts waiting for them. `referral_award` records which new customer
+# earned which code a credit, so one new guest can never pay twice.
+_DISCOUNTS = """
+CREATE TABLE IF NOT EXISTS customer_discount (
+    email      citext PRIMARY KEY,
+    share_code text NOT NULL UNIQUE,
+    credits    int NOT NULL DEFAULT 0 CHECK (credits >= 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS referral_award (
+    new_email  citext PRIMARY KEY,
+    share_code text NOT NULL,
+    awarded_on timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO promo_code (
+    code, description, discount_type, percent_off, min_spend_minor,
+    valid_from, valid_to, max_per_customer, is_active
+) VALUES (
+    'RETURN10', 'Returning guest — 10% off', 'PERCENT', 0.100, 0,
+    '2020-01-01 00:00:00+00', '2100-01-01 00:00:00+00', 50, true
+) ON CONFLICT (code) DO NOTHING;
+
+INSERT INTO promo_code (
+    code, description, discount_type, percent_off, min_spend_minor,
+    valid_from, valid_to, max_per_customer, is_active
+) VALUES (
+    'FRIEND10', 'Friend discount — 10% off', 'PERCENT', 0.100, 0,
+    '2020-01-01 00:00:00+00', '2100-01-01 00:00:00+00', 50, true
+) ON CONFLICT (code) DO NOTHING;
+"""
+
 _INDEXES = """
 CREATE INDEX IF NOT EXISTS site_booking_pipeline_idx
     ON booking (pipeline_status, created_at DESC);
@@ -560,6 +601,7 @@ def ensure_schema() -> None:
                 + _RELAX
                 + _LEVELS
                 + _STAFF_RECORDS
+                + _DISCOUNTS
                 + _INDEXES
             ).split(";"):
                 if statement.strip():

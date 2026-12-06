@@ -48,6 +48,7 @@ import booking
 import briefings
 import hotel_portal
 import customers
+import discounts
 import env_file
 import fx
 import fx_job
@@ -2191,6 +2192,13 @@ def validate(data):
         errors["promo_code"] = "Promo codes apply to package bookings."
         promo_code = ""
 
+    # A friend's code: their share code, which earns them 10% off their next
+    # trip once this booking is in. Only ever a code-shaped string.
+    friend_code = (data.get("ref") or "").strip().upper()
+    if friend_code and (len(friend_code) > 12 or not re.match(r"^[A-Z0-9]+$", friend_code)):
+        errors["ref"] = "That friend's code doesn't look right — check it and try again."
+        friend_code = ""
+
     total_kes, total_usd = quote(package, adults, children)
 
     values = {
@@ -2211,6 +2219,7 @@ def validate(data):
         "total_kes": total_kes,
         "total_usd": total_usd,
         "promo_code": promo_code,
+        "ref": friend_code,
         "origin": origin,
         "destination": destination,
         "ticket": ticket,
@@ -2836,6 +2845,23 @@ def render_booking_form(values, errors, package, status=200, engine_quote=None):
     )
 
 
+def guest_discount_reason(email):
+    """Why this guest is due the automatic 10%: 'referral', 'returning' or ''.
+
+    Read on its own connection so a check that fails can only ever cost the
+    guest a discount, never the enquiry itself.
+    """
+    try:
+        conn = standalone_db()
+        try:
+            return discounts.reason(conn, email)
+        finally:
+            conn.close()
+    except Exception:  # noqa: BLE001
+        app.logger.warning("Discount check failed for %s", email)
+        return ""
+
+
 @app.route("/book", methods=["GET", "POST"])
 def book():
     if request.method == "POST":
@@ -2874,22 +2900,56 @@ def book():
         )
         raw_quote = None
         chosen = None
+        applied_code = values["promo_code"]
+        guest_reason = ""
         if booking_package is not None:
-            total_kes, total_usd, resident_quote, international_quote = engine_totals(
-                booking_package,
-                values["travel_date"],
-                values["adults"],
-                values["children"],
-                values["residency"],
-                values["promo_code"],
-            )
+            # A repeat guest, or one with a friend discount waiting, is quoted
+            # with the 10% code without typing anything (discounts.py). Only
+            # one discount rides a booking: if a code was typed as well, the
+            # cheaper of the two wins.
+            guest_reason = guest_discount_reason(values["email"])
+            auto_code = discounts.AUTO_CODES.get(guest_reason, "")
+
+            def price_with(code):
+                kes, usd, resident_quote, international_quote = engine_totals(
+                    booking_package,
+                    values["travel_date"],
+                    values["adults"],
+                    values["children"],
+                    values["residency"],
+                    code,
+                )
+                picked = (
+                    international_quote
+                    if values["residency"] == "international"
+                    else resident_quote
+                )
+                return kes, usd, picked
+
+            if auto_code and not applied_code:
+                applied_code = auto_code
+            total_kes, total_usd, picked = price_with(applied_code)
+            working = bool(picked and picked.get("lines"))
+            if applied_code and not working:
+                # An automatic discount the engine will not take must never
+                # cost us a booking: fall back to the typed code, then to none.
+                applied_code = "" if applied_code == values["promo_code"] else values["promo_code"]
+                total_kes, total_usd, picked = price_with(applied_code)
+                working = bool(picked and picked.get("lines"))
+            if auto_code and values["promo_code"] and working:
+                auto_kes, auto_usd, auto_pick = price_with(auto_code)
+                if (
+                    auto_pick
+                    and auto_pick.get("lines")
+                    and float(auto_pick["totals"]["total"])
+                    < float(picked["totals"]["total"])
+                ):
+                    applied_code = auto_code
+                    total_kes, total_usd, picked = auto_kes, auto_usd, auto_pick
+            values["promo_code"] = applied_code
             values["total_kes"] = total_kes
             values["total_usd"] = total_usd
-            chosen = (
-                international_quote
-                if values["residency"] == "international"
-                else resident_quote
-            )
+            chosen = picked
             if chosen and chosen.get("lines"):
                 engine_quote = chosen
                 raw_quote = chosen.get("raw")
@@ -3044,6 +3104,31 @@ def book():
         # The guest gets a copy of what they asked for and what happens next.
         # A mail problem never blocks the booking: both senders swallow errors.
         send_customer_acknowledgement(values, reference, request.url_root)
+
+        # What the discounts did: use up a friend credit, award one to whoever
+        # shared their code, and make sure the guest has a code of their own.
+        # On its own connection because the booking is already saved, and a
+        # problem here must never lose an enquiry.
+        try:
+            discount_conn = standalone_db()
+            try:
+                if (
+                    guest_reason == "referral"
+                    and applied_code == discounts.AUTO_CODES["referral"]
+                ):
+                    discounts.spend(discount_conn, values["email"])
+                if values.get("ref") and discounts.award(
+                    discount_conn, values["ref"], values["email"]
+                ):
+                    app.logger.info(
+                        "Friend code %s used by %s", values["ref"], values["email"]
+                    )
+                discounts.share_code(discount_conn, values["email"])
+                discount_conn.commit()
+            finally:
+                discount_conn.close()
+        except Exception:  # noqa: BLE001
+            app.logger.exception("Discount bookkeeping failed for %s", reference)
 
         return redirect(url_for("booking_confirmation", reference=reference), code=303)
 
@@ -3286,7 +3371,40 @@ def booking_confirmation(reference):
         extras_total_kes=extras_kes,
         extras_total_usd=extras_usd,
         extras_saved=request.args.get("extras") == "saved",
+        share_code=guest_share_code(booking["email"]),
+        friend_credits=guest_credits(booking["email"]),
+        # The 10% codes are ours, not something the guest typed, so they are
+        # named in plain words rather than shown as "Promo RETURN10".
+        auto_discount=next(
+            (
+                label
+                for reason, label in discounts.AUTO_LABELS.items()
+                if discounts.AUTO_CODES[reason]
+                == ((engine_quote or {}).get("promo") or {}).get("code", "")
+            ),
+            "",
+        ),
     )
+
+
+def guest_share_code(email):
+    """This guest's code to pass on, or '' if it cannot be read just now."""
+    try:
+        conn = get_db()
+        code = discounts.share_code(conn, email)
+        conn.commit()
+        return code
+    except Exception:  # noqa: BLE001 - a missing code is not worth a broken page
+        app.logger.warning("Could not read a share code for %s", email)
+        return ""
+
+
+def guest_credits(email):
+    """Friend discounts waiting for this guest, or 0."""
+    try:
+        return discounts.credits(get_db(), email)
+    except Exception:  # noqa: BLE001
+        return 0
 
 
 @app.route("/booking/<reference>/extras", methods=["POST"])

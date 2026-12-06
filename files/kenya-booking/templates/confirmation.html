@@ -176,6 +176,19 @@
       {% if trip_map.destination %}<a class="btn btn-ghost btn-block" href="{{ trip_map.destination }}" target="_blank" rel="noopener">{{ trip_map.destination_name }} in Maps</a>{% endif %}
       {% if trip_map.route %}<a class="btn btn-ghost btn-block" href="{{ trip_map.route }}" target="_blank" rel="noopener">Route from your pickup</a>{% endif %}
       {% endif %}
+      {% if auto_discount %}
+      <p class="pill pill-confirmed">{{ auto_discount }}</p>
+      {% endif %}
+      {% if share_code %}
+      <h3>Your 10% for a friend</h3>
+      <p>
+        Your code: <strong>{{ share_code }}</strong><br>
+        <span class="fineprint">Pass it on. When somebody books their first trip with it, you get 10% off your next booking.</span>
+      </p>
+      {% if friend_credits %}
+      <p class="fineprint">You have {{ friend_credits }} friend discount{{ '' if friend_credits == 1 else 's' }} waiting — it comes off your next package booking automatically.</p>
+      {% endif %}
+      {% endif %}
       <button class="btn btn-ghost btn-block" type="button" onclick="window.print()">Print or save this page as a PDF</button>
       <a class="btn btn-ghost btn-block" href="{{ url_for('home') }}">Back to destinations</a>
     </aside>
