@@ -5981,11 +5981,14 @@ def admin_staff_records():
 
 @app.route("/admin/staff-records.csv")
 def admin_staff_records_csv():
-    """The paperwork on file as a spreadsheet you can open in Excel or Sheets."""
+    """The paperwork as a spreadsheet, one row per person at least.
+
+    Everybody on the team appears even with nothing recorded yet, so the sheet
+    can be worked down as a checklist rather than only showing what is done.
+    """
     denied = require_permission("team.manage")
     if denied is not None:
         return denied
-    rows = staff_records.documents(get_db())
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(
@@ -5994,16 +5997,28 @@ def admin_staff_records_csv():
             "Starts", "Ends", "Standing", "Note", "Recorded by",
         ]
     )
-    for row in rows:
-        writer.writerow(
-            [
-                row.get("person_name"), row.get("person_role_label"),
-                row.get("person_level_label"), row.get("title"),
-                row.get("kind_label"), row.get("signed_on"),
-                row.get("starts_on"), row.get("ends_on"), row.get("status"),
-                row.get("note"), row.get("created_by"),
-            ]
-        )
+    for person in staff_records.people(get_db()):
+        recorded = person["documents"]
+        if not recorded:
+            writer.writerow(
+                [
+                    person["full_name"], person["role_label"],
+                    person["level_label"], "No paperwork recorded", "",
+                    "", "", "", "Nothing on file",
+                    "Add the contract once it is signed.", "",
+                ]
+            )
+            continue
+        for row in recorded:
+            writer.writerow(
+                [
+                    person["full_name"], person["role_label"],
+                    person["level_label"], row.get("title"),
+                    row.get("kind_label"), row.get("signed_on"),
+                    row.get("starts_on"), row.get("ends_on"), row.get("status"),
+                    row.get("note"), row.get("created_by"),
+                ]
+            )
     filename = f"xpresstours-staff-records-{date.today().isoformat()}.csv"
     return Response(
         out.getvalue(),
