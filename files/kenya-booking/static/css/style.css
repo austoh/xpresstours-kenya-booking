@@ -249,6 +249,53 @@ input:focus, select:focus, textarea:focus {
   background: #fff;
 }
 textarea { resize: vertical; min-height: 7rem; }
+/* The package box. A select shows the chosen trip on one line, so a long name
+   was cut off ("Maasai Mara National Res…"). The name now sits in a box that
+   wraps, and the real select — the phone's own picker — is laid over it
+   invisibly, so a tap opens the same native list and nothing is truncated. */
+.package-select { position: relative; display: block; }
+/* Without JavaScript the plain select stays visible and usable. */
+.package-select-value, .package-select-chevron { display: none; }
+.package-select.is-enhanced { display: flex; }
+.package-select.is-enhanced .package-select-value {
+  display: flex;
+  width: 100%;
+  min-height: 46px;
+  display: flex; align-items: center;
+  padding: 0.6rem 2.5rem 0.6rem 0.8rem;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  color: var(--ink);
+  background: #fffdf8;
+  border: 1.5px solid #c6b49a;
+  border-radius: 9px;
+}
+.package-select-value.placeholder { color: #6f7d76; }
+.package-select.is-enhanced select {
+  position: absolute; inset: 0;
+  width: 100%; height: 100%;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 16px;
+}
+.package-select.is-enhanced .package-select-chevron {
+  display: block;
+  position: absolute; right: 0.85rem; top: calc(50% - 0.45rem);
+  width: 18px; height: 18px;
+  color: #6f7d76;
+  pointer-events: none;
+}
+.package-select:hover .package-select-value { border-color: #a8916f; }
+.package-select:focus-within .package-select-value {
+  outline: 2px solid rgba(192, 86, 42, 0.45);
+  outline-offset: 1px;
+  border-color: var(--accent);
+  background: #fff;
+}
 fieldset { border: 0; padding: 0; margin: 0 0 1.4rem; }
 legend {
   font-family: var(--font-display); font-size: 1.1rem; font-weight: 600;
@@ -696,6 +743,7 @@ legend {
 @media (max-width: 720px) {
   input, select, textarea { font-size: 16px; padding: 0.75rem 0.8rem; }
   input:not([type="radio"]):not([type="checkbox"]), select { min-height: 48px; }
+  .package-select.is-enhanced .package-select-value { font-size: 16px; min-height: 48px; padding: 0.7rem 2.5rem 0.7rem 0.8rem; }
   .field label { font-size: 0.78rem; letter-spacing: 0.08em; }
   .btn { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; }
 }

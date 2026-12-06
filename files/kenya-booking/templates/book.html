@@ -209,19 +209,29 @@
       <div class="row-2">
         <div class="field" id="package-field">
           <label for="package_slug">Package</label>
-          <select id="package_slug" name="package_slug">
-            <option value="">Choose a destination…</option>
-            {% for p in packages %}
-            <option value="{{ p.slug }}"
-                    data-kes="{{ p.kes or '' }}" data-usd="{{ p.usd or '' }}"
-                    data-name="{{ p.name }}" data-duration="{{ p.duration }}"
-                    {% if values.package_slug == p.slug %}selected{% endif %}>
-              {{ p.name }}
-            </option>
-            {% endfor %}
-          </select>
-          {# A dropdown cuts its text off in a narrow column, so the whole label
-             — name and how many nights it runs — is repeated here where it wraps. #}
+          {# A select shows its chosen option on one line, so a long trip name was
+             cut off in the box. The name now sits in a box of its own, free to
+             wrap, with the phone's own picker laid over it and kept invisible: a
+             tap still opens the native list, and nothing is ever truncated. #}
+          <div class="package-select">
+            <span class="package-select-value{% if not selected_package %} placeholder{% endif %}" id="package-value" aria-hidden="true">
+              {{ selected_package.name if selected_package else 'Choose a destination…' }}
+            </span>
+            <svg class="package-select-chevron" viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="M5 7.5 10 12.5 15 7.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <select id="package_slug" name="package_slug">
+              <option value="">Choose a destination…</option>
+              {% for p in packages %}
+              <option value="{{ p.slug }}"
+                      data-kes="{{ p.kes or '' }}" data-usd="{{ p.usd or '' }}"
+                      data-name="{{ p.name }}" data-duration="{{ p.duration }}"
+                      {% if values.package_slug == p.slug %}selected{% endif %}>
+                {{ p.name }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
           <span class="fineprint package-note" id="package-note" aria-live="polite">
             {% if selected_package %}{{ selected_package.name }} — {{ selected_package.duration }}{% else %}Choose a trip to see how many days and nights it runs.{% endif %}
           </span>
@@ -482,16 +492,29 @@
     // label, so a long package name is never hidden by a narrow column.
     var picker = document.getElementById('package_slug');
     var note = document.getElementById('package-note');
+    var value = document.getElementById('package-value');
+    var box = picker && picker.closest ? picker.closest('.package-select') : null;
+    // Only swap the plain select for the wrapping box once this script runs, so
+    // the form still shows a normal dropdown if the script never arrives.
+    if (box) box.classList.add('is-enhanced');
     if (picker && note) {
       var restate = function () {
         var choice = picker.options[picker.selectedIndex];
         if (!choice || !choice.value) {
           note.textContent = 'Choose a trip to see how many days and nights it runs.';
+          if (value) {
+            value.textContent = 'Choose a destination…';
+            value.classList.add('placeholder');
+          }
           return;
         }
         var name = choice.getAttribute('data-name') || choice.textContent.trim();
         var length = choice.getAttribute('data-duration') || '';
         note.textContent = length ? name + ' — ' + length : name;
+        if (value) {
+          value.textContent = name;
+          value.classList.remove('placeholder');
+        }
       };
       picker.addEventListener('change', restate);
       restate();
