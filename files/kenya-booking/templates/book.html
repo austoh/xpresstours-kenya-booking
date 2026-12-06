@@ -349,7 +349,7 @@
         <tbody>
           {% for line in engine_quote.lines %}
           <tr{% if line.type == 'DISCOUNT' %} class="quote-discount"{% endif %}>
-            <td>{{ line.label }}</td>
+            <td>{{ line.label|discount_label }}</td>
             <td>{{ line.quantity }}</td>
             <td>{{ '{:,.2f}'.format(line.amount) }}</td>
           </tr>

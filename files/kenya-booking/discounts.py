@@ -32,6 +32,29 @@ AUTO_LABELS = {
 _ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
 
 
+def reason_for_code(code) -> str:
+    """'RETURN10' -> 'returning', 'FRIEND10' -> 'referral', anything else ''."""
+    code = str(code or "").strip().upper()
+    for reason, auto_code in AUTO_CODES.items():
+        if auto_code == code:
+            return reason
+    return ""
+
+
+def pretty_label(label) -> str:
+    """Say what the discount is for, in words a guest reads once.
+
+    The engine calls every discount line "Promo CODE (… off)". That is right for
+    a code somebody typed, but our two are not a code anyone was given — they
+    are why the price dropped — so those lines are named plainly.
+    """
+    text = str(label or "")
+    for reason, code in AUTO_CODES.items():
+        if text.startswith(f"Promo {code}"):
+            return AUTO_LABELS[reason]
+    return text
+
+
 def tidy_email(email) -> str:
     return str(email or "").strip().lower()
 

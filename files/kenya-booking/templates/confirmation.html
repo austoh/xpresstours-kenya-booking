@@ -43,7 +43,7 @@
           <tbody>
             {% for line in engine_quote.lines %}
             <tr{% if line.type == 'DISCOUNT' %} class="quote-discount"{% endif %}>
-              <td>{{ line.label }}</td>
+              <td>{{ line.label|discount_label }}</td>
               <td>{{ line.quantity }}</td>
               <td>{{ '{:,.2f}'.format(line.amount) }}</td>
             </tr>
@@ -175,9 +175,6 @@
       {% if trip_map.pickup %}<a class="btn btn-ghost btn-block" href="{{ trip_map.pickup }}" target="_blank" rel="noopener">Your pickup point in Maps</a>{% endif %}
       {% if trip_map.destination %}<a class="btn btn-ghost btn-block" href="{{ trip_map.destination }}" target="_blank" rel="noopener">{{ trip_map.destination_name }} in Maps</a>{% endif %}
       {% if trip_map.route %}<a class="btn btn-ghost btn-block" href="{{ trip_map.route }}" target="_blank" rel="noopener">Route from your pickup</a>{% endif %}
-      {% endif %}
-      {% if auto_discount %}
-      <p class="pill pill-confirmed">{{ auto_discount }}</p>
       {% endif %}
       {% if share_code %}
       <h3>Your 10% for a friend</h3>

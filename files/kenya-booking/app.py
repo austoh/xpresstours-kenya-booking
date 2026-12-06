@@ -757,7 +757,13 @@ def build_booking_email(values, reference, url_root):
         ("Rates", rates),
     ]
     if values.get("promo_code"):
-        trip_rows.append(("Promo code", values["promo_code"]))
+        # A returning guest or a friend's reward is not a code they were given,
+        # so the office email says what it is for rather than naming RETURN10.
+        auto_reason = discounts.reason_for_code(values["promo_code"])
+        if auto_reason:
+            trip_rows.append(("Discount", discounts.AUTO_LABELS[auto_reason]))
+        else:
+            trip_rows.append(("Promo code", values["promo_code"]))
     trip_rows += [
         ("Estimate", estimate),
         ("Deposit", f"{deposit_share}% due to confirm"),
@@ -2690,6 +2696,12 @@ def tickets_airport(code):
     return ticket_desk.airport(code) or {"name": code, "short": code, "city": "", "note": ""}
 
 
+@app.template_filter("discount_label")
+def discount_label(label):
+    """Name our own 10% discounts in plain words instead of a promo code."""
+    return discounts.pretty_label(label)
+
+
 @app.template_filter("kes")
 def format_kes(value):
     return f"KES {value:,.0f}" if value else "—"
@@ -3373,17 +3385,6 @@ def booking_confirmation(reference):
         extras_saved=request.args.get("extras") == "saved",
         share_code=guest_share_code(booking["email"]),
         friend_credits=guest_credits(booking["email"]),
-        # The 10% codes are ours, not something the guest typed, so they are
-        # named in plain words rather than shown as "Promo RETURN10".
-        auto_discount=next(
-            (
-                label
-                for reason, label in discounts.AUTO_LABELS.items()
-                if discounts.AUTO_CODES[reason]
-                == ((engine_quote or {}).get("promo") or {}).get("code", "")
-            ),
-            "",
-        ),
     )
 
 
