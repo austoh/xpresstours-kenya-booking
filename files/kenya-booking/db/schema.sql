@@ -516,6 +516,7 @@ CREATE TABLE booking (
     contact_locale      text NOT NULL DEFAULT 'en',
     pickup_point        text,
     room_type           text,
+    cabin               text NOT NULL DEFAULT '',
     source              text NOT NULL DEFAULT 'WEB'
                         CHECK (source IN ('WEB', 'PHONE', 'WHATSAPP', 'WALK_IN', 'AGENT', 'PARTNER_API')),
     agent_id            uuid REFERENCES app_user(id),

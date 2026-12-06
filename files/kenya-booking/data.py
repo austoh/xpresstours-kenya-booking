@@ -892,6 +892,16 @@ PICKUP_COORDS = {
     "Not sure yet — advise me": "",
 }
 
+# The cabins an airline sells on a jet. We hold a fare for economy only, so the
+# other two are a request: the airline quotes that cabin for the date, and we
+# never put a number on it ourselves.
+CABINS = [
+    {"name": "Economy", "note": "The main cabin — the fare we can price today."},
+    {"name": "Business", "note": "Wider seat, earlier boarding, more luggage. Quoted for your dates."},
+    {"name": "First", "note": "Only on some aircraft — we check what's flying the route."},
+]
+CABIN_NAMES = [cabin["name"] for cabin in CABINS]
+
 ROOM_TYPES = [
     "No preference",
     "Single room",

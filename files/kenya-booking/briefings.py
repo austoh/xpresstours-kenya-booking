@@ -187,6 +187,11 @@ def driver_briefing(booking, driver_name, sheet) -> tuple[str, str, list]:
         ),
     ]
 
+    # A cabin belongs to a flight; a package or a train briefing has none.
+    cabin = _clean(booking.get("cabin"))
+    if cabin:
+        sections[0][1].append(("Cabin", cabin))
+
     notes = _team_notes(booking)
     if notes:
         sections.append(("From the office", [("Note", notes)]))
@@ -261,6 +266,11 @@ def ticketing_briefing(booking, staff_name, sheet, db=None) -> tuple[str, str, l
             ],
         ),
     ]
+
+    # A cabin belongs to a flight; a package or a train briefing has none.
+    cabin = _clean(booking.get("cabin"))
+    if cabin:
+        sections[0][1].append(("Cabin", cabin))
 
     notes = _team_notes(booking)
     if notes:

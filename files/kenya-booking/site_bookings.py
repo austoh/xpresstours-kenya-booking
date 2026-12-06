@@ -52,6 +52,7 @@ SELECT b.id::text AS id,
        b.contact_channel,
        b.pickup_point,
        b.room_type,
+       b.cabin,
        to_char(b.check_in, 'YYYY-MM-DD') AS travel_date,
        b.adults,
        b.children,
@@ -102,7 +103,7 @@ INSERT INTO booking (
     package_name, service, residency_tier, currency, check_in, check_out,
     adults, children, total_minor, total_kes_minor, total_usd_minor, deposit_minor,
     contact_name, contact_email, contact_phone, contact_country, contact_channel,
-    pickup_point, room_type, notes_customer, quote_snapshot,
+    pickup_point, room_type, cabin, notes_customer, quote_snapshot,
     fx_rate_id, fx_rate, fx_rate_source, fx_rate_fetched_at, source, created_at
 ) VALUES (
     %s, %s::booking_status, %s, %s::uuid, %s::uuid,
@@ -110,7 +111,7 @@ INSERT INTO booking (
     %s, %s, %s, %s::residency_tier, %s, %s, %s,
     %s, %s, %s, %s, %s, %s,
     %s, %s, %s, %s, %s,
-    %s, %s, %s, %s,
+    %s, %s, %s, %s, %s,
     %s::uuid, %s, %s, %s, 'WEB', %s
 )
 RETURNING id::text AS id
@@ -192,6 +193,7 @@ def create(
             values.get("contact_channel") or "",
             values["pickup_point"] or None,
             values["room_type"] or None,
+            values.get("cabin") or "",
             values["notes"] or None,
             snapshot,
             fx.get("id"),

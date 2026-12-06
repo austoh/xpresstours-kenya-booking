@@ -69,6 +69,8 @@ import team
 import ticket_desk
 import transport
 from data import (
+    CABINS,
+    CABIN_NAMES,
     FAQS,
     FLIGHT_NOTE,
     INCLUDED,
@@ -771,6 +773,8 @@ def build_booking_email(values, reference, url_root):
     ]
     if values.get("room_type"):
         trip_rows.append(("Room", values["room_type"]))
+    if values.get("cabin"):
+        trip_rows.append(("Cabin", values["cabin"]))
     customer_rows = [
         ("Name", values["full_name"]),
         ("Email", values["email"]),
@@ -1490,6 +1494,8 @@ def build_customer_acknowledgement(
     # ticket instead, so an empty room adds nothing to the guest's copy.
     if values.get("room_type"):
         rows.append(("Room", values["room_type"]))
+    if values.get("cabin"):
+        rows.append(("Cabin", values["cabin"]))
     if notes:
         rows.append(("Notes", notes))
 
@@ -2010,7 +2016,26 @@ def clean(form):
     return {k: (form.get(k) or "").strip() for k in form.keys()}
 
 
-def ticket_note(service, origin, ticket):
+def ticket_note(service, origin, ticket, cabin=""):
+    """The desk's line, plus the cabin when the guest asked for one.
+
+    Economy is the only cabin we hold a fare for, so a business or first request
+    is recorded as asked and quoted by the airline for those dates rather than
+    our guess at a number.
+    """
+    note = _ticket_note(service, origin, ticket)
+    if not note or service != "flight" or not cabin:
+        return note
+    if cabin == "Economy":
+        return f"{note} Cabin: economy."
+    return (
+        f"{note} Cabin: {cabin.lower()} asked for — we hold no {cabin.lower()} "
+        "fare, so the airline quotes it for these dates and we send the guest "
+        "that fare for approval before anything is booked."
+    )
+
+
+def _ticket_note(service, origin, ticket):
     """One plain line for the desk: the airport, the carrier, the fare, our fee.
 
     The guest sees the same numbers in the panel before sending, so the desk
@@ -2195,6 +2220,13 @@ def validate(data):
     if service not in ("flight", "sgr"):
         ticket = ""
 
+    # The cabin on a jet. Only economy has a fare we can stand behind, so
+    # business or first is stored as asked and quoted by the airline; a cabin we
+    # don't sell is dropped rather than guessed at.
+    cabin = (data.get("cabin") or "").strip()
+    if service != "flight" or cabin not in CABIN_NAMES:
+        cabin = ""
+
     package = None
     if service == "package":
         package = PACKAGE_BY_SLUG.get(data.get("package_slug", ""))
@@ -2287,6 +2319,7 @@ def validate(data):
         "country": data.get("country", ""),
         "pickup_point": pickup_point,
         "room_type": room_type,
+        "cabin": cabin,
         "travel_date": travel_date,
         "adults": adults,
         "children": children,
@@ -2305,7 +2338,7 @@ def validate(data):
     # and our fee instead of a note saying "flight please". It is a team note,
     # not the guest's: the guest is shown one all-in price and nothing about how
     # it is split.
-    values["team_notes"] = ticket_note(service, origin, ticket)
+    values["team_notes"] = ticket_note(service, origin, ticket, cabin)
     return values, errors
 
 
@@ -2750,6 +2783,7 @@ def inject_globals():
         "pickup_points": PICKUP_POINTS,
         "contact_channels": CONTACT_CHANNELS,
         "room_types": ROOM_TYPES,
+        "cabins": CABINS,
         "ticket_places": ticket_desk.county_groups(),
     }
 
@@ -3234,6 +3268,7 @@ def book():
         "country": request.args.get("country", ""),
         "pickup_point": request.args.get("pickup_point", ""),
         "room_type": request.args.get("room_type", ""),
+        "cabin": request.args.get("cabin", ""),
         "promo_code": request.args.get("promo_code", "").strip().upper(),
         "origin": request.args.get("origin", ""),
         "destination": request.args.get("destination", ""),

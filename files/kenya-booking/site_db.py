@@ -205,6 +205,10 @@ ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate_id uuid REFERENCES fx_rate(
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate numeric(14,6);
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate_source text;
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS fx_rate_fetched_at timestamptz;
+-- The cabin a flight was asked in. Blank means no preference. Only economy has
+-- a fare we hold, so business and first are recorded as asked and quoted by the
+-- airline for the dates.
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS cabin text NOT NULL DEFAULT '';
 
 ALTER TABLE reconciliation_item ADD COLUMN IF NOT EXISTS expected_minor bigint;
 ALTER TABLE reconciliation_item ADD COLUMN IF NOT EXISTS payment_id bigint;

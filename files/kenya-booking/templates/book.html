@@ -71,6 +71,24 @@
         </div>
         {% endif %}
 
+        {# The cabin is a flight question, and only economy has a fare we hold.
+           Business and first are asked for and quoted by the airline, never
+           filled in with a number of our own. #}
+        <div class="field" id="cabin-field" {% if values.service == 'sgr' %}hidden{% endif %}>
+          <label for="cabin">Cabin</label>
+          <select id="cabin" name="cabin">
+            <option value="">No preference — the cheapest seat</option>
+            {% for c in cabins %}
+            <option value="{{ c.name }}" {% if values.cabin == c.name %}selected{% endif %}>{{ c.name }}</option>
+            {% endfor %}
+          </select>
+          <span class="fineprint">Economy is the one fare we can put a price on today. Business and first are quoted by the airline for your exact dates — we won't put a number on them until the airline gives us one.</span>
+          {% if values.cabin and values.cabin != 'Economy' %}
+          <p class="fineprint">You asked for {{ values.cabin|lower }}. Every fare on this page is the airline's economy seat; the {{ values.cabin|lower }} fare comes in our reply, for you to approve, before anything is booked.</p>
+          {% endif %}
+          {% if errors.cabin %}<p class="error">{{ errors.cabin }}</p>{% endif %}
+        </div>
+
         <div class="field">
           <button class="btn btn-ghost btn-small" type="submit" formmethod="get">Show the flights &amp; fares</button>
         </div>
@@ -444,6 +462,8 @@
       ticketBlock.hidden = !ticketing;
       var destField = document.getElementById('destination-field');
       if (destField) destField.hidden = service !== 'flight';
+      var cabinField = document.getElementById('cabin-field');
+      if (cabinField) cabinField.hidden = service !== 'flight';
       if (ticketing) {
         ticketLegend.textContent = service === 'sgr'
           ? 'Where are you taking the train from?'
