@@ -5935,6 +5935,33 @@ def admin_staff_records():
                     ),
                     code=303,
                 )
+            if action == "attach":
+                name = staff_records.attach(
+                    db, request.form.get("document_id"), request.files.get("file")
+                )
+                db.commit()
+                return redirect(
+                    url_for(
+                        "admin_staff_records",
+                        key=key,
+                        saved=f"{name} is kept with that entry.",
+                    ),
+                    code=303,
+                )
+            if action == "detach":
+                if not staff_records.detach(db, request.form.get("document_id")):
+                    raise ValueError(
+                        "That entry has already gone — reload the page and check."
+                    )
+                db.commit()
+                return redirect(
+                    url_for(
+                        "admin_staff_records",
+                        key=key,
+                        saved="The scan is off that record. Its dates are still there.",
+                    ),
+                    code=303,
+                )
             title = staff_records.add(
                 db,
                 user_id=request.form.get("user_id"),
@@ -5994,7 +6021,7 @@ def admin_staff_records_csv():
     writer.writerow(
         [
             "Person", "Job", "Level", "Paperwork", "Type", "Signed",
-            "Starts", "Ends", "Standing", "Note", "Recorded by",
+            "Starts", "Ends", "Standing", "Signed copy", "Note", "Recorded by",
         ]
     )
     for person in staff_records.people(get_db()):
@@ -6004,7 +6031,7 @@ def admin_staff_records_csv():
                 [
                     person["full_name"], person["role_label"],
                     person["level_label"], "No paperwork recorded", "",
-                    "", "", "", "Nothing on file",
+                    "", "", "", "Nothing on file", "",
                     "Add the contract once it is signed.", "",
                 ]
             )
@@ -6016,6 +6043,7 @@ def admin_staff_records_csv():
                     person["level_label"], row.get("title"),
                     row.get("kind_label"), row.get("signed_on"),
                     row.get("starts_on"), row.get("ends_on"), row.get("status"),
+                    "Attached" if row.get("file_name") else "Not attached",
                     row.get("note"), row.get("created_by"),
                 ]
             )
@@ -6024,6 +6052,28 @@ def admin_staff_records_csv():
         out.getvalue(),
         mimetype="text/csv",
         headers={"Content-Disposition": f"attachment; filename={filename}"},
+    )
+
+
+@app.route("/admin/staff-records/<document_id>/file")
+def admin_staff_record_file(document_id: str):
+    """The signed scan kept with one record, opened in the browser."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    try:
+        found = staff_records.file_for(get_db(), document_id)
+    except ValueError:
+        abort(404)
+    if found is None:
+        abort(404)
+    return Response(
+        found["file_bytes"],
+        mimetype=found["file_type"],
+        headers={
+            "Content-Disposition": f'inline; filename="{found["file_name"]}"',
+            "Cache-Control": "private, no-store",
+        },
     )
 
 

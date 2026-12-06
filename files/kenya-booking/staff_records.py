@@ -39,6 +39,23 @@ BRIEFINGS = {
 # simply running, so a renewal is not missed.
 ENDING_SOON_DAYS = 30
 
+# The signed copy itself: a scan or a photo of the signed page. Kept small
+# enough to travel with a database backup, and stuck to two formats the office
+# actually produces — anything else is probably the wrong file.
+MAX_FILE_BYTES = 8 * 1024 * 1024
+FILE_TYPES = {"application/pdf": "PDF", "image/png": "PNG scan", "image/jpeg": "JPEG scan"}
+
+
+def _sniff(head: bytes) -> str:
+    """What the file really is, from its first bytes, not from what it claims."""
+    if head.startswith(b"%PDF-"):
+        return "application/pdf"
+    if head.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    if head.startswith(b"\xff\xd8\xff"):
+        return "image/jpeg"
+    return ""
+
 _SELECT = """
 SELECT d.id::text AS id,
        d.user_id::text AS user_id,
@@ -49,6 +66,10 @@ SELECT d.id::text AS id,
        to_char(d.signed_on, 'YYYY-MM-DD') AS signed_on,
        to_char(d.starts_on, 'YYYY-MM-DD') AS starts_on,
        to_char(d.ends_on, 'YYYY-MM-DD') AS ends_on,
+       d.file_name,
+       d.file_type,
+       d.file_size,
+       to_char(d.file_added_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS file_added,
        u.full_name AS person_name,
        u.job_role AS person_role,
        u.permission_level AS person_level,
@@ -123,6 +144,10 @@ def _as_doc(row, today: date) -> dict:
         "signed_on": row["signed_on"],
         "starts_on": row["starts_on"],
         "ends_on": row["ends_on"],
+        "file_name": row["file_name"] or "",
+        "file_label": FILE_TYPES.get(row["file_type"] or "", ""),
+        "file_size_label": _size_label(row["file_size"]),
+        "file_added": row["file_added"] or "",
         "person_name": row["person_name"],
         "person_role": row["person_role"] or "",
         "person_role_label": team.JOB_ROLES.get(
@@ -177,6 +202,96 @@ def people(db, today: date | None = None) -> list[dict]:
             }
         )
     return out
+
+
+def _size_label(size) -> str:
+    """How big the attached scan is, in words the office reads at a glance."""
+    if not size:
+        return ""
+    if int(size) < 1024:
+        return f"{int(size)} bytes"
+    kb = int(size) / 1024
+    if kb < 1024:
+        return f"{kb:.0f} KB"
+    return f"{kb / 1024:.1f} MB"
+
+
+def _clean_name(filename) -> str:
+    """Just the file's own name: no folders, no stray characters."""
+    name = tidy(filename).replace("\\", "/").split("/")[-1]
+    name = re.sub(r"[^\w.\- ]", "", name).strip(". ")
+    return name[:120] or "signed copy"
+
+
+def attach(db, document_id, upload) -> str:
+    """Keep the signed scan with its record. Returns the file's name."""
+    document_id = _uuid(
+        document_id,
+        "That entry could not be identified — reload the page and try again.",
+    )
+    found = db.execute(
+        "SELECT title FROM staff_document WHERE id = ?::uuid", (document_id,)
+    ).fetchone()
+    if found is None:
+        raise ValueError("That entry has gone — reload the page and try again.")
+    if upload is None or not tidy(getattr(upload, "filename", "")):
+        raise ValueError(
+            "Choose the file first — a PDF, or a photo of the signed page."
+        )
+    data = upload.stream.read(MAX_FILE_BYTES + 1)
+    if not data:
+        raise ValueError("That file is empty — pick the scan again.")
+    if len(data) > MAX_FILE_BYTES:
+        raise ValueError(
+            f"That file is bigger than {MAX_FILE_BYTES // (1024 * 1024)} MB. "
+            "Scan it smaller, or photograph the page instead."
+        )
+    mime = _sniff(data[:16])
+    if not mime:
+        raise ValueError(
+            "Attach a PDF or a JPEG/PNG scan — other kinds of file are not kept here."
+        )
+    name = _clean_name(upload.filename)
+    db.execute(
+        "UPDATE staff_document SET file_name = ?, file_type = ?, file_size = ?, "
+        "file_bytes = ?, file_added_at = now() WHERE id = ?::uuid",
+        (name, mime, len(data), data, document_id),
+    )
+    return name
+
+
+def file_for(db, document_id) -> dict | None:
+    """The stored scan itself, read one document at a time."""
+    document_id = _uuid(
+        document_id,
+        "That entry could not be identified — reload the page and try again.",
+    )
+    row = db.execute(
+        "SELECT file_name, file_type, file_bytes FROM staff_document "
+        "WHERE id = ?::uuid",
+        (document_id,),
+    ).fetchone()
+    if row is None or not row["file_bytes"]:
+        return None
+    return {
+        "file_name": row["file_name"] or "signed copy",
+        "file_type": row["file_type"] or "application/octet-stream",
+        "file_bytes": bytes(row["file_bytes"]),
+    }
+
+
+def detach(db, document_id) -> bool:
+    """Take the scan off the record, leaving the record itself in place."""
+    document_id = _uuid(
+        document_id,
+        "That entry could not be identified — reload the page and try again.",
+    )
+    cursor = db.execute(
+        "UPDATE staff_document SET file_name = '', file_type = '', file_size = NULL, "
+        "file_bytes = NULL, file_added_at = NULL WHERE id = ?::uuid",
+        (document_id,),
+    )
+    return cursor.rowcount > 0
 
 
 def add(

@@ -265,6 +265,17 @@ CREATE TABLE IF NOT EXISTS staff_document (
     created_at timestamptz NOT NULL DEFAULT now()
 );
 
+-- The signed document itself, kept with its record: a scanned PDF or a photo
+-- of the signed page. It lives in the database rather than on the disk because
+-- the server's disk is wiped on every deploy, and a contract that disappears
+-- with a deploy is worse than no copy at all. Only the details are read with
+-- the list — the bytes are fetched one document at a time.
+ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_name text NOT NULL DEFAULT '';
+ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_type text NOT NULL DEFAULT '';
+ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_size int;
+ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_bytes bytea;
+ALTER TABLE staff_document ADD COLUMN IF NOT EXISTS file_added_at timestamptz;
+
 CREATE INDEX IF NOT EXISTS staff_document_person_idx
     ON staff_document (user_id, kind);
 """

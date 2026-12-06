@@ -129,6 +129,33 @@
             <td>
               <strong>{{ doc.title }}</strong><br>
               <small>{{ doc.kind_label }} · {{ doc.person_name }}{% if not doc.person_active %} (paused account){% endif %}</small>
+              {% if doc.file_name %}
+              <br><small><a href="{{ url_for('admin_staff_record_file', document_id=doc.id, key=key) }}" target="_blank" rel="noopener">Open the signed {{ doc.file_label or 'copy' }}</a> · {{ doc.file_size_label }}</small>
+              <details class="team-notes">
+                <summary>Replace or remove the scan</summary>
+                <form method="post" enctype="multipart/form-data" action="{{ url_for('admin_staff_records') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="action" value="attach">
+                  <input type="hidden" name="document_id" value="{{ doc.id }}">
+                  <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" style="max-width: 14rem" required>
+                  <button class="btn btn-small" type="submit">Replace</button>
+                </form>
+                <form method="post" action="{{ url_for('admin_staff_records') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="action" value="detach">
+                  <input type="hidden" name="document_id" value="{{ doc.id }}">
+                  <button class="btn btn-small btn-ghost" type="submit">Remove the scan</button>
+                </form>
+              </details>
+              {% else %}
+              <form method="post" enctype="multipart/form-data" action="{{ url_for('admin_staff_records') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="action" value="attach">
+                <input type="hidden" name="document_id" value="{{ doc.id }}">
+                <input type="file" name="file" accept=".pdf,.png,.jpg,.jpeg" style="max-width: 14rem" required>
+                <button class="btn btn-small btn-ghost" type="submit">Attach the signed copy</button>
+              </form>
+              {% endif %}
             </td>
             <td>
               <small>
@@ -220,8 +247,9 @@
     {% endif %}
 
     <p class="fineprint">
-      This page records paperwork; it does not scan or store the documents themselves, and it is
-      not a substitute for a lawyer's contract. Keep the signed originals in the staff file.
+      Attach the signed copy itself — a PDF or a photo of the signed page, up to 8 MB — and it is
+      kept with the record, so the paperwork travels with the dates. It is not a substitute for a
+      lawyer's contract: keep the signed originals in the staff file as well.
     </p>
   </div>
 </section>
