@@ -198,10 +198,15 @@
                     data-kes="{{ p.kes or '' }}" data-usd="{{ p.usd or '' }}"
                     data-name="{{ p.name }}" data-duration="{{ p.duration }}"
                     {% if values.package_slug == p.slug %}selected{% endif %}>
-              {{ p.name }} · {{ p.duration }}
+              {{ p.name }}
             </option>
             {% endfor %}
           </select>
+          {# A dropdown cuts its text off in a narrow column, so the whole label
+             — name and how many nights it runs — is repeated here where it wraps. #}
+          <span class="fineprint package-note" id="package-note" aria-live="polite">
+            {% if selected_package %}{{ selected_package.name }} — {{ selected_package.duration }}{% else %}Choose a trip to see how many days and nights it runs.{% endif %}
+          </span>
           {% if errors.package_slug %}<p class="error">{{ errors.package_slug }}</p>{% endif %}
         </div>
 
@@ -444,6 +449,25 @@
       radios[i].addEventListener('change', sync);
     }
     sync();
+
+    // The dropdown shows the name only; the line under it carries the whole
+    // label, so a long package name is never hidden by a narrow column.
+    var picker = document.getElementById('package_slug');
+    var note = document.getElementById('package-note');
+    if (picker && note) {
+      var restate = function () {
+        var choice = picker.options[picker.selectedIndex];
+        if (!choice || !choice.value) {
+          note.textContent = 'Choose a trip to see how many days and nights it runs.';
+          return;
+        }
+        var name = choice.getAttribute('data-name') || choice.textContent.trim();
+        var length = choice.getAttribute('data-duration') || '';
+        note.textContent = length ? name + ' — ' + length : name;
+      };
+      picker.addEventListener('change', restate);
+      restate();
+    }
   })();
 </script>
 {% endblock %}
