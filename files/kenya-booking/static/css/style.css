@@ -255,6 +255,8 @@ legend {
   margin-bottom: 0.8rem; padding: 0;
 }
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
+/* One field left once the room question is hidden on a flight or train. */
+.row-2.one-up { grid-template-columns: 1fr; }
 .row-3 { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 0 1rem; }
 .error { color: #b3261e; font-size: 0.82rem; margin: 0.2rem 0 0; }
 

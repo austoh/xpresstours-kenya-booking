@@ -768,8 +768,9 @@ def build_booking_email(values, reference, url_root):
         ("Estimate", estimate),
         ("Deposit", f"{deposit_share}% due to confirm"),
         ("Pickup", values.get("pickup_point") or "Not chosen"),
-        ("Room", values.get("room_type") or "No preference"),
     ]
+    if values.get("room_type"):
+        trip_rows.append(("Room", values["room_type"]))
     customer_rows = [
         ("Name", values["full_name"]),
         ("Email", values["email"]),
@@ -1484,8 +1485,11 @@ def build_customer_acknowledgement(
         ("Rates", rates),
         ("Estimate", estimate),
         ("Pickup", values.get("pickup_point") or "Not chosen"),
-        ("Room", values.get("room_type") or "No preference"),
     ]
+    # Only a stay has a room; a flight or train booking names its class in the
+    # ticket instead, so an empty room adds nothing to the guest's copy.
+    if values.get("room_type"):
+        rows.append(("Room", values["room_type"]))
     if notes:
         rows.append(("Notes", notes))
 
@@ -2238,8 +2242,13 @@ def validate(data):
         errors["pickup_point"] = "Choose where we should collect you — 'not sure yet' is fine."
         pickup_point = ""
 
+    # A room belongs to a stay. On a ticket the seat is chosen by class in the
+    # flight or train list, so no room is recorded rather than a fake
+    # "No preference" being carried into the briefings and the paperwork.
     room_type = data.get("room_type", "").strip()
-    if room_type not in ROOM_TYPES:
+    if service != "package":
+        room_type = ""
+    elif room_type not in ROOM_TYPES:
         room_type = "No preference"
 
     # How to reach them. Anything unrecognised is left blank rather than guessed,

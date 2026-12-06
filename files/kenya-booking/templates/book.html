@@ -218,7 +218,7 @@
         </div>
       </div>
 
-      <div class="row-2">
+      <div class="row-2" id="stay-row">
         <div class="field">
           <label for="pickup_point">Pickup point</label>
           <select id="pickup_point" name="pickup_point">
@@ -231,7 +231,9 @@
           <span class="fineprint">So the transfers in your itinerary start in the right place.</span>
         </div>
 
-        <div class="field">
+        {# A room is part of a safari stay; a flight or a train seat is chosen
+           by class in the ticket list above, so this is not asked here. #}
+        <div class="field" id="room-field">
           <label for="room_type">Preferred room type</label>
           <select id="room_type" name="room_type">
             {% for room in room_types %}
@@ -432,6 +434,12 @@
         if (radios[i].checked) service = radios[i].value;
       }
       packageField.style.display = service === 'package' ? '' : 'none';
+      // Nobody sleeps in a room on a flight or a train, and the seat class is
+      // chosen in the ticket list, so the room question only belongs to a stay.
+      var roomField = document.getElementById('room-field');
+      var stayRow = document.getElementById('stay-row');
+      if (roomField) roomField.style.display = service === 'package' ? '' : 'none';
+      if (stayRow) stayRow.classList.toggle('one-up', service !== 'package');
       var ticketing = service === 'flight' || service === 'sgr';
       ticketBlock.hidden = !ticketing;
       var destField = document.getElementById('destination-field');

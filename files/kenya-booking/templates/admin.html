@@ -126,7 +126,7 @@
             <td>
               {{ b.package_name }}
               {% if b.pickup_point %}<br><small>Pickup: {{ b.pickup_point }}</small>{% endif %}
-              <br><small>Room: {{ b.room_type or 'No preference' }}</small>
+              {% if b.room_type %}<br><small>Room: {{ b.room_type }}</small>{% endif %}
               {% if b.extras %}
               <br><small class="extras-line">
                 <strong>Extras:</strong>

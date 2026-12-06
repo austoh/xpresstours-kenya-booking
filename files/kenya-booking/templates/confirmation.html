@@ -29,7 +29,7 @@
         <div><dt>Travellers</dt><dd>{{ booking.adults }} adult{{ '' if booking.adults == 1 else 's' }}{% if booking.children %} · {{ booking.children }} child{{ '' if booking.children == 1 else 'ren' }}{% endif %}</dd></div>
         <div><dt>Rates</dt><dd>{{ 'International (USD)' if booking.residency == 'international' else 'Kenya resident (KES)' }}</dd></div>
         {% if booking.pickup_point %}<div><dt>Pickup point</dt><dd>{{ booking.pickup_point }}{% if trip_map.pickup %} · <a href="{{ trip_map.pickup }}" target="_blank" rel="noopener">Open in Maps</a>{% endif %}</dd></div>{% endif %}
-        <div><dt>Room type</dt><dd>{{ booking.room_type or 'No preference' }}</dd></div>
+        {% if booking.room_type %}<div><dt>Room type</dt><dd>{{ booking.room_type }}</dd></div>{% endif %}
         <div><dt>Phone</dt><dd>{{ booking.phone }}</dd></div>
       </dl>
 
