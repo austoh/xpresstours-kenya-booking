@@ -53,7 +53,7 @@
         </table>
         <p class="quote-meta">
           Quote {{ engine_quote.reference }}{% if engine_quote.lines|selectattr('type', 'equalto', 'PARK_FEE')|list %} · park fees {{ engine_quote.fees_mode|lower }}{% endif %}
-          · deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}
+          · deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}{% if booking.residency == 'international' and deposit %} (KES {{ '{:,.0f}'.format(deposit) }} by M-Pesa){% endif %}
           {%- if balance_kes %}
           · balance KES {{ '{:,.0f}'.format(balance_kes) }} due {{ engine_quote.totals.balance_due_at|due_when }}
           {%- else %}
@@ -100,7 +100,7 @@
           {% if other_total %}
           <small>
             ≈ {{ other_total[0] }} {{ '{:,.0f}'.format(other_total[1]) }}
-            at KES {{ '{:,.0f}'.format(other_total[2]) }} per USD
+            at KES {{ '{:,.2f}'.format(other_total[2]) }} per USD
           </small>
           {% endif %}
           {% if extras_items %}

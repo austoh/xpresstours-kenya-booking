@@ -3489,8 +3489,12 @@ def priced_extras(booking):
     return items, (_money(total, currency.upper()) if items else None)
 
 
-def other_currency_total(booking, total_kes, total_usd):
+def other_currency_total(booking, total_kes, total_usd, payable_kes=None):
     """``(label, amount, rate)``: the trip total converted at today's CBK rate.
+
+    A dollar quote converts to the very shilling total it is collected at
+    (``payable_kes``), not a second rounding of the same sum, so the figure
+    beside the total, the deposit and the balance all add up.
 
     Returns None when there is nothing to convert or no rate can be read and the
     configured fallback is missing, so the page simply leaves the line out
@@ -3503,7 +3507,8 @@ def other_currency_total(booking, total_kes, total_usd):
     if not rate:
         return None
     if (booking.get("residency") or "").lower() == "international" and total_usd:
-        return ("KES", fx.shillings(total_usd, rate, round_to=1), rate)
+        charged = payable_kes or fx.shillings(total_usd, rate, round_to=10)
+        return ("KES", int(charged), rate)
     if total_kes:
         amount = Decimal(total_kes) / Decimal(str(rate))
         return ("USD", int(amount.quantize(Decimal("1"))), rate)
@@ -3544,7 +3549,7 @@ def booking_confirmation(reference):
     # today's USD→KES rate, never the other rate card: a resident paying
     # KES 27,000 is about USD 209 here, not the USD 500 an international guest
     # would be quoted for the same trip.
-    others = other_currency_total(booking, total_kes, total_usd)
+    others = other_currency_total(booking, total_kes, total_usd, payable_kes)
     return render_template(
         "confirmation.html",
         booking=booking,
