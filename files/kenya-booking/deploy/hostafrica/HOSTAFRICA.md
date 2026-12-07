@@ -233,6 +233,9 @@ Settings to fill in when you have them — each is a line in `.env`, and each ne
 - `SMTP_USER` + `SMTP_PASSWORD` — the Gmail app password, so booking alerts and
   customer emails actually send. Until this is filled, the site works but sends
   nothing.
+- `BACKUP_EMAIL` — the inbox the nightly database copy is emailed to (see §9).
+  Use an address you can open from your phone; leave it empty and the copy goes
+  to `NOTIFY_EMAIL` instead.
 - `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY`,
   and `MPESA_ENV=production` — real deposits. `MPESA_CALLBACK_URL` is already set to
   `https://your-domain/mpesa/callback`, which is the address Safaricom must reach.
@@ -248,6 +251,7 @@ The installer registers these jobs (all in `deploy/calito.cron`, installed for t
 | When | What |
 |---|---|
 | 02:15 daily | database backup into `backups/`, kept 14 days |
+| 02:45 daily | emails that backup to `BACKUP_EMAIL` |
 | every 15 min | chases unpaid deposits by email |
 | every 10 min | retires expired quotes |
 | 07:05 daily | price check against yesterday, emailed report |
@@ -255,8 +259,30 @@ The installer registers these jobs (all in `deploy/calito.cron`, installed for t
 | 10:20 daily | pulls the Central Bank's USD→KES rate |
 | every 2 min | pulls pushed code and restarts (Option A only) |
 
-Backups stay on the same server, which protects against mistakes but not against
-the server itself being lost. Once a month, copy the newest file down:
+### The copy that lives off the server
+
+A backup sitting next to the database on the same machine survives a mistake but
+not the machine itself. So at 02:45 every night the site emails the night's dump
+to `BACKUP_EMAIL` — the same Gmail account the site already sends booking alerts
+with, so it needs no new account and no extra bill.
+
+That mailbox is the off-site copy. Nothing has to be done with those emails;
+leave them, and delete the old ones whenever you like. Each one is a complete
+snapshot of the database on that date and can be put back with
+`deploy/hostafrica/restore-dump.sh`.
+
+To send one now:
+
+```
+/srv/xpresstours/deploy/offsite-backup.sh
+cat /srv/xpresstours/logs/backup.log      # what the last few runs did
+```
+
+If it prints that email is not set up, fill in `SMTP_USER` and `SMTP_PASSWORD`
+first — that one setting does both the booking emails and this copy.
+
+Until `SMTP_USER`+`SMTP_PASSWORD` are filled in, the only off-site copy is one
+you make by hand — worth doing monthly:
 
 ```
 scp root@102.68.77.15:/srv/xpresstours/backups/calito-*.dump ~/Desktop/
@@ -269,7 +295,9 @@ scp root@102.68.77.15:/srv/xpresstours/backups/calito-*.dump ~/Desktop/
 - **Email reputation.** Sending through Gmail's app password works and is free, but
   a proper booking system eventually wants its own sender (Resend, Postmark, about
   USD 0–20 a month). Not needed to go live.
-- **Off-site backups.** See above; one `scp` a month is enough at this size.
+- **Full disaster recovery.** Losing the server loses the site for as long as it
+  takes to build another one; the database copy in your inbox is what gets it
+  back. The photos and code are on GitHub, so those come back too.
 - **Uptime monitoring.** A free UptimeRobot check that emails you if the site stops
   answering is worth the five minutes.
 - **A staging copy.** Changes go straight to the live site. The auto-update rolls

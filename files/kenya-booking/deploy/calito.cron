@@ -15,6 +15,9 @@ PROJECT=/path/to/kenya-booking
 # 02:30 — delete dumps older than 14 days
 30 2 * * * find $PROJECT/backups -name 'calito-*.dump' -mtime +14 -delete
 
+# 02:45 — email the night's dump to BACKUP_EMAIL, so a copy lives off the server
+45 2 * * * $PROJECT/deploy/offsite-backup.sh >> $PROJECT/logs/backup.log 2>&1
+
 # every 15 minutes — chase unpaid deposits (skipped when email isn't configured)
 */15 * * * * cd $PROJECT && ./.venv/bin/python app.py --reminders >> $PROJECT/logs/reminders.log 2>&1
 
