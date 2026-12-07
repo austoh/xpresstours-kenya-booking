@@ -675,15 +675,16 @@ legend {
   /* The links are out of the row now, so the booking button and the menu
      button travel together at the right-hand end. */
   .nav-cta { margin-left: auto; padding-left: 0.95rem; padding-right: 0.95rem; }
-  /* The links open as a card floating under the header rather than a band
-     welded to it: rounded corners, a soft shadow, and one full-width tap row
-     per link so nothing is a small target on a phone. */
+  /* The links open as a small card hanging under the menu button, not a sheet
+     across the whole screen: a menu reads as a menu when it is narrower than
+     the page. Rows are still a full 48px tall so nothing is a small target. */
   .nav {
     display: none; order: 0;
-    position: absolute; top: calc(100% + 0.55rem); left: 3vw; right: 3vw;
-    margin: 0; padding: 0.42rem;
+    position: absolute; top: calc(100% + 0.5rem); right: max(0.85rem, 2.5vw); left: auto;
+    width: min(16.5rem, calc(100vw - 1.7rem));
+    margin: 0; padding: 0.32rem;
     flex-direction: column; flex-wrap: nowrap; gap: 0; align-items: stretch;
-    background: rgba(255, 253, 248, 0.95);
+    background: rgba(255, 253, 248, 0.985);
     -webkit-backdrop-filter: blur(20px) saturate(1.4);
     backdrop-filter: blur(20px) saturate(1.4);
     border: 1px solid rgba(198, 180, 154, 0.5);
@@ -699,10 +700,10 @@ legend {
   .nav.open { display: flex; }
   .nav a {
     position: relative;
-    display: flex; align-items: center; justify-content: space-between; gap: 0.75rem;
-    white-space: normal; font-size: 0.98rem; font-weight: 500;
-    min-height: 48px; padding: 0.9rem 0.95rem;
-    border-radius: 12px; border-top: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 0.6rem;
+    white-space: normal; font-size: 0.95rem; font-weight: 500;
+    min-height: 46px; padding: 0.72rem 0.85rem;
+    border-radius: 11px; border-top: 0;
     color: var(--ink-soft);
     transition: background 0.14s ease, color 0.14s ease;
   }
