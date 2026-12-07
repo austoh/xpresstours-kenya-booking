@@ -233,9 +233,6 @@ Settings to fill in when you have them — each is a line in `.env`, and each ne
 - `SMTP_USER` + `SMTP_PASSWORD` — the Gmail app password, so booking alerts and
   customer emails actually send. Until this is filled, the site works but sends
   nothing.
-- `BACKUP_EMAIL` — the inbox the nightly database copy is emailed to (see §9).
-  Use an address you can open from your phone; leave it empty and the copy goes
-  to `NOTIFY_EMAIL` instead.
 - `MPESA_CONSUMER_KEY`, `MPESA_CONSUMER_SECRET`, `MPESA_SHORTCODE`, `MPESA_PASSKEY`,
   and `MPESA_ENV=production` — real deposits. `MPESA_CALLBACK_URL` is already set to
   `https://your-domain/mpesa/callback`, which is the address Safaricom must reach.
@@ -251,7 +248,6 @@ The installer registers these jobs (all in `deploy/calito.cron`, installed for t
 | When | What |
 |---|---|
 | 02:15 daily | database backup into `backups/`, kept 14 days |
-| 02:45 daily | emails that backup to `BACKUP_EMAIL` |
 | every 15 min | chases unpaid deposits by email |
 | every 10 min | retires expired quotes |
 | 07:05 daily | price check against yesterday, emailed report |
@@ -259,34 +255,79 @@ The installer registers these jobs (all in `deploy/calito.cron`, installed for t
 | 10:20 daily | pulls the Central Bank's USD→KES rate |
 | every 2 min | pulls pushed code and restarts (Option A only) |
 
-### The copy that lives off the server
+### Keeping a copy on your own computer
 
 A backup sitting next to the database on the same machine survives a mistake but
-not the machine itself. So at 02:45 every night the site emails the night's dump
-to `BACKUP_EMAIL` — the same Gmail account the site already sends booking alerts
-with, so it needs no new account and no extra bill.
+not the machine itself. So your own computer pulls the dumps down into a folder,
+where the server cannot reach them. No account to create, nothing extra to pay.
 
-That mailbox is the off-site copy. Nothing has to be done with those emails;
-leave them, and delete the old ones whenever you like. Each one is a complete
-snapshot of the database on that date and can be put back with
-`deploy/hostafrica/restore-dump.sh`.
+The script for that is already in the project, in `deploy/laptop/`. Copy the one
+that matches your computer somewhere easy to find — `Documents` on Windows, your
+home folder on a Mac:
 
-To send one now:
+| Your computer | The file |
+|---|---|
+| Windows | `fetch-backups.bat` |
+| Mac | `fetch-backups.sh` |
+
+If the project is not on that computer, download the file from GitHub instead:
+open `github.com/austoh/xpresstours-kenya-booking` → `deploy` → `laptop` → the file
+→ the **Download raw file** button.
+
+Open it in a plain text editor (Notepad is fine) and set `SERVER` to your server's
+IP address. It saves into `Documents\XpressTours backups` on Windows and
+`~/XpressTours backups` on a Mac; change `LOCAL` if you want it elsewhere.
+
+**Once only: let your computer in without a password.** In PowerShell (Windows) or
+Terminal (Mac) on your own computer:
 
 ```
-/srv/xpresstours/deploy/offsite-backup.sh
-cat /srv/xpresstours/logs/backup.log      # what the last few runs did
+ssh-keygen -t ed25519 -C "laptop backups"
 ```
 
-If it prints that email is not set up, fill in `SMTP_USER` and `SMTP_PASSWORD`
-first — that one setting does both the booking emails and this copy.
-
-Until `SMTP_USER`+`SMTP_PASSWORD` are filled in, the only off-site copy is one
-you make by hand — worth doing monthly:
+Press Enter three times (default location, no passphrase, no passphrase). If
+Windows says `ssh-keygen` is not recognised, add **OpenSSH Client** from Settings →
+Apps → Optional features, then try again. Then print the public half:
 
 ```
-scp root@102.68.77.15:/srv/xpresstours/backups/calito-*.dump ~/Desktop/
+Windows:      type $env:USERPROFILE\.ssh\id_ed25519.pub
+Mac:          cat ~/.ssh/id_ed25519.pub
 ```
+
+Copy the long line it prints, and add it to the server as one line:
+
+```
+echo 'ssh-ed25519 AAAA... laptop backups' >> /root/.ssh/authorized_keys
+```
+
+If you already had a key on that computer, just paste the existing one instead of
+making a new one.
+
+**Then, whenever you want a copy:** double-click `fetch-backups.bat` on Windows, or
+run `bash fetch-backups.sh` on a Mac. It takes a couple of seconds and prints the
+files now sitting in the folder.
+
+**To make it automatic,** have Windows do it once a day: open **Task Scheduler** →
+**Create Basic Task** → *Daily* → *Start a program* → browse to
+`fetch-backups.bat` and put `--quiet` in *Add arguments*. Tick *"Run task as soon
+as possible after a scheduled start is missed"* on the task's settings, since a
+switched-off laptop cannot fetch anything. On a Mac the equivalent is one line in
+`crontab -e`:
+
+```
+0 9 * * * $HOME/fetch-backups.sh --quiet
+```
+
+The server keeps the last 14 days, so a computer that is switched on at least
+once a fortnight stays up to date. To put a copy back, send it up and load it:
+
+```
+scp "XpressTours backups/calito-2026-12-07.dump" root@102.68.77.15:/srv/xpresstours/db/prod.dump
+cd /srv/xpresstours && ./deploy/hostafrica/restore-dump.sh db/prod.dump
+```
+
+That folder holds customer names, phone numbers and emails — keep it to yourself,
+and do not put it in a shared or cloud-synced folder by accident.
 
 ---
 
@@ -296,8 +337,8 @@ scp root@102.68.77.15:/srv/xpresstours/backups/calito-*.dump ~/Desktop/
   a proper booking system eventually wants its own sender (Resend, Postmark, about
   USD 0–20 a month). Not needed to go live.
 - **Full disaster recovery.** Losing the server loses the site for as long as it
-  takes to build another one; the database copy in your inbox is what gets it
-  back. The photos and code are on GitHub, so those come back too.
+  takes to build another one; the copy on your own computer is what gets it back.
+  The photos and code are on GitHub, so those come back too.
 - **Uptime monitoring.** A free UptimeRobot check that emails you if the site stops
   answering is worth the five minutes.
 - **A staging copy.** Changes go straight to the live site. The auto-update rolls
