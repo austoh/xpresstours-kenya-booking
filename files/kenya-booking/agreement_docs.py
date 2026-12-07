@@ -59,6 +59,19 @@ DOCUMENTS = (
         "filename": "xpresstours-employment-contract.html",
     },
     {
+        "key": "confidentiality-undertaking",
+        "title": "Confidentiality undertaking — new staff",
+        "kind": "Undertaking a new employee signs",
+        "blurb": (
+            "The undertaking a new member of staff signs with the contract: what "
+            "counts as confidential here — guest details, supplier net rates and our "
+            "prices — what they will and will not do with it, how long it lasts and "
+            "what happens if it is broken."
+        ),
+        "path": HERE / "docs" / "agreements" / "confidentiality-undertaking.md",
+        "filename": "xpresstours-confidentiality-undertaking.html",
+    },
+    {
         "key": "advocate-engagement",
         "title": "Engagement letter — your advocate",
         "kind": "Letter engaging the law firm",
