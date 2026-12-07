@@ -79,9 +79,9 @@
 <div class="actions">
   <button type="button" onclick="window.print()">Print or save as PDF</button>
   {% if docs|length > 1 %}
-  <a href="{{ url_for('admin_agreement_pack_file', key=key) }}">Download the pack</a>
+  <a href="{{ download_url }}">Download the pack</a>
   {% else %}
-  <a href="{{ url_for('admin_agreement_doc_file', doc_key=docs[0].doc.key, key=key) }}">Download it</a>
+  <a href="{{ download_url }}">Download it</a>
   {% endif %}
   <a href="{{ url_for('admin_staff_records', key=key) }}">← Agreements &amp; contracts</a>
 </div>

@@ -6613,6 +6613,9 @@ def admin_agreement_doc(doc_key: str):
         docs=[{"doc": doc, "body": agreement_docs.body_html(doc)}],
         key=request.args.get("key", ""),
         download=False,
+        download_url=url_for(
+            "admin_agreement_doc_file", doc_key=doc["key"], key=request.args.get("key", "")
+        ),
     )
 
 
@@ -6630,6 +6633,7 @@ def admin_agreement_doc_file(doc_key: str):
         docs=[{"doc": doc, "body": agreement_docs.body_html(doc)}],
         key=request.args.get("key", ""),
         download=True,
+        download_url="",
     )
     return Response(
         page,
@@ -6655,6 +6659,7 @@ def admin_agreement_pack():
         docs=docs,
         key=request.args.get("key", ""),
         download=False,
+        download_url=url_for("admin_agreement_pack_file", key=request.args.get("key", "")),
     )
 
 
@@ -6672,12 +6677,62 @@ def admin_agreement_pack_file():
         docs=docs,
         key=request.args.get("key", ""),
         download=True,
+        download_url="",
     )
     return Response(
         page,
         content_type="text/html; charset=utf-8",
         headers={
             "Content-Disposition": 'attachment; filename="xpresstours-partner-pack.html"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@app.route("/admin/agreements/new-staff-pack")
+def admin_agreement_new_staff_pack():
+    """The welcome email, job description, contract and undertaking as one pack."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    role = request.args.get("role") or agreement_docs.default_role()
+    docs = agreement_docs.new_staff_pack(role)
+    if not docs:
+        abort(404)
+    key = request.args.get("key", "")
+    return render_template(
+        "agreement_doc.html",
+        docs=docs,
+        key=key,
+        download=False,
+        download_url=url_for("admin_agreement_new_staff_pack_file", role=role, key=key),
+    )
+
+
+@app.route("/admin/agreements/new-staff-pack/download")
+def admin_agreement_new_staff_pack_file():
+    """The new-staff pack as one file: each document starts on its own sheet."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    role = request.args.get("role") or agreement_docs.default_role()
+    docs = agreement_docs.new_staff_pack(role)
+    if not docs:
+        abort(404)
+    page = render_template(
+        "agreement_doc.html",
+        docs=docs,
+        key=request.args.get("key", ""),
+        download=True,
+        download_url="",
+    )
+    return Response(
+        page,
+        content_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="xpresstours-new-staff-{role}.html"'
+            ),
             "Cache-Control": "private, no-store",
         },
     )

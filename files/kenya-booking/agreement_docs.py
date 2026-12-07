@@ -203,6 +203,27 @@ ROLE_DOCS = tuple(
 # The documents a hotel is sent, in the order the supplier reads them.
 SUPPLIER_PACK = ("email-to-supplier", "supplier-summary", "partner-agreement")
 
+# What one new member of staff is given, in the order they read it. The job
+# description is filled in from the role the pack is for.
+NEW_STAFF_PACK = (
+    "email-to-new-hire",
+    "job-{role}",
+    "employment-contract",
+    "confidentiality-undertaking",
+)
+
+
+def default_role() -> str:
+    """The role the new-staff pack starts on."""
+    return next(iter(team.JOB_ROLES), "")
+
+
+def new_staff_pack(role: str) -> list[dict]:
+    """The pack for one job: welcome email, job description, contract, undertaking."""
+    if role not in team.JOB_ROLES:
+        return []
+    return pack([doc_key.format(role=role) for doc_key in NEW_STAFF_PACK])
+
 
 def summary() -> list[dict]:
     """What the paperwork page needs to list the documents."""
