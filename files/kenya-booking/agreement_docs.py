@@ -1,8 +1,8 @@
 """The ready-made agreements the office sends out, written as Markdown.
 
 Two documents live in ``docs/agreements``: the partner agreement a hotel,
-camp or lodge signs, and the note that goes to the advocate with it for
-review. They are kept as plain text so the wording can be corrected in one
+camp or other supplier signs, and the note that goes to the advocate with it
+for review. They are kept as plain text so the wording can be corrected in one
 place, and are turned into a printable page here rather than stored twice.
 
 Only the handful of Markdown the documents use is handled — headings,
@@ -20,20 +20,21 @@ HERE = Path(__file__).resolve().parent
 
 DOCUMENTS = (
     {
-        "key": "hotel-partner-agreement",
-        "title": "Hotel partner agreement",
-        "kind": "Agreement a hotel, camp or lodge signs",
+        "key": "partner-agreement",
+        "title": "Partner agreement — hotels, camps and suppliers",
+        "kind": "Agreement a hotel, camp or supplier signs",
         "blurb": (
-            "The full agreement a hotel signs — commission, rates, cancellations, "
-            "payment, data protection and the schedules. The blanks are filled in "
-            "with the hotel's details before it is sent."
+            "One agreement for hotels, camps, lodges, transport operators and other "
+            "suppliers — commission, rates, cancellations, payment, data protection "
+            "and the schedules. The blanks are filled in with the supplier's details "
+            "before it is sent."
         ),
-        "path": HERE / "docs" / "agreements" / "hotel-partner-agreement.md",
-        "filename": "xpresstours-hotel-partner-agreement.html",
+        "path": HERE / "docs" / "agreements" / "partner-agreement.md",
+        "filename": "xpresstours-partner-agreement.html",
     },
     {
         "key": "note-to-advocate",
-        "title": "Note to your advocate — hotel partner agreement",
+        "title": "Note to your advocate — partner agreement",
         "kind": "Covering note for the lawyer",
         "blurb": (
             "The note that goes to your advocate with the agreement: the eight "
