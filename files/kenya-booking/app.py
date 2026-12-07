@@ -3489,6 +3489,27 @@ def priced_extras(booking):
     return items, (_money(total, currency.upper()) if items else None)
 
 
+def other_currency_total(booking, total_kes, total_usd):
+    """``(label, amount, rate)``: the trip total converted at today's CBK rate.
+
+    Returns None when there is nothing to convert or no rate can be read and the
+    configured fallback is missing, so the page simply leaves the line out
+    rather than printing a number nobody can stand behind.
+    """
+    try:
+        rate = fx.current_rate()["rate"]
+    except Exception:  # noqa: BLE001 - the page works without this line
+        rate = Decimal(str(USD_KES_RATE)) if USD_KES_RATE else None
+    if not rate:
+        return None
+    if (booking.get("residency") or "").lower() == "international" and total_usd:
+        return ("KES", fx.shillings(total_usd, rate, round_to=1), rate)
+    if total_kes:
+        amount = Decimal(total_kes) / Decimal(str(rate))
+        return ("USD", int(amount.quantize(Decimal("1"))), rate)
+    return None
+
+
 def fetch_booking(reference):
     row = site_bookings.find(get_db(), reference)
     if row is None:
@@ -3505,18 +3526,35 @@ def booking_confirmation(reference):
     paid_deposit = (
         booking["deposit_kes"] if booking["deposit_status"] == "paid" else None
     )
+    deposit_amount = paid_deposit or deposit_due(booking) or booking["deposit_kes"]
+    total_kes = (
+        int(booking["total_kes"]) + extras_kes if booking["total_kes"] else None
+    )
+    total_usd = (
+        int(booking["total_usd"]) + extras_usd if booking["total_usd"] else None
+    )
+    # What is still owed, in the shillings the balance will be collected in.
+    payable_kes = payable_total_kes(booking)
+    balance_kes = (
+        max(payable_kes - int(deposit_amount), 0)
+        if payable_kes and deposit_amount
+        else None
+    )
+    # The figure beside the total in the other currency is a real conversion at
+    # today's USD→KES rate, never the other rate card: a resident paying
+    # KES 27,000 is about USD 209 here, not the USD 500 an international guest
+    # would be quoted for the same trip.
+    others = other_currency_total(booking, total_kes, total_usd)
     return render_template(
         "confirmation.html",
         booking=booking,
         driver=team.driver_card(get_db(), booking["driver_user_id"]),
         trip_map=places.trip_maps(booking),
-        deposit=paid_deposit or deposit_due(booking) or booking["deposit_kes"],
-        total_kes=(
-            int(booking["total_kes"]) + extras_kes if booking["total_kes"] else None
-        ),
-        total_usd=(
-            int(booking["total_usd"]) + extras_usd if booking["total_usd"] else None
-        ),
+        deposit=deposit_amount,
+        balance_kes=balance_kes,
+        other_total=others,
+        total_kes=total_kes,
+        total_usd=total_usd,
         balance_phrase=balance_due_phrase(booking),
         engine_quote=engine_quote,
         priced=engine_quote is not None,

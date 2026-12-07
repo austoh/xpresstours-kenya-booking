@@ -37,7 +37,8 @@
   <strong>{{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.total) }}</strong>
   <small>
     Deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}
-    · balance due {{ engine_quote.totals.balance_due_at|due_when }}
+    · balance {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.balance) }}
+    due {{ engine_quote.totals.balance_due_at|due_when }}
   </small>
   {% if engine_quote.party.children == 0 and engine_quote.party.adults > 1 %}
   <small>

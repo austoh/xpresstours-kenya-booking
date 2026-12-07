@@ -54,7 +54,11 @@
         <p class="quote-meta">
           Quote {{ engine_quote.reference }}{% if engine_quote.lines|selectattr('type', 'equalto', 'PARK_FEE')|list %} · park fees {{ engine_quote.fees_mode|lower }}{% endif %}
           · deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}
+          {%- if balance_kes %}
+          · balance KES {{ '{:,.0f}'.format(balance_kes) }} due {{ engine_quote.totals.balance_due_at|due_when }}
+          {%- else %}
           · balance due {{ engine_quote.totals.balance_due_at|due_when }}
+          {%- endif %}
         </p>
       </div>
       {% endif %}
@@ -93,10 +97,12 @@
           <strong>
             {% if booking.residency == 'international' %}{{ total_usd|usd }}{% else %}{{ total_kes|kes }}{% endif %}
           </strong>
+          {% if other_total %}
           <small>
-            {% if booking.residency == 'international' %}≈ {{ total_kes|kes }}{% else %}≈ {{ total_usd|usd }}{% endif %}
-            · per person sharing rates
+            ≈ {{ other_total[0] }} {{ '{:,.0f}'.format(other_total[1]) }}
+            at KES {{ '{:,.0f}'.format(other_total[2]) }} per USD
           </small>
+          {% endif %}
           {% if extras_items %}
           <small class="extras-total-line">
             Includes {{ extras_items|map(attribute='name')|join(' + ') }}:

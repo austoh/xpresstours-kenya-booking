@@ -512,6 +512,10 @@ legend {
 .summary-total span { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(255, 255, 255, 0.65); }
 .summary-total strong { font-family: var(--font-display); font-size: 1.7rem; color: var(--gold); line-height: 1.15; }
 .summary-total small { font-size: 0.78rem; color: rgba(255, 255, 255, 0.72); }
+/* The same block also sits on the confirmation page's cream card, where the
+   white-on-transparent muted colour above made the conversion line invisible. */
+.confirm-card .summary-total span,
+.confirm-card .summary-total small { color: var(--ink-soft); }
 .summary .fineprint, .summary .box-list { color: rgba(255, 255, 255, 0.6); }
 .summary .box-list { border-top-color: rgba(255, 255, 255, 0.15); }
 
