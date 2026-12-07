@@ -46,6 +46,19 @@ DOCUMENTS = (
         "filename": "xpresstours-partner-summary-suppliers.html",
     },
     {
+        "key": "employment-contract",
+        "title": "Employment contract — new staff",
+        "kind": "Contract a new employee signs",
+        "blurb": (
+            "The standard contract for a new member of staff: the job, probation, "
+            "hours, pay and statutory deductions, leave, confidentiality and guest "
+            "data, notice and how a dispute is raised. Job and pay are left blank "
+            "for each person."
+        ),
+        "path": HERE / "docs" / "agreements" / "employment-contract.md",
+        "filename": "xpresstours-employment-contract.html",
+    },
+    {
         "key": "advocate-engagement",
         "title": "Engagement letter — your advocate",
         "kind": "Letter engaging the law firm",
