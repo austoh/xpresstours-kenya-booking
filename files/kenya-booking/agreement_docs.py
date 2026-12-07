@@ -137,9 +137,11 @@ def _role_markdown(slug: str) -> str:
 
 **XpressTours · Langata Carnivore, Nairobi · +254 793 847 917 · calitoshots@gmail.com**
 
-## The role
+Job title: {label}. This description is the one referred to in the employment contract, and forms part of it.
 
-{label}, working with the office in Nairobi and reporting to the owner on anything that changes a guest's trip or its price.
+## The job
+
+The Employee holds the job of {label}, works with the office in Nairobi, and reports to the owner on anything that changes a guest's trip or its price.
 
 ## Why the job exists
 
@@ -157,14 +159,14 @@ The briefing is read before the day it covers, and anything in it that does not 
 
 ## Hours and place of work
 
-The base is the office in Nairobi, and the work also happens wherever the trips take you — early starts, weekends and public holidays included when a trip needs it.
+The base is the office in Nairobi. The work also takes place wherever the Company's trips go, including early starts, weekends and public holidays when a trip requires it.
 
-## What is expected
+## Standards expected of the holder
 
-- Guests, suppliers and colleagues treated courteously, and a guest's question answered the same day.
-- Guest details kept confidential and handled as the Data Protection Act, 2019 allows.
-- Anything that affects a guest's trip or its price raised with the office before it is promised to anybody.
-- Company property, the booking list and the crew briefing treated as the job's tools, not personal belongings.
+- Guests, suppliers and colleagues are treated courteously, and a guest's question is answered the same day.
+- Guest details are kept confidential and handled as the Data Protection Act, 2019 allows.
+- Anything that affects a guest's trip or its price is raised with the office before it is promised to anybody.
+- Company property, the booking list and the crew briefing are used as the tools of the job, and handed back when the employment ends.
 
 ## Review
 
