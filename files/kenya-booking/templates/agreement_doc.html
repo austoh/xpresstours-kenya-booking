@@ -88,6 +88,7 @@
 <p class="hint">
   {% if docs|length > 1 %}
   “Print or save as PDF” gives one file with all {{ docs|length }} documents, each starting on its own sheet.
+  {% if download_note %}<br>{{ download_note }}{% endif %}
   {% else %}
   “Print or save as PDF” gives you a copy to send or sign. The download is the same page as a file Word and Google Docs will open.
   {% endif %}

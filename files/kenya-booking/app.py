@@ -43,6 +43,7 @@ from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import agreement_docs
+import agreement_pdf
 import audit
 import backup
 import booking
@@ -6660,6 +6661,10 @@ def admin_agreement_pack():
         key=request.args.get("key", ""),
         download=False,
         download_url=url_for("admin_agreement_pack_file", key=request.args.get("key", "")),
+        download_note=(
+            "The download is a PDF file: attach it to an email and it opens "
+            "the same way everywhere."
+        ),
     )
 
 
@@ -6672,18 +6677,13 @@ def admin_agreement_pack_file():
     docs = agreement_docs.pack()
     if not docs:
         abort(404)
-    page = render_template(
-        "agreement_doc.html",
-        docs=docs,
-        key=request.args.get("key", ""),
-        download=True,
-        download_url="",
-    )
+    pdf = agreement_pdf.pack_pdf(docs, "Partner pack — hotels, camps and suppliers")
     return Response(
-        page,
-        content_type="text/html; charset=utf-8",
+        pdf,
+        mimetype="application/pdf",
         headers={
-            "Content-Disposition": 'attachment; filename="xpresstours-partner-pack.html"',
+            "Content-Disposition": 'attachment; filename="xpresstours-partner-pack.pdf"',
+            "Content-Length": str(len(pdf)),
             "Cache-Control": "private, no-store",
         },
     )
