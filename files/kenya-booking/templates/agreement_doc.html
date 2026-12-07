@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{{ doc.title }} · XpressTours</title>
+<title>{{ docs[0].doc.title }}{% if docs|length > 1 %} — pack{% endif %} · XpressTours</title>
 <style>
   @page { size: A4; margin: 16mm; }
   :root { --ink:#1a1a1d; --soft:#5c5c66; --accent:#2f6b54; --line:#dfe1dd; --tint:#f4f6f3; --warn:#b1552a; }
@@ -52,6 +52,8 @@
   @media print {
     body { background: #fff; font-size: 13px; line-height: 1.5; }
     .sheet { margin: 0; box-shadow: none; width: auto; padding: 0; min-height: 265mm; display: flex; flex-direction: column; }
+    /* Each document in a pack starts on a fresh sheet. */
+    .sheet + .sheet { break-before: page; page-break-before: always; }
     /* A heading belongs with the lines under it, a signature block is never
        split, and a table running past a page repeats its header row. */
     .doc h2, .doc h3 { margin: 12px 0 3px; break-after: avoid; page-break-after: avoid; }
@@ -76,12 +78,23 @@
 {% if not download %}
 <div class="actions">
   <button type="button" onclick="window.print()">Print or save as PDF</button>
-  <a href="{{ url_for('admin_agreement_doc_file', doc_key=doc.key, key=key) }}">Download it</a>
+  {% if docs|length > 1 %}
+  <a href="{{ url_for('admin_agreement_pack_file', key=key) }}">Download the pack</a>
+  {% else %}
+  <a href="{{ url_for('admin_agreement_doc_file', doc_key=docs[0].doc.key, key=key) }}">Download it</a>
+  {% endif %}
   <a href="{{ url_for('admin_staff_records', key=key) }}">← Agreements &amp; contracts</a>
 </div>
-<p class="hint">“Print or save as PDF” gives you a copy to send or sign. The download is the same page as a file Word and Google Docs will open.</p>
+<p class="hint">
+  {% if docs|length > 1 %}
+  “Print or save as PDF” gives one file with all {{ docs|length }} documents, each starting on its own sheet.
+  {% else %}
+  “Print or save as PDF” gives you a copy to send or sign. The download is the same page as a file Word and Google Docs will open.
+  {% endif %}
+</p>
 {% endif %}
 
+{% for item in docs %}
 <div class="sheet">
   <header>
     <div class="brand">Xpress<span style="color:var(--accent)">Tours</span>
@@ -91,11 +104,11 @@
   </header>
   <div class="rule"></div>
 
-  <h1>{{ doc.title }}</h1>
-  <p class="kind">{{ doc.kind }}</p>
+  <h1>{{ item.doc.title }}</h1>
+  <p class="kind">{{ item.doc.kind }}</p>
 
   <div class="doc">
-    {{ body|safe }}
+    {{ item.body|safe }}
   </div>
 
   <div class="foot">
@@ -103,6 +116,7 @@
     <span>XpressTours · Nairobi</span>
   </div>
 </div>
+{% endfor %}
 
 </body>
 </html>

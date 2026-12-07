@@ -6610,8 +6610,7 @@ def admin_agreement_doc(doc_key: str):
         abort(404)
     return render_template(
         "agreement_doc.html",
-        doc=doc,
-        body=agreement_docs.body_html(doc),
+        docs=[{"doc": doc, "body": agreement_docs.body_html(doc)}],
         key=request.args.get("key", ""),
         download=False,
     )
@@ -6628,8 +6627,7 @@ def admin_agreement_doc_file(doc_key: str):
         abort(404)
     page = render_template(
         "agreement_doc.html",
-        doc=doc,
-        body=agreement_docs.body_html(doc),
+        docs=[{"doc": doc, "body": agreement_docs.body_html(doc)}],
         key=request.args.get("key", ""),
         download=True,
     )
@@ -6638,6 +6636,48 @@ def admin_agreement_doc_file(doc_key: str):
         content_type="text/html; charset=utf-8",
         headers={
             "Content-Disposition": f'attachment; filename="{doc["filename"]}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@app.route("/admin/agreements/supplier-pack")
+def admin_agreement_pack():
+    """The email, the summary and the agreement as one pack, ready to print."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    docs = agreement_docs.pack()
+    if not docs:
+        abort(404)
+    return render_template(
+        "agreement_doc.html",
+        docs=docs,
+        key=request.args.get("key", ""),
+        download=False,
+    )
+
+
+@app.route("/admin/agreements/supplier-pack/download")
+def admin_agreement_pack_file():
+    """The pack as one file: each document starts on its own sheet."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    docs = agreement_docs.pack()
+    if not docs:
+        abort(404)
+    page = render_template(
+        "agreement_doc.html",
+        docs=docs,
+        key=request.args.get("key", ""),
+        download=True,
+    )
+    return Response(
+        page,
+        content_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": 'attachment; filename="xpresstours-partner-pack.html"',
             "Cache-Control": "private, no-store",
         },
     )

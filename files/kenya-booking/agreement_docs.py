@@ -200,6 +200,10 @@ ROLE_DOCS = tuple(
 )
 
 
+# The documents a hotel is sent, in the order the supplier reads them.
+SUPPLIER_PACK = ("email-to-supplier", "supplier-summary", "partner-agreement")
+
+
 def summary() -> list[dict]:
     """What the paperwork page needs to list the documents."""
     return [
@@ -213,6 +217,14 @@ def roles() -> list[dict]:
     return [
         {field: doc[field] for field in ("key", "title", "kind", "blurb")}
         for doc in ROLE_DOCS
+    ]
+
+
+def pack(keys=SUPPLIER_PACK) -> list[dict]:
+    """A pack of documents, each ready for the printable page."""
+    found = [get(doc_key) for doc_key in keys]
+    return [
+        {"doc": doc, "body": body_html(doc)} for doc in found if doc is not None
     ]
 
 
