@@ -33,6 +33,19 @@ DOCUMENTS = (
         "filename": "xpresstours-partner-agreement.html",
     },
     {
+        "key": "advocate-engagement",
+        "title": "Engagement letter — your advocate",
+        "kind": "Letter engaging the law firm",
+        "blurb": (
+            "The short letter that engages your lawyer to review the agreement: what "
+            "they read, what is outside the job, what they deliver, the fee, "
+            "confidentiality and how either side ends it. The fee and timescale are "
+            "left blank to agree with the firm."
+        ),
+        "path": HERE / "docs" / "agreements" / "advocate-engagement.md",
+        "filename": "xpresstours-engagement-letter-advocate.html",
+    },
+    {
         "key": "note-to-advocate",
         "title": "Note to your advocate — partner agreement",
         "kind": "Covering note for the lawyer",
