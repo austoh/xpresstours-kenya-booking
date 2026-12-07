@@ -78,7 +78,11 @@
             <strong class="deposit-amount">
               {% if amount %}KES {{ '{:,}'.format(amount) }}{% else %}On request{% endif %}
             </strong>
+            {% if balance %}
+            <span class="fineprint">Balance KES {{ '{:,}'.format(balance) }}, due {{ balance_phrase }} — settle it any time from this page.</span>
+            {% else %}
             <span class="fineprint">Balance due {{ balance_phrase }}</span>
+            {% endif %}
             {% if fx_rate and deposit_usd %}
             <span class="fineprint">
               USD {{ '{:,}'.format(deposit_usd) }} converted at KES {{ '{:,.2f}'.format(fx_rate.rate) }} per USD
