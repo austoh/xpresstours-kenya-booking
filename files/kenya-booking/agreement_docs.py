@@ -1,8 +1,10 @@
 """The ready-made agreements the office sends out, written as Markdown.
 
-Two documents live in ``docs/agreements``: the partner agreement a hotel,
-camp or other supplier signs, and the note that goes to the advocate with it
-for review. They are kept as plain text so the wording can be corrected in one
+The documents live in ``docs/agreements``: the partner agreement a hotel, camp
+or other supplier signs, the note that goes to the advocate with it for review,
+and the letters, contracts and emails that go with them. One job description
+per role is written from the Accounts page's own wording rather than kept as a
+file, so it cannot drift from the job the site knows about. They are kept as plain text so the wording can be corrected in one
 place, and are turned into a printable page here rather than stored twice.
 
 Only the handful of Markdown the documents use is handled — headings,
@@ -15,6 +17,9 @@ from __future__ import annotations
 import html
 import re
 from pathlib import Path
+
+import staff_records
+import team
 
 HERE = Path(__file__).resolve().parent
 
@@ -124,6 +129,75 @@ DOCUMENTS = (
 )
 
 
+def _role_markdown(slug: str) -> str:
+    """One job description, written from the wording the Accounts page holds."""
+    label = team.JOB_ROLES.get(slug, slug)
+    briefing = staff_records.BRIEFINGS.get(team.JOB_BRIEFINGS.get(slug), "")
+    return f"""# Job description — {label}
+
+**XpressTours · Langata Carnivore, Nairobi · +254 793 847 917 · calitoshots@gmail.com**
+
+## The role
+
+{label}, working with the office in Nairobi and reporting to the owner on anything that changes a guest's trip or its price.
+
+## Why the job exists
+
+{team.JOB_NOTES.get(slug, '')}
+
+## What it covers
+
+{team.JOB_ACCESS.get(slug, '')}
+
+## Bookings and briefings
+
+{briefing}
+
+The briefing is read before the day it covers, and anything in it that does not match the booking is raised with the office.
+
+## Hours and place of work
+
+The base is the office in Nairobi, and the work also happens wherever the trips take you — early starts, weekends and public holidays included when a trip needs it.
+
+## What is expected
+
+- Guests, suppliers and colleagues treated courteously, and a guest's question answered the same day.
+- Guest details kept confidential and handled as the Data Protection Act, 2019 allows.
+- Anything that affects a guest's trip or its price raised with the office before it is promised to anybody.
+- Company property, the booking list and the crew briefing treated as the job's tools, not personal belongings.
+
+## Review
+
+This description is reviewed when the job changes on the Accounts page, and at least once a year.
+
+## Signed
+
+| For XpressTours | For the job holder |
+| --- | --- |
+| Name: ____________________ | Name: ____________________ |
+| Title: ____________________ | Title: ____________________ |
+| Signature: ________________ | Signature: ________________ |
+| Date: ____________________ | Date: ____________________ |
+
+*This is the description the employment contract refers to. It is not legal advice.*
+"""
+
+
+# One for every job on the Accounts page, so a new hire is sent the one that
+# matches their job.
+ROLE_DOCS = tuple(
+    {
+        "key": f"job-{slug}",
+        "title": f"Job description — {label}",
+        "kind": "The description that goes with the contract",
+        "blurb": team.JOB_ACCESS.get(slug, ""),
+        "markdown": _role_markdown(slug),
+        "filename": f"xpresstours-job-description-{slug}.html",
+    }
+    for slug, label in team.JOB_ROLES.items()
+)
+
+
 def summary() -> list[dict]:
     """What the paperwork page needs to list the documents."""
     return [
@@ -132,8 +206,16 @@ def summary() -> list[dict]:
     ]
 
 
+def roles() -> list[dict]:
+    """The job descriptions, one per role."""
+    return [
+        {field: doc[field] for field in ("key", "title", "kind", "blurb")}
+        for doc in ROLE_DOCS
+    ]
+
+
 def get(doc_key: str):
-    for doc in DOCUMENTS:
+    for doc in DOCUMENTS + ROLE_DOCS:
         if doc["key"] == doc_key:
             return doc
     return None
@@ -174,7 +256,12 @@ def _table(rows: list[str]) -> str:
 
 def body_html(doc) -> str:
     """One document as the HTML the printable page shows."""
-    lines = Path(doc["path"]).read_text(encoding="utf-8").splitlines()
+    text = (
+        doc["markdown"]
+        if "markdown" in doc
+        else Path(doc["path"]).read_text(encoding="utf-8")
+    )
+    lines = text.splitlines()
     out: list[str] = []
     para: list[str] = []
     bullets: list[str] = []

@@ -89,6 +89,39 @@
       {% endif %}
     </p>
 
+    <h2 class="h3">Job descriptions</h2>
+    <p class="fineprint">
+      One for each job on the Accounts page. The employment contract refers to the description that
+      matches the new hire's job, so send that one with the contract and the undertaking. The wording
+      is the job's own — change the job on the Accounts page and the description here changes with it.
+    </p>
+    <div class="table-wrap">
+      <table class="admin-table narrow">
+        <thead>
+          <tr>
+            <th>Job description</th>
+            <th>What the role may see</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in job_descriptions %}
+          <tr>
+            <td>
+              <strong>{{ doc.title }}</strong><br>
+              <small>{{ doc.kind }}</small>
+            </td>
+            <td><small>{{ doc.blurb }}</small></td>
+            <td>
+              <a class="btn btn-small btn-ghost" href="{{ url_for('admin_agreement_doc', doc_key=doc.key, key=key) }}">Read it</a>
+              <a class="btn btn-small btn-ghost" href="{{ url_for('admin_agreement_doc_file', doc_key=doc.key, key=key) }}">Download it</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
     {% if uncovered %}
     <div class="alert alert-warn">
       <strong>No running contract on file</strong>
