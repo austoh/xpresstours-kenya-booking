@@ -24,6 +24,39 @@
       </p>
     </div>
 
+    <h2 class="h3">Agreements you can download</h2>
+    <p class="fineprint">
+      Written and ready to send: open one to read it, print it or save it as a PDF, or download
+      it as a file Word, Google Docs and every browser will open. They are drafts — have a Kenyan
+      advocate read them before anybody signs.
+    </p>
+    <div class="table-wrap">
+      <table class="admin-table narrow">
+        <thead>
+          <tr>
+            <th>Document</th>
+            <th>What it is</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for doc in ready_documents %}
+          <tr>
+            <td>
+              <strong>{{ doc.title }}</strong><br>
+              <small>{{ doc.kind }}</small>
+            </td>
+            <td><small>{{ doc.blurb }}</small></td>
+            <td>
+              <a class="btn btn-small btn-ghost" href="{{ url_for('admin_agreement_doc', doc_key=doc.key, key=key) }}">Read it</a>
+              <a class="btn btn-small btn-ghost" href="{{ url_for('admin_agreement_doc_file', doc_key=doc.key, key=key) }}">Download it</a>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
     {% if error %}
     <div class="alert alert-error"><strong>Not saved</strong><p>{{ error }}</p></div>
     {% endif %}

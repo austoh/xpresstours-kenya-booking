@@ -42,6 +42,7 @@ from flask import (
 from flask.sessions import SecureCookieSessionInterface
 from werkzeug.middleware.proxy_fix import ProxyFix
 
+import agreement_docs
 import audit
 import backup
 import booking
@@ -6508,6 +6509,7 @@ def admin_staff_records():
             "staff_records.html",
             people=people,
             documents=staff_records.documents(db),
+            ready_documents=agreement_docs.summary(),
             hotels=staff_records.hotels(db),
             kinds=staff_records.DOC_KINDS,
             uncovered=[person for person in people if not person["covered"]],
@@ -6594,6 +6596,50 @@ def _logo_data_uri() -> str:
             return "data:image/svg+xml;base64," + base64.b64encode(handle.read()).decode()
     except OSError:
         return ""
+
+
+@app.route("/admin/agreements/<doc_key>")
+def admin_agreement_doc(doc_key: str):
+    """One of the ready-made agreements, ready to print or save as a PDF."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    doc = agreement_docs.get(doc_key)
+    if doc is None:
+        abort(404)
+    return render_template(
+        "agreement_doc.html",
+        doc=doc,
+        body=agreement_docs.body_html(doc),
+        key=request.args.get("key", ""),
+        download=False,
+    )
+
+
+@app.route("/admin/agreements/<doc_key>/download")
+def admin_agreement_doc_file(doc_key: str):
+    """The same agreement as a file the office can keep, send or print later."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    doc = agreement_docs.get(doc_key)
+    if doc is None:
+        abort(404)
+    page = render_template(
+        "agreement_doc.html",
+        doc=doc,
+        body=agreement_docs.body_html(doc),
+        key=request.args.get("key", ""),
+        download=True,
+    )
+    return Response(
+        page,
+        content_type="text/html; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="{doc["filename"]}"',
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @app.route("/admin/staff-records/<document_id>/draft")

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ doc.title }} · XpressTours</title>
+<style>
+  @page { size: A4; margin: 16mm; }
+  :root { --ink:#1a1a1d; --soft:#5c5c66; --accent:#2f6b54; --line:#dfe1dd; --tint:#f4f6f3; --warn:#b1552a; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #eceee9; color: var(--ink);
+    font: 15px/1.6 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif;
+    -webkit-print-color-adjust: exact; print-color-adjust: exact;
+  }
+  .sheet {
+    width: 210mm; min-height: 297mm; margin: 24px auto; padding: 18mm 18mm 16mm;
+    background: #fff; box-shadow: 0 8px 30px rgba(20,25,20,.18); position: relative;
+  }
+  header { display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
+  .brand { font-size: 24px; letter-spacing: -.02em; font-weight: 700; }
+  .brand small { display: block; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--soft); font-weight: 600; margin-top: 4px; }
+  .stamp {
+    text-align: right; font-size: 11px; letter-spacing: .16em; text-transform: uppercase;
+    font-weight: 700; color: var(--warn); border: 2px solid var(--warn);
+    padding: 6px 12px; border-radius: 4px; transform: rotate(-2deg); line-height: 1.35;
+  }
+  .stamp span { display: block; font-weight: 600; letter-spacing: .06em; text-transform: none; color: var(--soft); font-size: 10.5px; }
+  .rule { height: 3px; background: var(--accent); margin: 18px 0 22px; border-radius: 2px; }
+  h1 { font-size: 22px; line-height: 1.25; margin: 0 0 4px; letter-spacing: -.01em; }
+  .kind { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--soft); font-weight: 600; margin: 0 0 18px; }
+  .doc h2 { font-size: 14px; margin: 20px 0 6px; color: var(--ink); }
+  .doc h3 { font-size: 13.5px; margin: 16px 0 4px; }
+  .doc p { margin: 0 0 8px; }
+  .doc ul { margin: 0 0 10px; padding-left: 20px; }
+  .doc li { margin-bottom: 4px; }
+  .doc table.doc-table { width: 100%; border-collapse: collapse; margin: 8px 0 16px; font-size: 13.5px; }
+  .doc table.doc-table th {
+    text-align: left; font-size: 11px; letter-spacing: .1em; text-transform: uppercase;
+    color: var(--soft); border-bottom: 1px solid var(--line); padding: 6px 8px 6px 0;
+  }
+  .doc table.doc-table td { border-bottom: 1px solid var(--line); padding: 7px 8px 7px 0; vertical-align: top; }
+  .doc table.doc-table tr { page-break-inside: avoid; }
+  .foot { position: absolute; left: 18mm; right: 18mm; bottom: 12mm; border-top: 1px solid var(--line); padding-top: 8px; font-size: 10.5px; line-height: 1.45; color: var(--soft); display: flex; justify-content: space-between; gap: 6px 18px; }
+  .actions { width: min(210mm, 100%); margin: 0 auto 20px; display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  .actions button, .actions a {
+    font: inherit; font-size: 14px; padding: 10px 16px; border-radius: 8px; cursor: pointer;
+    border: 1px solid var(--line); background: #fff; color: var(--ink); text-decoration: none;
+  }
+  .actions button { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .hint { width: min(210mm, 100%); margin: 0 auto 24px; font-size: 12.5px; color: #4a554e; text-align: right; }
+  @media print {
+    body { background: #fff; font-size: 14px; }
+    .sheet { margin: 0; box-shadow: none; width: auto; padding: 0; min-height: 265mm; display: flex; flex-direction: column; }
+    .doc h2 { page-break-after: avoid; }
+    .foot { position: static; margin-top: auto; }
+    .actions, .hint { display: none; }
+  }
+</style>
+</head>
+<body>
+
+{% if not download %}
+<div class="actions">
+  <button type="button" onclick="window.print()">Print or save as PDF</button>
+  <a href="{{ url_for('admin_agreement_doc_file', doc_key=doc.key, key=key) }}">Download it</a>
+  <a href="{{ url_for('admin_staff_records', key=key) }}">← Agreements &amp; contracts</a>
+</div>
+<p class="hint">“Print or save as PDF” gives you a copy to send or sign. The download is the same page as a file Word and Google Docs will open.</p>
+{% endif %}
+
+<div class="sheet">
+  <header>
+    <div class="brand">Xpress<span style="color:var(--accent)">Tours</span>
+      <small>Nairobi, Kenya</small>
+    </div>
+    <div class="stamp">Draft<span>not signed</span></div>
+  </header>
+  <div class="rule"></div>
+
+  <h1>{{ doc.title }}</h1>
+  <p class="kind">{{ doc.kind }}</p>
+
+  <div class="doc">
+    {{ body|safe }}
+  </div>
+
+  <div class="foot">
+    <span>XpressTours · Langata Carnivore, Nairobi · +254 793 847 917 · calitoshots@gmail.com</span>
+    <span>XpressTours · Nairobi</span>
+  </div>
+</div>
+
+</body>
+</html>

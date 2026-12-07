@@ -1,0 +1,156 @@
+"""The ready-made agreements the office sends out, written as Markdown.
+
+Two documents live in ``docs/agreements``: the partner agreement a hotel,
+camp or lodge signs, and the note that goes to the advocate with it for
+review. They are kept as plain text so the wording can be corrected in one
+place, and are turned into a printable page here rather than stored twice.
+
+Only the handful of Markdown the documents use is handled — headings,
+paragraphs, bullet lists, tables, bold and italics — so there is no package to
+install for it.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+
+DOCUMENTS = (
+    {
+        "key": "hotel-partner-agreement",
+        "title": "Hotel partner agreement",
+        "kind": "Agreement a hotel, camp or lodge signs",
+        "blurb": (
+            "The full agreement a hotel signs — commission, rates, cancellations, "
+            "payment, data protection and the schedules. The blanks are filled in "
+            "with the hotel's details before it is sent."
+        ),
+        "path": HERE / "docs" / "agreements" / "hotel-partner-agreement.md",
+        "filename": "xpresstours-hotel-partner-agreement.html",
+    },
+    {
+        "key": "note-to-advocate",
+        "title": "Note to your advocate — hotel partner agreement",
+        "kind": "Covering note for the lawyer",
+        "blurb": (
+            "The note that goes to your advocate with the agreement: the eight "
+            "points you want a view on, in the order they worry you most, plus the "
+            "questions on execution and fees."
+        ),
+        "path": HERE / "docs" / "agreements" / "note-to-advocate.md",
+        "filename": "xpresstours-note-to-advocate.html",
+    },
+)
+
+
+def summary() -> list[dict]:
+    """What the paperwork page needs to list the documents."""
+    return [
+        {field: doc[field] for field in ("key", "title", "kind", "blurb")}
+        for doc in DOCUMENTS
+    ]
+
+
+def get(doc_key: str):
+    for doc in DOCUMENTS:
+        if doc["key"] == doc_key:
+            return doc
+    return None
+
+
+def _inline(text: str) -> str:
+    text = html.escape(text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    # A lone *...* is italics; the underscores and stars in the blanks are left alone.
+    text = re.sub(r"(?<![\w*])\*(?!\s)(.+?)(?<!\s)\*(?![\w*])", r"<em>\1</em>", text)
+    return text
+
+
+def _table(rows: list[str]) -> str:
+    cells = [[cell.strip() for cell in row.strip().strip("|").split("|")] for row in rows]
+    head = None
+    if len(cells) >= 2 and set("".join(cells[1])) <= set("-: "):
+        head, body = cells[0], cells[2:]
+    else:
+        body = cells
+    parts = []
+    if head:
+        parts.append(
+            "<thead><tr>"
+            + "".join(f"<th>{_inline(cell)}</th>" for cell in head)
+            + "</tr></thead>"
+        )
+    parts.append(
+        "<tbody>"
+        + "".join(
+            "<tr>" + "".join(f"<td>{_inline(cell)}</td>" for cell in row) + "</tr>"
+            for row in body
+        )
+        + "</tbody>"
+    )
+    return '<table class="doc-table">' + "".join(parts) + "</table>"
+
+
+def body_html(doc) -> str:
+    """One document as the HTML the printable page shows."""
+    lines = Path(doc["path"]).read_text(encoding="utf-8").splitlines()
+    out: list[str] = []
+    para: list[str] = []
+    bullets: list[str] = []
+    table: list[str] = []
+
+    def flush_para() -> None:
+        if para:
+            out.append("<p>" + _inline(" ".join(para)) + "</p>")
+            para.clear()
+
+    def flush_bullets() -> None:
+        if bullets:
+            out.append(
+                "<ul>"
+                + "".join(f"<li>{_inline(bullet)}</li>" for bullet in bullets)
+                + "</ul>"
+            )
+            bullets.clear()
+
+    def flush_table() -> None:
+        if table:
+            out.append(_table(table))
+            table.clear()
+
+    for raw in lines:
+        line = raw.strip()
+        if line.startswith("|"):
+            flush_para()
+            flush_bullets()
+            table.append(line)
+            continue
+        flush_table()
+        if not line:
+            flush_para()
+            flush_bullets()
+            continue
+        if line.startswith("- "):
+            flush_para()
+            bullets.append(line[2:])
+            continue
+        flush_bullets()
+        if line.startswith("### "):
+            flush_para()
+            out.append(f"<h3>{_inline(line[4:])}</h3>")
+        elif line.startswith("## "):
+            flush_para()
+            out.append(f"<h2>{_inline(line[3:])}</h2>")
+        elif line.startswith("# "):
+            # The page prints the title above the document, so the first
+            # heading is not repeated in the body.
+            flush_para()
+        else:
+            para.append(line)
+    flush_para()
+    flush_bullets()
+    flush_table()
+    return "\n".join(out)
