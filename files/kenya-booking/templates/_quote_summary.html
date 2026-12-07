@@ -1,0 +1,86 @@
+{# The booking form's right-hand summary, on its own so the package picker can
+
+   fetch it again when the guest chooses a different trip. Both the page and
+
+   /book/estimate render this file, so the numbers on screen while choosing are
+
+   the same ones the full page would show. #}
+
+<h3>{% if engine_quote and engine_quote.lines %}Your itemised quote{% else %}Your estimate{% endif %}</h3>
+<div class="summary-pkg">
+  <p class="summary-name" id="sum-name">{{ selected_package.name if selected_package else 'Choose a package' }}</p>
+  <p class="summary-meta" id="sum-meta">{{ selected_package.duration if selected_package else 'Flights, SGR and custom trips are quoted individually.' }}</p>
+</div>
+<dl class="summary-list">
+  <div><dt>Adults</dt><dd id="sum-adults">{{ values.adults }}</dd></div>
+  <div><dt>Children</dt><dd id="sum-children">{{ values.children }}</dd></div>
+  <div><dt>Rates</dt><dd id="sum-currency">{{ 'International (USD)' if values.residency == 'international' else 'Kenya resident (KES)' }}</dd></div>
+</dl>
+
+{% if engine_quote and engine_quote.lines %}
+<table class="quote-table">
+  <thead>
+    <tr><th>Included</th><th>Qty</th><th>{{ engine_quote.currency }}</th></tr>
+  </thead>
+  <tbody>
+    {% for line in engine_quote.lines %}
+    <tr{% if line.type == 'DISCOUNT' %} class="quote-discount"{% endif %}>
+      <td>{{ line.label|discount_label }}</td>
+      <td>{{ line.quantity }}</td>
+      <td>{{ '{:,.2f}'.format(line.amount) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<div class="summary-total">
+  <span>Total</span>
+  <strong>{{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.total) }}</strong>
+  <small>
+    Deposit {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.deposit) }}
+    · balance due {{ engine_quote.totals.balance_due_at|due_when }}
+  </small>
+  {% if engine_quote.party.children == 0 and engine_quote.party.adults > 1 %}
+  <small>
+    {{ engine_quote.currency }} {{ '{:,.2f}'.format(engine_quote.totals.total / engine_quote.party.adults) }} per adult sharing
+  </small>
+  {% endif %}
+</div>
+<p class="quote-meta">
+  {{ engine_quote.stay.nights }} night{{ '' if engine_quote.stay.nights == 1 else 's' }} ·
+  {{ engine_quote.party.adults }} adult{{ '' if engine_quote.party.adults == 1 else 's' }}{% if engine_quote.party.children %} · {{ engine_quote.party.children }} child{{ '' if engine_quote.party.children == 1 else 'ren' }}{% endif %}{% if engine_quote.lines|selectattr('type', 'equalto', 'PARK_FEE')|list %} ·
+  park fees {{ engine_quote.fees_mode|lower }}{% endif %}.
+  Quote {{ engine_quote.reference }}.
+</p>
+<p class="fineprint">Priced by our quote engine for these exact dates. We confirm availability in writing before you pay anything.</p>
+{% elif engine_quote and engine_quote.error %}
+<div class="summary-total">
+  <span>Estimated total</span>
+  <strong>Quote on request</strong>
+  <small>
+    {% if engine_quote.error.code in ('NO_RATE_PLAN', 'ENGINE_UNAVAILABLE') %}
+    We price this trip by hand for your dates.
+    {% else %}
+    {{ engine_quote.error.detail or engine_quote.error.code }}
+    {% endif %}
+    Send the request and a specialist will come back within 24 hours.
+  </small>
+</div>
+{% elif selected_package %}
+<div class="summary-total">
+  <span>Estimated total</span>
+  <strong>{{ quote_kes|kes if quote_kes else '—' }}</strong>
+  <small>{% if quote_usd %}≈ {{ quote_usd|usd }} · {% endif %}add your travel date and update to see the itemised quote.</small>
+</div>
+<p class="fineprint">From-price estimate only, per person sharing. The itemised quote replaces it once you pick a date.</p>
+{% else %}
+<div class="summary-total">
+  <span>Estimated total</span>
+  <strong>On request</strong>
+  <small>Flights, SGR seats, transfers and custom trips are priced individually.</small>
+</div>
+{% endif %}
+<ul class="plain box-list">
+  <li>✔ No payment to enquire</li>
+  <li>✔ 30% deposit to confirm</li>
+  <li>✔ Real people, not bots</li>
+</ul>

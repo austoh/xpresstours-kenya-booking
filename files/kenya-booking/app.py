@@ -3305,6 +3305,48 @@ def book():
     )
 
 
+@app.route("/book/estimate")
+def book_estimate():
+    """The booking form's summary on its own, for the package picker.
+
+    Choosing a trip should move the estimate at once, not only after the guest
+    presses "Update the itemised quote". The price comes from the engine, so it
+    is asked for here rather than guessed at in the browser: this runs exactly
+    the same reads as the form's own GET, which is why the two cannot disagree.
+    """
+    package_slug = request.args.get("package_slug") or request.args.get("package", "")
+    selected = PACKAGE_BY_SLUG.get(package_slug)
+    try:
+        adults = max(int(request.args.get("adults", "2")), 1)
+    except (TypeError, ValueError):
+        adults = 1
+    try:
+        children = max(int(request.args.get("children", "0")), 0)
+    except (TypeError, ValueError):
+        children = 0
+    residency = request.args.get("residency", "resident")
+    if residency not in ("resident", "international"):
+        residency = "resident"
+    values = {
+        "adults": request.args.get("adults", "2"),
+        "children": request.args.get("children", "0"),
+        "residency": residency,
+    }
+    travel_date = request.args.get("travel_date", "")
+    promo_code = request.args.get("promo_code", "").strip().upper()
+    quote_kes, quote_usd = quote(selected, adults, children)
+    return render_template(
+        "_quote_summary.html",
+        values=values,
+        selected_package=selected,
+        quote_kes=quote_kes,
+        quote_usd=quote_usd,
+        engine_quote=engine_quote_for(
+            selected, travel_date, adults, children, residency, promo_code
+        ),
+    )
+
+
 def quote_summary_html(view):
     """The itemisation as a small HTML table, for emails and admin views."""
     if not view or not view.get("lines"):
