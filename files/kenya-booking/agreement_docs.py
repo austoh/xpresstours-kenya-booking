@@ -200,8 +200,26 @@ ROLE_DOCS = tuple(
 )
 
 
+# Written for the pack rather than sent on its own, so it is not listed with
+# the documents on the paperwork page.
+PACK_ONLY = (
+    {
+        "key": "covering-letter",
+        "title": "Covering letter",
+        "kind": "From XpressTours to a hotel, camp or supplier",
+        "blurb": "",
+        "path": HERE / "docs" / "agreements" / "covering-letter.md",
+        "filename": "xpresstours-covering-letter.html",
+    },
+)
+
 # The documents a hotel is sent, in the order the supplier reads them.
-SUPPLIER_PACK = ("email-to-supplier", "supplier-summary", "partner-agreement")
+SUPPLIER_PACK = (
+    "covering-letter",
+    "email-to-supplier",
+    "supplier-summary",
+    "partner-agreement",
+)
 
 # What one new member of staff is given, in the order they read it. The job
 # description is filled in from the role the pack is for.
@@ -250,7 +268,7 @@ def pack(keys=SUPPLIER_PACK) -> list[dict]:
 
 
 def get(doc_key: str):
-    for doc in DOCUMENTS + ROLE_DOCS:
+    for doc in DOCUMENTS + PACK_ONLY + ROLE_DOCS:
         if doc["key"] == doc_key:
             return doc
     return None
