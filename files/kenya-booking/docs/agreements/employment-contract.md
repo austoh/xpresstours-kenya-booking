@@ -18,9 +18,7 @@ This contract is made on ______ / ______ / 20______ between:
 
 ## 2. Start, probation and term
 
-2.1 The employment starts on ______ / ______ / 20______ and continues until ended under clause 8.
-
-2.2 The first ______ months are a probation period, during which either side may end the contract on seven days' written notice. At the end of it the Company confirms the appointment in writing, extends the probation once, or ends the contract.
+2.1 The employment starts on ______ / ______ / 20______ and continues until ended under clause 8. The first ______ months are a probation period, during which either side may end the contract on seven days' written notice; at the end of it the Company confirms the appointment in writing, extends the probation once, or ends the contract.
 
 ## 3. Place of work and hours
 
@@ -34,9 +32,7 @@ This contract is made on ______ / ______ / 20______ between:
 
 4.2 The Company makes the statutory deductions Kenyan law requires — PAYE, NSSF and the national health insurance contribution — and shows them on the payslip.
 
-4.3 Pay is reviewed ______________________________. A review is not a promise of an increase.
-
-4.4 Necessary expenses agreed in advance — transport on a trip, airport parking, a supplier payment — are repaid on production of a receipt.
+4.3 Pay is reviewed ______________________________; a review is not a promise of an increase. Necessary expenses agreed in advance — transport on a trip, airport parking, a supplier payment — are repaid on production of a receipt.
 
 ## 5. Leave
 
@@ -48,9 +44,7 @@ This contract is made on ______ / ______ / 20______ between:
 
 ## 6. What the Employee is given, and what is handed back
 
-6.1 The Company provides the equipment, uniforms, airtime and information the job needs, and remains their owner.
-
-6.2 On the last day, or whenever asked, the Employee hands back every item of Company property — phone, laptop, uniform, keys, fuel card, documents — and deletes Company information held on a personal device.
+6.1 The Company provides the equipment, uniforms, airtime and information the job needs, and remains their owner. On the last day, or whenever asked, the Employee hands back every item — phone, laptop, uniform, keys, fuel card, documents — and deletes Company information held on a personal device.
 
 ## 7. Confidentiality and guest information
 
@@ -64,23 +58,17 @@ This contract is made on ______ / ______ / 20______ between:
 
 8.1 Either side may end it by written notice: 28 days while the Employee is paid monthly, or the notice the Employment Act, 2007 sets for the time served.
 
-8.2 The Company may end it without notice for gross misconduct — dishonesty with money or guest details, violence, being at work under the influence, or refusing a lawful instruction — after a fair hearing at which the Employee may be heard and may bring a colleague.
+8.2 The Company may end it without notice for gross misconduct — dishonesty with money or guest details, violence, being at work under the influence, or refusing a lawful instruction — after a fair hearing at which the Employee may be heard and may bring a colleague. The Employee may end it without notice if the Company fails to pay or to provide the work agreed, after raising it in writing.
 
-8.3 The Employee may end it without notice if the Company fails to pay or to provide the work agreed, after raising it in writing.
-
-8.4 On the last day the Company pays the salary earned, any leave not taken, and any expense owed; the Employee returns Company property under clause 6.2.
+8.3 On the last day the Company pays the salary earned, any leave not taken, and any expense owed; the Employee returns Company property under clause 6.1.
 
 ## 9. Law and disputes
 
-9.1 This contract is governed by the laws of Kenya, including the Employment Act, 2007.
-
-9.2 A dispute is raised with the office in writing first. If it is not settled there, either side may take it to a labour officer or to the Employment and Labour Relations Court.
+9.1 This contract is governed by the laws of Kenya, including the Employment Act, 2007. A dispute is raised with the office in writing first; if it is not settled there, either side may take it to a labour officer or to the Employment and Labour Relations Court.
 
 ## 10. The whole agreement
 
-10.1 This contract, the job description given with it and the Company's policies are the whole agreement between the parties on this employment, and replace anything said or written before.
-
-10.2 A change to this contract is made in writing and signed by both sides.
+10.1 This contract, the job description given with it and the Company's policies are the whole agreement between the parties on this employment, and replace anything said or written before. A change to this contract is made in writing and signed by both sides.
 
 ## Signatures
 

@@ -137,7 +137,7 @@ def _role_markdown(slug: str) -> str:
 
 **XpressTours · Langata Carnivore, Nairobi · +254 793 847 917 · calitoshots@gmail.com**
 
-Job title: {label}. This description is the one referred to in the employment contract, and forms part of it.
+Job title: {label}. This description forms part of the employment contract.
 
 ## The job
 
@@ -159,18 +159,18 @@ The briefing is read before the day it covers, and anything in it that does not 
 
 ## Hours and place of work
 
-The base is the office in Nairobi. The work also takes place wherever the Company's trips go, including early starts, weekends and public holidays when a trip requires it.
+The base is the office in Nairobi, and the work also takes place wherever the Company's trips go — early starts, weekends and public holidays included.
 
 ## Standards expected of the holder
 
-- Guests, suppliers and colleagues are treated courteously, and a guest's question is answered the same day.
-- Guest details are kept confidential and handled as the Data Protection Act, 2019 allows.
-- Anything that affects a guest's trip or its price is raised with the office before it is promised to anybody.
-- Company property, the booking list and the crew briefing are used as the tools of the job, and handed back when the employment ends.
+- Guests, suppliers and colleagues are treated courteously, and questions answered the same day.
+- Guest details stay confidential, handled as the Data Protection Act, 2019 allows.
+- Anything affecting a guest's trip or its price is raised with the office before it is promised.
+- Company property and the crew briefing are the tools of the job, handed back at the end.
 
 ## Review
 
-This description is reviewed when the job changes on the Accounts page, and at least once a year.
+Reviewed when the job changes on the Accounts page, and at least once a year.
 
 ## Signed
 
@@ -283,6 +283,21 @@ def body_html(doc) -> str:
             )
             bullets.clear()
 
+    def _keep_signature_with_heading() -> None:
+        """The signature heading and its table travel together on the page.
+
+        A heading stranded at the foot of a page with the table overleaf is the
+        usual paper artefact, so the last heading and the last table are wrapped
+        in one block the printer will not split.
+        """
+        for i in range(len(out) - 1, 0, -1):
+            if out[i].startswith('<table class="doc-table">') and out[
+                i - 1
+            ].startswith("<h2>"):
+                heading, table = out[i - 1], out[i]
+                out[i - 1 : i + 1] = [f'<div class="sign-block">{heading}{table}</div>']
+                return
+
     def flush_table() -> None:
         if table:
             out.append(_table(table))
@@ -320,4 +335,5 @@ def body_html(doc) -> str:
     flush_para()
     flush_bullets()
     flush_table()
+    _keep_signature_with_heading()
     return "\n".join(out)

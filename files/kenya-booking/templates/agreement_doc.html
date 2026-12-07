@@ -52,10 +52,20 @@
   @media print {
     body { background: #fff; font-size: 13px; line-height: 1.5; }
     .sheet { margin: 0; box-shadow: none; width: auto; padding: 0; min-height: 265mm; display: flex; flex-direction: column; }
-    .doc h2 { margin: 14px 0 4px; page-break-after: avoid; }
-    .doc p { margin: 0 0 6px; }
-    .doc ul { margin: 0 0 6px; }
-    .doc table.doc-table { margin: 6px 0 10px; font-size: 12.5px; }
+    /* A heading belongs with the lines under it, a signature block is never
+       split, and a table running past a page repeats its header row. */
+    .doc h2, .doc h3 { margin: 12px 0 3px; break-after: avoid; page-break-after: avoid; }
+    .doc h2 + p, .doc h2 + ul, .doc h2 + table.doc-table { break-before: avoid; page-break-before: avoid; }
+    .doc p { margin: 0 0 5px; orphans: 2; widows: 2; }
+    .doc ul { margin: 0 0 5px; }
+    .doc li { margin-bottom: 2px; }
+    .doc table.doc-table { margin: 5px 0 8px; font-size: 12.5px; }
+    .doc table.doc-table thead { display: table-header-group; }
+    .doc table.doc-table tr { break-inside: avoid; page-break-inside: avoid; }
+    .doc table.doc-table:last-of-type { break-inside: avoid; page-break-inside: avoid; }
+    /* No stray space after the last line: on a full page it costs a second one. */
+    .doc > :last-child { margin-bottom: 0; }
+    .doc .sign-block { break-inside: avoid; page-break-inside: avoid; }
     .foot { position: static; margin-top: auto; }
     .actions, .hint { display: none; }
   }
