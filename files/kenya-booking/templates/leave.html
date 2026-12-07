@@ -1,0 +1,259 @@
+{% extends "base.html" %}
+{% block title %}Leave · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Leave</h1>
+      <p class="muted">
+        Book leave, see what is left this year, and know who is away before a booking needs them.
+        Annual and sick leave are counted in working days — Saturdays, Sundays and the public
+        holidays below are not charged. Maternity and paternity leave run through the calendar.
+        A request goes to the manager by email and waits here until it is approved or declined.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_team', key=key) }}">Accounts</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_staff_records', key=key) }}">Agreements &amp; contracts</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_activity', key=key) }}">Activity report</a>
+      </p>
+    </div>
+
+    {% if saved %}<div class="alert alert-ok"><strong>Saved</strong><p>{{ saved }}</p></div>{% endif %}
+    {% if error %}<div class="alert alert-error"><strong>That didn't work</strong><p>{{ error }}</p></div>{% endif %}
+
+    {% if away %}
+    <div class="alert alert-warn">
+      <strong>Away today</strong>
+      <p>
+        {% for row in away %}
+        {{ row.person_name }} — {{ row.type_label|lower }}, back {{ row.ends_pretty if row.ends_on != today_iso else 'today' }}{% if not loop.last %}; {% endif %}
+        {% endfor %}
+      </p>
+    </div>
+    {% endif %}
+
+    {% if can_approve %}
+    <h2 class="h3">Waiting for a decision</h2>
+    {% if waiting %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Who</th>
+            <th>What and when</th>
+            <th>Days</th>
+            <th>Reason</th>
+            <th>Decide</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in waiting %}
+          <tr>
+            <td><strong>{{ row.person_name }}</strong><br><small>{{ row.person_email }}</small></td>
+            <td>{{ row.type_label }}<br><small>{{ row.when }}</small></td>
+            <td>{{ row.days }}</td>
+            <td><small>{{ row.reason or '—' }}</small><br><small>Asked {{ row.raised_pretty }}</small></td>
+            <td>
+              <form method="post" action="{{ url_for('admin_leave') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="request_id" value="{{ row.id }}">
+                <input type="text" name="decision_note" maxlength="500" placeholder="A note for them (optional)" style="max-width: 16rem">
+                <button class="btn btn-small" type="submit" name="action" value="approve">Approve</button>
+                <button class="btn btn-small btn-ghost" type="submit" name="action" value="decline">Decline</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">
+      Approving or declining emails the person straight away, with your note. The reminder
+      job chases anything left waiting for a day, so nothing sits unnoticed.
+    </p>
+    {% else %}
+    <p class="muted">Nothing is waiting — every request has been answered.</p>
+    {% endif %}
+    {% endif %}
+
+    <h2 class="h3">Your leave</h2>
+    {% if me_id %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Kind</th>
+            <th>Allowed</th>
+            <th>Taken</th>
+            <th>Waiting</th>
+            <th>Left</th>
+            <th>Note</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in my_balance %}
+          <tr>
+            <td><strong>{{ row.label }}</strong></td>
+            <td>{{ row.allowed if row.allowed is not none else 'no cap' }}</td>
+            <td>{{ row.taken }}</td>
+            <td>{{ row.waiting }}</td>
+            <td>
+              {% if row.left is none %}no cap{% elif row.over %}<span class="pill pill-cancelled">{{ row.left }}</span>{% else %}{{ row.left }}{% endif %}
+            </td>
+            <td><small>{{ row.note }}</small></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">
+      Counted over the leave year {{ my_balance[0].year_from }} to {{ my_balance[0].year_to }}
+      — twelve months from the start date on your contract, or January to December where no
+      start date is recorded. The allowance for each kind can be changed by the manager on this
+      page's settings, not per request.
+    </p>
+
+    <details class="team-notes" open>
+      <summary>Ask for leave</summary>
+      <form method="post" action="{{ url_for('admin_leave') }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <input type="hidden" name="action" value="request">
+        <label for="type_code">Kind of leave</label>
+        <select id="type_code" name="type_code" required>
+          {% for type in types %}
+          <option value="{{ type.code }}">{{ type.label }}{% if type.days_per_year %} — {{ type.days_per_year|int }} days a year{% endif %}</option>
+          {% endfor %}
+        </select>
+        <label for="starts_on">First day</label>
+        <input type="date" id="starts_on" name="starts_on" required>
+        <label for="ends_on">Last day</label>
+        <input type="date" id="ends_on" name="ends_on" required>
+        <label for="reason">Reason (optional)</label>
+        <input type="text" id="reason" name="reason" maxlength="500" placeholder="Family in Kisumu, medical review…">
+        <button class="btn btn-small" type="submit">Send it to the manager</button>
+        <p class="fineprint">
+          The days are worked out for you: weekends and public holidays are skipped for annual
+          and sick leave. A request cannot overlap leave you already have booked.
+        </p>
+      </form>
+    </details>
+    {% else %}
+    <p class="muted">
+      You are signed in with the access key, which has no name to put on a request. Sign in with
+      your own account (Accounts → your sign-in) to book leave and see your balance.
+    </p>
+    {% endif %}
+
+    {% if me_id %}
+    <h2 class="h3">Your requests</h2>
+    {% if my_requests %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>When</th><th>Kind</th><th>Days</th><th>Status</th><th>Decision</th><th></th></tr>
+        </thead>
+        <tbody>
+          {% for row in my_requests %}
+          <tr>
+            <td>{{ row.when }}</td>
+            <td>{{ row.type_label }}</td>
+            <td>{{ row.days }}</td>
+            <td>
+              {% if row.status == 'approved' %}<span class="pill pill-paid">Approved</span>
+              {% elif row.status == 'pending' %}<span class="pill pill-quoted">Waiting</span>
+              {% elif row.status == 'declined' %}<span class="pill pill-cancelled">Not approved</span>
+              {% else %}<span class="pill pill-cancelled">Cancelled</span>{% endif %}
+            </td>
+            <td><small>{{ row.decision_note or ('by ' + row.decided_by if row.decided_by else '—') }}</small></td>
+            <td>
+              {% if row.status == 'pending' or (row.status == 'approved' and row.starts_on >= today_iso) %}
+              <form method="post" action="{{ url_for('admin_leave') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="action" value="cancel">
+                <input type="hidden" name="request_id" value="{{ row.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Cancel</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No requests yet.</p>
+    {% endif %}
+    {% endif %}
+
+    <h2 class="h3">Booked and coming up</h2>
+    {% if coming %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr><th>Who</th><th>Kind</th><th>When</th><th>Days</th></tr>
+        </thead>
+        <tbody>
+          {% for row in coming %}
+          <tr>
+            <td>{{ row.person_name }}</td>
+            <td>{{ row.type_label }}</td>
+            <td>{{ row.when }}</td>
+            <td>{{ row.days }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">Approved leave in the next four months — the weeks the rota has to cover.</p>
+    {% else %}
+    <p class="muted">Nothing booked in the next four months.</p>
+    {% endif %}
+
+    {% if can_approve %}
+    <h2 class="h3">Public holidays</h2>
+    <p class="muted">
+      The days that do not count against a request. The fixed national holidays are already in;
+      the ones that move — Good Friday, Easter Monday and the Eid days — have to be added each
+      year once they are gazetted.
+    </p>
+    {% if holidays %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead><tr><th>Day</th><th>Holiday</th><th></th></tr></thead>
+        <tbody>
+          {% for row in holidays %}
+          <tr>
+            <td>{{ row.day_pretty }}</td>
+            <td>{{ row.name }}</td>
+            <td>
+              <form method="post" action="{{ url_for('admin_leave') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="action" value="remove-holiday">
+                <input type="hidden" name="holiday_id" value="{{ row.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Remove</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No holidays entered yet — leave will count every weekday until they are.</p>
+    {% endif %}
+    <form method="post" action="{{ url_for('admin_leave') }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <input type="hidden" name="action" value="add-holiday">
+      <label for="holiday_day">Day</label>
+      <input type="date" id="holiday_day" name="holiday_day" required>
+      <label for="holiday_name">Holiday</label>
+      <input type="text" id="holiday_name" name="holiday_name" maxlength="80" placeholder="Good Friday, Eid al-Fitr…" required>
+      <button class="btn btn-small" type="submit">Add it</button>
+      <p class="fineprint">Adding a day that is already on the list renames it rather than doubling it.</p>
+    </form>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -19,6 +19,10 @@ PROJECT=/path/to/kenya-booking
 # every 15 minutes — chase unpaid deposits (skipped when email isn't configured)
 */15 * * * * cd $PROJECT && ./.venv/bin/python app.py --reminders >> $PROJECT/logs/reminders.log 2>&1
 
+# 07:20 daily — chase leave requests nobody has answered and leave starting
+# within three days. Each day is said once, so re-running is harmless.
+20 7 * * * cd $PROJECT && ./.venv/bin/python app.py --leave-reminders >> $PROJECT/logs/leave.log 2>&1
+
 # every 10 minutes — retire OPEN quotes that have expired
 */10 * * * * cd $PROJECT && ./.venv/bin/python quote_expiry.py >> $PROJECT/logs/quotes.log 2>&1
 

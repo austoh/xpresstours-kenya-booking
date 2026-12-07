@@ -296,6 +296,85 @@ CREATE INDEX IF NOT EXISTS staff_document_supplier_idx
     ON staff_document (supplier_id, kind);
 """
 
+# Leave: the types the office books, the gazetted days that do not count
+# against a request, and the requests themselves (see leave.py). Whole days, so
+# a half day is booked as a half day on the page rather than by the hour.
+_LEAVE = """
+CREATE TABLE IF NOT EXISTS leave_type (
+    code             text PRIMARY KEY,
+    label            text NOT NULL,
+    days_per_year    numeric(5,1) NOT NULL DEFAULT 0,
+    working_days_only boolean NOT NULL DEFAULT true,
+    paid             boolean NOT NULL DEFAULT true,
+    note             text NOT NULL DEFAULT '',
+    sort_order       int NOT NULL DEFAULT 0
+);
+
+-- Seeded once. 0 days means no cap, which is how unpaid and compassionate
+-- leave start out. The numbers are the office's to change on the page.
+INSERT INTO leave_type (code, label, days_per_year, working_days_only, paid, note, sort_order)
+VALUES
+  ('annual', 'Annual leave', 21, true, true,
+   '21 working days after each twelve months of service, as the employment contract says.', 10),
+  ('sick', 'Sick leave', 14, true, true,
+   'Tell the office on the first day, and produce a medical note where the Employment Act requires one.', 20),
+  ('maternity', 'Maternity leave', 90, false, true,
+   'Three months, counted as calendar days. Confirm the figure against the Employment Act, 2007.', 30),
+  ('paternity', 'Paternity leave', 14, false, true,
+   'Two weeks, counted as calendar days. Confirm the figure against the Employment Act, 2007.', 40),
+  ('compassionate', 'Compassionate leave', 0, true, true,
+   'Bereavement and family emergencies: no set cap, the office agrees the days.', 50),
+  ('unpaid', 'Unpaid leave', 0, true, false,
+   'No cap: days are recorded and shown, but no pay is attached to them.', 60)
+ON CONFLICT (code) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS public_holiday (
+    id         uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    day        date NOT NULL UNIQUE,
+    name       text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS public_holiday_day_idx ON public_holiday (day);
+
+-- The fixed-date national holidays, added once. The ones that move with the
+-- moon or Easter are not guessed here: the office adds them each year.
+INSERT INTO public_holiday (day, name)
+VALUES
+  ('2026-01-01', 'New Year''s Day'), ('2026-05-01', 'Labour Day'),
+  ('2026-06-01', 'Madaraka Day'), ('2026-10-20', 'Mashujaa Day'),
+  ('2026-12-12', 'Jamhuri Day'), ('2026-12-25', 'Christmas Day'),
+  ('2026-12-26', 'Boxing Day'),
+  ('2027-01-01', 'New Year''s Day'), ('2027-05-01', 'Labour Day'),
+  ('2027-06-01', 'Madaraka Day'), ('2027-10-20', 'Mashujaa Day'),
+  ('2027-12-12', 'Jamhuri Day'), ('2027-12-25', 'Christmas Day'),
+  ('2027-12-26', 'Boxing Day')
+ON CONFLICT (day) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS leave_request (
+    id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id       uuid NOT NULL REFERENCES team_user(id) ON DELETE CASCADE,
+    type_code     text NOT NULL REFERENCES leave_type(code),
+    starts_on     date NOT NULL,
+    ends_on       date NOT NULL,
+    days          numeric(5,1) NOT NULL,
+    reason        text NOT NULL DEFAULT '',
+    status        text NOT NULL DEFAULT 'pending'
+                  CHECK (status IN ('pending', 'approved', 'declined', 'cancelled')),
+    decision_note text NOT NULL DEFAULT '',
+    decided_by    text NOT NULL DEFAULT '',
+    decided_at    timestamptz,
+    raised_at     timestamptz NOT NULL DEFAULT now(),
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    reminded_on   date
+);
+
+CREATE INDEX IF NOT EXISTS leave_request_person_idx
+    ON leave_request (user_id, starts_on DESC);
+CREATE INDEX IF NOT EXISTS leave_request_status_idx
+    ON leave_request (status, starts_on);
+"""
+
 # Who used the team area and what they did. Kept apart from team_user so a
 # deleted account still leaves an honest record of its visits, and so the
 # reports have one place to read (see audit.py).
@@ -614,6 +693,7 @@ def ensure_schema() -> None:
                 + _RELAX
                 + _LEVELS
                 + _STAFF_RECORDS
+                + _LEAVE
                 + _DISCOUNTS
                 + _INDEXES
             ).split(";"):

@@ -44,6 +44,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import agreement_docs
 import agreement_pdf
+import leave
 import audit
 import backup
 import booking
@@ -2488,6 +2489,7 @@ CONTRACT_WARNING_DAYS = staff_records.WARNING_DAYS
 # The last day the contract check ran, so a 15-minute loop does not repeat an
 # email it has already sent or keep retrying a server that is not answering.
 _contract_checked_on = None
+_leave_checked_on = None
 
 
 def _contract_when(days_left: int) -> str:
@@ -6738,6 +6740,347 @@ def admin_agreement_new_staff_pack_file():
     )
 
 
+# ------------------------------------------------------------------- leave
+
+
+def leave_when(row) -> str:
+    """“2 Mar 2026, one day” or “2 Mar to 6 Mar 2026, five days”."""
+    start, end = leave.pretty(row["starts_on"]), leave.pretty(row["ends_on"])
+    days = row["days"]
+    word = "day" if days == 1 else "days"
+    if row["starts_on"] == row["ends_on"]:
+        return f"{start}, one {word}" if days == 1 else f"{start}, {days} {word}"
+    return f"{start} to {end}, {days} {word}"
+
+
+def _decorate_leave(rows) -> list[dict]:
+    """Add the dates as the page reads them to each row."""
+    for row in rows:
+        row["when"] = leave_when(row)
+        row["starts_pretty"] = leave.pretty(row["starts_on"])
+        row["ends_pretty"] = leave.pretty(row["ends_on"])
+        row["raised_pretty"] = leave.pretty(row.get("raised_on"))
+    return rows
+
+
+def leave_approvers(db) -> list[str]:
+    """Whoever can approve leave: the managers and the owner's own account."""
+    try:
+        rows = db.execute(
+            "SELECT email FROM team_user "
+            "WHERE is_active AND permission_level IN ('manager', 'owner') "
+            "ORDER BY full_name"
+        ).fetchall()
+    except Exception as exc:  # noqa: BLE001 - a missing mail is not a lost request
+        app.logger.warning("Could not read the leave approvers: %s", exc)
+        rows = []
+    addresses = [row["email"] for row in rows if row["email"]]
+    return addresses or notify_recipients()
+
+
+def _send_team_mail(recipients, subject, text, html, event: str) -> bool:
+    """Send one internal email. Never raises, and says whether it went."""
+    recipients = [address for address in recipients if address]
+    if not recipients:
+        app.logger.warning("Leave email not sent: nobody to send it to")
+        return False
+    settings = smtp_settings()
+    if settings["password"].startswith("PASTE-"):
+        return False
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = ", ".join(recipients)
+    message["Date"] = formatdate(localtime=True)
+    message["X-Event"] = event
+    message.set_content(text)
+    message.add_alternative(html, subtype="html")
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=15)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=15)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error("Leave email failed to send — %s", exc)
+        return False
+    return True
+
+
+def _leave_paragraphs(lines) -> str:
+    return "".join(
+        f'<p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#2c332f;">{line}</p>'
+        for line in lines
+    )
+
+
+def send_leave_request(row, approvers) -> bool:
+    """Tell the managers somebody has asked for leave."""
+    subject = f"Leave request — {row['person_name']}, {leave_when(row)}"
+    text = (
+        f"{row['person_name']} has asked for {row['type_label'].lower()}: {leave_when(row)}.\n\n"
+        f"Reason: {row['reason'] or 'none given'}\n\n"
+        "Approve or decline it on the Leave page."
+    )
+    html = _email_shell(
+        "Leave",
+        f"{escape(row['person_name'])} has asked for leave",
+        escape(leave_when(row)),
+        _leave_paragraphs(
+            [
+                f"<strong>{escape(row['type_label'])}</strong> — {escape(leave_when(row))}",
+                f"Reason: {escape(row['reason'] or 'none given')}",
+                "Approve or decline it on the Leave page, so the person is told either way.",
+            ]
+        ),
+    )
+    return _send_team_mail(approvers, subject, text, html, "leave_request")
+
+
+def send_leave_decision(row, approved: bool) -> bool:
+    """Tell the person what the manager decided, and what they have left."""
+    verdict = "approved" if approved else "not approved"
+    left = ""
+    balance_rows = row.get("balance_after") or []
+    if balance_rows and balance_rows[0].get("left") is not None:
+        left = f" They now have {balance_rows[0]['left']} days left this year."
+    note = row.get("decision_note") or ""
+    subject = f"Your leave is {verdict} — {leave_when(row)}"
+    text = (
+        f"Your {row['type_label'].lower()} for {leave_when(row)} has been {verdict}."
+        f"{left}\n\n" + (f"From the manager: {note}\n\n" if note else "")
+        + "Open the Leave page to see it."
+    )
+    html = _email_shell(
+        "Leave",
+        f"Your leave is {verdict}",
+        escape(leave_when(row)),
+        _leave_paragraphs(
+            [
+                f"Your <strong>{escape(row['type_label'].lower())}</strong> for "
+                f"{escape(leave_when(row))} has been {verdict}.{escape(left)}",
+                *([f"From the manager: {escape(note)}"] if note else []),
+            ]
+        ),
+    )
+    return _send_team_mail([row["person_email"]], subject, text, html, "leave_decision")
+
+
+def send_leave_reminders(waiting, coming, approvers) -> bool:
+    """One daily nudge: requests nobody has answered, leave that starts soon."""
+    lines, subjects = [], []
+    if waiting:
+        subjects.append(f"{len(waiting)} leave request(s) waiting")
+        lines.append("<strong>Waiting for a decision</strong>")
+        lines += [
+            f"{escape(row['person_name'])} — {escape(row['type_label'].lower())}, "
+            f"{escape(leave_when(row))}"
+            for row in waiting
+        ]
+    if coming:
+        subjects.append(f"{len(coming)} leave date(s) starting soon")
+        lines.append("<strong>Starting within three days</strong>")
+        lines += [
+            f"{escape(row['person_name'])} — {escape(row['type_label'].lower())} "
+            f"from {escape(leave.pretty(row['starts_on']))}"
+            for row in coming
+        ]
+    plain = [re.sub(r"<[^>]+>", "", line) for line in lines]
+    html = _email_shell(
+        "Leave",
+        "Leave needs a look",
+        "Requests waiting, and dates coming up",
+        _leave_paragraphs(lines),
+    )
+    return _send_team_mail(
+        approvers,
+        "Leave — " + " and ".join(subjects),
+        "\n".join(plain),
+        html,
+        "leave_reminder",
+    )
+
+
+def run_leave_check(today=None):
+    """The daily leave reminder. Safe to re-run: each day is said once."""
+    global _leave_checked_on
+    today = today or date.today()
+    if _leave_checked_on == today:
+        return 0
+    _leave_checked_on = today
+
+    conn = standalone_db()
+    try:
+        waiting = leave.awaiting_reminder(conn, today)
+        coming = leave.starting_soon(conn, today)
+        if not waiting and not coming:
+            return 0
+        if not send_leave_reminders(waiting, coming, leave_approvers(conn)):
+            _leave_checked_on = None
+            return 0
+        leave.mark_reminded(conn, [row["id"] for row in waiting + coming], today)
+        conn.commit()
+    except Exception as exc:  # noqa: BLE001 - a failed check must not stop the site
+        app.logger.error("Leave reminder check failed — %s", exc)
+        _leave_checked_on = None
+        return 0
+    finally:
+        conn.close()
+
+    app.logger.info("Leave reminder emailed for %s item(s)", len(waiting) + len(coming))
+    print(
+        f"Leave reminder sent: {len(waiting)} waiting, {len(coming)} starting soon.",
+        flush=True,
+    )
+    return len(waiting) + len(coming)
+
+
+@app.route("/admin/leave", methods=["GET", "POST"])
+def admin_leave():
+    """Leave: what each person has left, who is away, and the approvals.
+
+    Everybody signed in sees their own balance and books their own leave. The
+    approvals, the rota and the public holidays are for the manager: that is the
+    ``leave.manage`` capability, held by managers and the owner.
+    """
+    denied = require_admin()
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    actor = current_actor() or {}
+    db = get_db()
+    error = ""
+
+    if request.method == "POST":
+        action = (request.form.get("action") or "").strip()
+        try:
+            if action == "request":
+                if not actor.get("id"):
+                    raise ValueError(
+                        "Sign in with your own account to book leave — the access key "
+                        "has no name to put on a request."
+                    )
+                row = leave.add(
+                    db,
+                    actor["id"],
+                    request.form.get("type_code"),
+                    request.form.get("starts_on"),
+                    request.form.get("ends_on"),
+                    request.form.get("reason"),
+                )
+                db.commit()
+                told = send_leave_request(row, leave_approvers(db))
+                message = (
+                    f"Your {row['type_label'].lower()} — {leave_when(row)} — is with the manager."
+                )
+                if not told:
+                    message += " Email is not set up, so nobody was emailed about it."
+                return redirect(
+                    url_for("admin_leave", key=key, saved=message), code=303
+                )
+
+            if action == "cancel":
+                leave.cancel(
+                    db,
+                    request.form.get("request_id"),
+                    None if can("leave.manage") else actor.get("id"),
+                )
+                db.commit()
+                return redirect(
+                    url_for("admin_leave", key=key, saved="That leave is cancelled."),
+                    code=303,
+                )
+
+            if action in ("approve", "decline", "add-holiday", "remove-holiday"):
+                if not can("leave.manage"):
+                    abort(403)
+
+                if action in ("approve", "decline"):
+                    approved = action == "approve"
+                    row = leave.decide(
+                        db,
+                        request.form.get("request_id"),
+                        approved,
+                        request.form.get("decision_note"),
+                        f"{actor.get('name', 'Manager')} ({actor.get('email', '')})",
+                    )
+                    db.commit()
+                    told = send_leave_decision(row, approved)
+                    message = (
+                        f"{row['person_name']}'s leave — {leave_when(row)} — is "
+                        f"{'approved' if approved else 'not approved'}."
+                    )
+                    if not told:
+                        message += " Tell them yourself: the email did not go."
+                    return redirect(
+                        url_for("admin_leave", key=key, saved=message), code=303
+                    )
+
+                if action == "add-holiday":
+                    row = leave.add_holiday(
+                        db,
+                        request.form.get("holiday_day"),
+                        request.form.get("holiday_name"),
+                    )
+                    db.commit()
+                    return redirect(
+                        url_for(
+                            "admin_leave",
+                            key=key,
+                            saved=f"{row['name']} on {leave.pretty(row['day'])} is on the list.",
+                        ),
+                        code=303,
+                    )
+
+                if not leave.remove_holiday(db, request.form.get("holiday_id")):
+                    raise ValueError("That holiday has already gone — reload the page.")
+                db.commit()
+                return redirect(
+                    url_for("admin_leave", key=key, saved="That holiday is off the list."),
+                    code=303,
+                )
+
+            raise ValueError("That button is not one this page knows.")
+        except ValueError as exc:
+            db.rollback()
+            error = str(exc)
+
+    today = date.today()
+    me_id = actor.get("id")
+    can_approve = can("leave.manage")
+    return (
+        render_template(
+            "leave.html",
+            key=key,
+            error=error,
+            saved=request.args.get("saved", ""),
+            actor=actor,
+            me_id=me_id,
+            today_iso=today.isoformat(),
+            can_approve=can_approve,
+            types=leave.types(db),
+            my_balance=leave.balance(db, me_id, today) if me_id else [],
+            my_requests=_decorate_leave(leave.requests(db, me_id, limit=60))
+            if me_id
+            else [],
+            waiting=_decorate_leave(leave.pending(db)) if can_approve else [],
+            coming=_decorate_leave(leave.upcoming(db, 120, today)),
+            away=_decorate_leave(leave.away_today(db, today)),
+            holidays=[
+                {**row, "day_pretty": leave.pretty(row["day"])}
+                for row in leave.holidays(db)
+            ],
+        ),
+        400 if error else 200,
+    )
+
+
 @app.route("/admin/staff-records/<document_id>/draft")
 def admin_staff_record_draft(document_id: str):
     """The draft agreement or contract written from one record, ready to print."""
@@ -7071,6 +7414,15 @@ if __name__ == "__main__":
         count = run_reminder_check()
         print(
             f"Checked unpaid bookings: {count} reminder"
+            f"{'s' if count != 1 else ''} sent."
+        )
+        raise SystemExit(0)
+
+    # One-off run, handy for cron:  python app.py --leave-reminders
+    if "--leave-reminders" in sys.argv:
+        count = run_leave_check()
+        print(
+            f"Checked leave: {count} reminder"
             f"{'s' if count != 1 else ''} sent."
         )
         raise SystemExit(0)

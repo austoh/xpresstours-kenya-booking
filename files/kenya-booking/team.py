@@ -111,6 +111,7 @@ LEVEL_CAPABILITIES = {
             "images.purge",
             "team.manage",
             "team.activity",
+            "leave.manage",
         }
     ),
     "manager": frozenset(
@@ -122,6 +123,7 @@ LEVEL_CAPABILITIES = {
             "photos.view",
             "photos.change",
             "images.view",
+            "leave.manage",
         }
     ),
     "staff": frozenset(
