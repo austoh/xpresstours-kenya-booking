@@ -184,6 +184,11 @@
                   {% else %}
                   <p class="fineprint">No visits logged at this property yet.</p>
                   {% endif %}
+                  <p class="fineprint">
+                    <a class="btn btn-small btn-ghost" href="{{ url_for('admin_supplier_documents', supplier_id=supplier.id, key=key) }}">Agreement documents</a>
+                    Filled in with this contact's name{% if supplier.commission %}, {{ supplier.commission }}% commission{% endif %}
+                    and today's date — ready to print, stamp and sign.
+                  </p>
                 </div>
                 {% if can_edit %}
                 <form class="visit-form" method="post" action="{{ url_for('admin_suppliers') }}">
@@ -201,6 +206,10 @@
                   <div class="field span-2">
                     <label for="visit-note-{{ supplier.id }}">What came of it</label>
                     <textarea id="visit-note-{{ supplier.id }}" name="note" rows="2" placeholder="Rooms seen, who we met, rate they promised…"></textarea>
+                  </div>
+                  <div class="field">
+                    <label for="visit-commission-{{ supplier.id }}">Commission agreed (%)</label>
+                    <input type="number" id="visit-commission-{{ supplier.id }}" name="commission" min="0" max="50" step="0.5" value="{{ supplier.commission }}" placeholder="12">
                   </div>
                   <div class="field span-2">
                     <label for="visit-promise-{{ supplier.id }}">What was promised for the follow-up</label>

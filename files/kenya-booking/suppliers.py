@@ -385,13 +385,24 @@ COLUMNS = ("area", "name", "kind", "phone", "email", "website", "note")
 
 _SELECT = (
     "SELECT id, area, name, kind, phone, email, website, note, checked_on, "
-    "sort_order FROM supplier"
+    "sort_order, commission_pct FROM supplier"
 )
 
 
 def _tidy(value) -> str:
     """One line, no stray spaces — a pasted number often arrives with both."""
     return " ".join(str(value or "").split())
+
+
+def _percent(value) -> str:
+    """12.0 reads as "12"; nothing agreed reads as blank."""
+    if value in (None, ""):
+        return ""
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return ""
+    return f"{number:g}"
 
 
 def _as_row(row) -> dict:
@@ -415,6 +426,9 @@ def _as_row(row) -> dict:
             else ""
         ),
         "sort_order": row["sort_order"] or 0,
+        # The commission agreed with this contact, as a percentage, written
+        # down at a visit or on the form. Blank when nobody has agreed one.
+        "commission": _percent(row.get("commission_pct")),
     }
 
 
@@ -617,8 +631,14 @@ def log_visit(
     follow_up_on=None,
     follow_up_note="",
     by="team",
+    commission=None,
 ) -> dict:
-    """Record a visit to a property and the day to chase it again."""
+    """Record a visit to a property and the day to chase it again.
+
+    The commission agreed at the visit is kept on the contact rather than on
+    the visit alone: it is the figure the agreement is filled in with, and the
+    next visit is the only place it would otherwise live.
+    """
     supplier_id = _tidy(supplier_id)
     if not supplier_id:
         raise ValueError("That contact is missing its id — reload the page.")
@@ -638,10 +658,18 @@ def log_visit(
             _tidy(by) or "team",
         ),
     ).fetchone()
+    agreed = _percent(commission)
+    if agreed:
+        db.execute(
+            "UPDATE supplier SET commission_pct = ?, updated_at = now() "
+            "WHERE id = ?::uuid",
+            (float(agreed), supplier_id),
+        )
     return {
         "id": str(row["id"]),
         "visited_on": visited.isoformat(),
         "follow_up_on": follow.isoformat() if follow else "",
+        "commission": agreed,
     }
 
 

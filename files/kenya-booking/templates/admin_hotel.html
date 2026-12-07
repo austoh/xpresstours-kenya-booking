@@ -5,6 +5,11 @@
   <div class="wrap">
     <p class="eyebrow">Hotel partners</p>
     <h1 class="h2">{{ hotel.name }}</h1>
+    <p>
+      <a class="btn btn-small" href="{{ url_for('admin_hotel_documents', hotel_id=hotel.id, key=key) }}">Agreement documents</a>
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin_hotel_documents_pdf', hotel_id=hotel.id, key=key) }}">Download for signature (PDF)</a>
+      <span class="fineprint">The letter, the summary and the agreement, filled in with this hotel's details.</span>
+    </p>
     <p class="muted">{{ hotel.area or '—' }} · {{ hotel.contact_email }} · {{ hotel.phone or 'no phone' }}</p>
 
     {% if error %}<p class="error">{{ error }}</p>{% endif %}

@@ -6195,6 +6195,7 @@ def admin_suppliers():
                     follow_up_on=request.form.get("follow_up_on", ""),
                     follow_up_note=request.form.get("follow_up_note", ""),
                     by=(current_actor() or {}).get("name") or "team",
+                    commission=request.form.get("commission", ""),
                 )
                 saved_name = (
                     "Visit logged. Its follow-up now sits on that contact."
@@ -7078,6 +7079,173 @@ def admin_leave():
             ],
         ),
         400 if error else 200,
+    )
+
+
+# ------------------------------------------------ partner documents to sign
+
+
+def _pct_from_fraction(value) -> str:
+    """A stored 0.12 reads as "12" on paper."""
+    try:
+        return f"{float(value) * 100:g}"
+    except (TypeError, ValueError):
+        return ""
+
+
+def _pct_from_number(value) -> str:
+    try:
+        return f"{float(value):g}"
+    except (TypeError, ValueError):
+        return ""
+
+
+def _partner_values_from_hotel(hotel) -> dict:
+    """The blanks of the partner documents, as far as the hotel record knows them."""
+    area = (hotel.get("area") or "").strip()
+    contact = (hotel.get("contact_name") or "").strip()
+    phone = (hotel.get("phone") or "").strip()
+    email = str(hotel.get("contact_email") or "").strip()
+    return {
+        "name": (hotel.get("name") or "").strip(),
+        "kind": "Hotel or camp",
+        "address": area,
+        "county": area,
+        "contact_name": contact,
+        "contact_line": ", ".join(part for part in (contact, phone, email) if part),
+        "phone": phone,
+        "email": email,
+        "commission": _pct_from_fraction(hotel.get("commission_pct"))
+        if can("money.view")
+        else "",
+        "day": date.today(),
+    }
+
+
+def _partner_values_from_supplier(row) -> dict:
+    """The same blanks, filled from a contact the desk visits."""
+    area = (row.get("area") or "").strip()
+    contact = ""
+    phone = (row.get("phone") or "").strip()
+    email = (row.get("email") or "").strip()
+    return {
+        "name": (row.get("name") or "").strip(),
+        "kind": (row.get("kind") or "").strip(),
+        "address": area,
+        "county": area,
+        "contact_name": contact,
+        "contact_line": ", ".join(part for part in (phone, email) if part),
+        "phone": phone,
+        "email": email,
+        "commission": _pct_from_number(row.get("commission_pct"))
+        if can("money.view")
+        else "",
+        "day": date.today(),
+    }
+
+
+def _partner_documents(values: dict, key: str, download_url: str):
+    """The three documents, ready to print, save or hand over to be signed."""
+    docs = agreement_docs.partner_pack(values)
+    if not docs:
+        abort(404)
+    return render_template(
+        "agreement_doc.html",
+        docs=docs,
+        key=key,
+        download=False,
+        download_url=download_url,
+        download_note=(
+            "The download is a PDF: print it, or send it to be stamped and "
+            "signed. Blanks that are still open are details only they can fill."
+        ),
+    )
+
+
+def _partner_documents_pdf(values: dict, key: str) -> Response:
+    docs = agreement_docs.partner_pack(values)
+    if not docs:
+        abort(404)
+    slug = re.sub(r"[^a-z0-9]+", "-", (values.get("name") or "").lower()).strip("-")
+    pdf = agreement_pdf.pack_pdf(docs, f"Partner pack — {values.get('name', '')}")
+    return Response(
+        pdf,
+        mimetype="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="xpresstours-partner-{slug or "documents"}.pdf"'
+            ),
+            "Content-Length": str(len(pdf)),
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@app.route("/admin/hotels/<hotel_id>/documents")
+def admin_hotel_documents(hotel_id: str):
+    """The partner documents for one hotel, filled in from its own record."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    hotel = hotel_portal.get(get_db(), hotel_id)
+    if hotel is None:
+        abort(404)
+    key = request.args.get("key", "")
+    return _partner_documents(
+        _partner_values_from_hotel(hotel),
+        key,
+        url_for("admin_hotel_documents_pdf", hotel_id=hotel_id, key=key),
+    )
+
+
+@app.route("/admin/hotels/<hotel_id>/documents.pdf")
+def admin_hotel_documents_pdf(hotel_id: str):
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    hotel = hotel_portal.get(get_db(), hotel_id)
+    if hotel is None:
+        abort(404)
+    return _partner_documents_pdf(
+        _partner_values_from_hotel(hotel), request.args.get("key", "")
+    )
+
+
+@app.route("/admin/suppliers/<supplier_id>/documents")
+def admin_supplier_documents(supplier_id: str):
+    """The partner documents for a contact the desk has visited."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    row = get_db().execute(
+        "SELECT name, area, kind, phone, email, commission_pct FROM supplier "
+        "WHERE id = ?::uuid",
+        (supplier_id,),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    key = request.args.get("key", "")
+    return _partner_documents(
+        _partner_values_from_supplier(row),
+        key,
+        url_for("admin_supplier_documents_pdf", supplier_id=supplier_id, key=key),
+    )
+
+
+@app.route("/admin/suppliers/<supplier_id>/documents.pdf")
+def admin_supplier_documents_pdf(supplier_id: str):
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    row = get_db().execute(
+        "SELECT name, area, kind, phone, email, commission_pct FROM supplier "
+        "WHERE id = ?::uuid",
+        (supplier_id,),
+    ).fetchone()
+    if row is None:
+        abort(404)
+    return _partner_documents_pdf(
+        _partner_values_from_supplier(row), request.args.get("key", "")
     )
 
 

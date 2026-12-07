@@ -592,6 +592,9 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS website text NOT NULL DEFAULT '';
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS checked_on date;
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
+-- The commission agreed with a contact, written down when somebody visits or
+-- when they sign up, so the partner documents can carry the real figure.
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS commission_pct numeric(5,1);
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 

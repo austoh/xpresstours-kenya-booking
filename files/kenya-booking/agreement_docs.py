@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import html
 import re
+from datetime import date
 from pathlib import Path
 
 import staff_records
@@ -257,6 +258,111 @@ def roles() -> list[dict]:
         {field: doc[field] for field in ("key", "title", "kind", "blurb")}
         for doc in ROLE_DOCS
     ]
+
+
+# ------------------------------------------------------------------ filling
+#
+# The partner documents are written with blanks — the hotel's name, its county,
+# the commission and the date — so the same words work for every supplier. When
+# the office has the details on file, from a visit or from a hotel account, the
+# blanks are filled in and the pack is ready to stamp and sign.
+
+BLANK = "______________________________"
+DATE_BLANKS = "\uff08/fill\uff09"
+_DATE_LINE = "\u2026"
+
+
+def _filled_date(day) -> str:
+    """2 December 2026 — how the date line reads once it is filled in."""
+    if not day:
+        return ""
+    if hasattr(day, "strftime"):
+        return day.strftime("%-d %B %Y")
+    try:
+        return date.fromisoformat(str(day)).strftime("%-d %B %Y")
+    except ValueError:
+        return ""
+
+
+def _fill_covering_letter(text: str, values: dict) -> str:
+    name = values.get("name") or ""
+    if name:
+        text = text.replace(f"and {BLANK}**", f"and {name}**")
+        text = text.replace(f"\n{BLANK}\n", f"\n{name}\n", 1)
+    where = values.get("county") or ""
+    if where:
+        text = text.replace(f"\n{BLANK}\n", f"\n{where}\n", 1)
+    contact = values.get("contact_name") or ""
+    if contact:
+        text = text.replace("Dear ____________________,", f"Dear {contact},")
+    commission = values.get("commission") or ""
+    if commission:
+        text = text.replace("commission is ______%", f"commission is {commission}%")
+    when = _filled_date(values.get("day"))
+    if when:
+        text = text.replace("______ / ______ / 20______", when, 1)
+    return text
+
+
+def _fill_partner_agreement(text: str, values: dict) -> str:
+    name = values.get("name") or ""
+    if name:
+        text = text.replace(f"Between XpressTours and {BLANK}", f"Between XpressTours and {name}")
+        text = text.replace(f"**(2) {BLANK}**", f"**(2) {name}**")
+    # XpressTours' own address is the same on every agreement, so it is filled
+    # in here rather than left as a blank somebody has to keep filling.
+    text = text.replace(
+        f"of {BLANK}, Kenya, KRA PIN", "of Langata Carnivore, Nairobi, Kenya, KRA PIN"
+    )
+    address = (values.get("address") or "").strip()
+    if address:
+        # The party lines read "(1) XpressTours, of ____" and "(2) Name, of
+        # ____, KRA PIN ____" — only the supplier's own address is known, so
+        # the replacement is anchored on the words that follow it.
+        text = text.replace(
+            f"registered in Kenya, of {BLANK}, KRA PIN",
+            f"registered in Kenya, of {address}, KRA PIN",
+        )
+    rows = {
+        "Supplier name": name,
+        "What it is (hotel, camp, lodge, transport, activity, other)": values.get("kind"),
+        "Address or place of business": values.get("address"),
+        "County": values.get("county"),
+        "Supplier contact for Bookings (name, role, phone, email)": values.get("contact_line"),
+        "Supplier notices email": values.get("email"),
+    }
+    for label, value in rows.items():
+        value = (value or "").strip()
+        if value:
+            text = text.replace(f"| {label} | {BLANK} |", f"| {label} | {value} |")
+    commission = values.get("commission") or ""
+    if commission:
+        text = text.replace("Commission of **______%**", f"Commission of **{commission}%**")
+        text = text.replace(
+            "- **Commission:** ______% of Booking Value",
+            f"- **Commission:** {commission}% of Booking Value",
+        )
+    when = _filled_date(values.get("day"))
+    if when:
+        text = text.replace("made on ______ / ______ / 20______", f"made on {when}", 1)
+    return text
+
+
+def partner_pack(values: dict) -> list[dict]:
+    """The three documents a supplier is given, with what is known filled in."""
+    out = []
+    for doc_key in ("covering-letter", "supplier-summary", "partner-agreement"):
+        doc = get(doc_key)
+        if doc is None:
+            continue
+        text = doc["markdown"] if "markdown" in doc else Path(doc["path"]).read_text(encoding="utf-8")
+        if doc_key == "covering-letter":
+            text = _fill_covering_letter(text, values)
+        elif doc_key == "partner-agreement":
+            text = _fill_partner_agreement(text, values)
+        filled = {**doc, "markdown": text}
+        out.append({"doc": filled, "body": body_html(filled)})
+    return out
 
 
 def pack(keys=SUPPLIER_PACK) -> list[dict]:
