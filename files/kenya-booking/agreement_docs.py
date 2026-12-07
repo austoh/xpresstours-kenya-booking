@@ -33,6 +33,19 @@ DOCUMENTS = (
         "filename": "xpresstours-partner-agreement.html",
     },
     {
+        "key": "supplier-summary",
+        "title": "Partner summary — the one page for suppliers",
+        "kind": "The summary a supplier is given",
+        "blurb": (
+            "The one-page summary that goes to a hotel, camp or supplier with the "
+            "agreement: how the arrangement works, commission, weekly payment, "
+            "cancellations, guest details and what you ask of them. One page, so it "
+            "actually gets read."
+        ),
+        "path": HERE / "docs" / "agreements" / "supplier-summary.md",
+        "filename": "xpresstours-partner-summary-suppliers.html",
+    },
+    {
         "key": "advocate-engagement",
         "title": "Engagement letter — your advocate",
         "kind": "Letter engaging the law firm",
