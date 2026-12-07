@@ -84,6 +84,19 @@ DOCUMENTS = (
         "filename": "xpresstours-confidentiality-undertaking.html",
     },
     {
+        "key": "email-to-new-hire",
+        "title": "Email to a new member of staff",
+        "kind": "The covering email for the two starter documents",
+        "blurb": (
+            "The welcome email that sends the contract and the undertaking: what "
+            "to fill in, that we need a signed copy back before the first day, what "
+            "to bring, and the terms in a short paragraph. Blanks for the name, the "
+            "start date and the probation length."
+        ),
+        "path": HERE / "docs" / "agreements" / "email-to-new-hire.md",
+        "filename": "xpresstours-email-to-new-hire.html",
+    },
+    {
         "key": "advocate-engagement",
         "title": "Engagement letter — your advocate",
         "kind": "Letter engaging the law firm",
