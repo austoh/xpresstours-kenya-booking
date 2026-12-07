@@ -46,6 +46,18 @@ DOCUMENTS = (
         "filename": "xpresstours-partner-summary-suppliers.html",
     },
     {
+        "key": "email-to-supplier",
+        "title": "Email to a new supplier",
+        "kind": "The covering email for the two documents",
+        "blurb": (
+            "The short email that sends the summary and the agreement to a hotel, "
+            "camp or supplier: why we're writing, what is attached, what to do with "
+            "it and how to reach you. Blanks for the name and the commission."
+        ),
+        "path": HERE / "docs" / "agreements" / "email-to-supplier.md",
+        "filename": "xpresstours-email-to-supplier.html",
+    },
+    {
         "key": "employment-contract",
         "title": "Employment contract — new staff",
         "kind": "Contract a new employee signs",
