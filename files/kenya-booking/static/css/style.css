@@ -1127,6 +1127,20 @@ legend {
   border-bottom: 1px dashed var(--line);
   line-height: 1.4;
 }
+/* The job's own wording on the accounts list, with the person's contact under
+   it: a description belongs to the person holding the job, not to the job
+   alone, so there is someone to ring about it. */
+.job-desc {
+  margin: 0.4rem 0 0.35rem;
+  padding-left: 0.65rem;
+  border-left: 2px solid var(--line);
+  font-size: 0.76rem;
+  line-height: 1.45;
+  color: var(--ink-soft);
+  max-width: 34rem;
+}
+.job-contact { font-size: 0.76rem; color: #6b7772; }
+.job-contact a { color: var(--accent-dark); }
 .note-cell { color: #7d8a83; font-style: italic; }
 .extras-total-line { display: block; margin-top: 0.35rem; color: #1f4634; }
 .quote-extras-total th { color: #1f4634; border-top: 1px solid var(--line); }

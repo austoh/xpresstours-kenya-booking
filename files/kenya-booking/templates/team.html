@@ -88,9 +88,14 @@
           <tr>
             <td>
               <strong>{{ member.full_name }}</strong><br>
-              <small>{{ member.email }}</small><br>
-              <small>{{ job_roles.get(member.job_role, member.job_role) }}</small><br>
-              <small>{{ member.phone or 'no phone number yet' }}</small><br>
+              <small>{{ job_roles.get(member.job_role, member.job_role) }}</small>
+              {% if job_notes.get(member.job_role) %}
+              <p class="job-desc">{{ job_notes.get(member.job_role) }}</p>
+              {% endif %}
+              <span class="job-contact">
+                <a href="mailto:{{ member.email }}">{{ member.email }}</a>
+                {% if member.phone %}· <a href="tel:{{ member.phone }}">{{ member.phone }}</a>{% endif %}
+              </span><br>
               <small>added {{ member.created_at }}</small>
               <details class="team-notes">
                 <summary>Edit name &amp; email</summary>
