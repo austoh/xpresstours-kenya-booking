@@ -273,7 +273,7 @@ def _flowables(blocks: list[tuple], width: float) -> list:
     return story
 
 
-def _sheet(canvas, doc) -> None:
+def _sheet(canvas, doc, stamp: bool = True) -> None:
     """The brand, the draft stamp and the address line, as the page prints them."""
     width, height = A4
     left = MARGIN
@@ -290,6 +290,21 @@ def _sheet(canvas, doc) -> None:
     canvas.setFont(FONT, 5.4)
     canvas.setFillColor(SOFT)
     canvas.drawString(left, top - 6.4 * mm, "N A I R O B I ,  K E N Y A")
+
+    if not stamp:
+        # An invoice issued by the office is not a draft: no stamp, just the rule.
+        canvas.setStrokeColor(ACCENT)
+        canvas.setLineWidth(1.6)
+        canvas.line(left, top - 9.6 * mm, right, top - 9.6 * mm)
+        canvas.setStrokeColor(LINE)
+        canvas.setLineWidth(0.5)
+        canvas.line(left, 13 * mm, right, 13 * mm)
+        canvas.setFont(FONT, 6.2)
+        canvas.setFillColor(SOFT)
+        canvas.drawString(left, 9.6 * mm, ADDRESS)
+        canvas.drawRightString(right, 9.6 * mm, "XpressTours · Nairobi")
+        canvas.restoreState()
+        return
 
     stamp = "DRAFT"
     canvas.setFont(FONT_BOLD, 6.8)
@@ -318,7 +333,7 @@ def _sheet(canvas, doc) -> None:
     canvas.restoreState()
 
 
-def pack_pdf(docs: list[dict], title: str) -> bytes:
+def pack_pdf(docs: list[dict], title: str, stamp: bool = True) -> bytes:
     """The documents of a pack as one PDF, each starting on a new sheet."""
     buffer = BytesIO()
     width = A4[0] - 2 * MARGIN
@@ -345,7 +360,15 @@ def pack_pdf(docs: list[dict], title: str) -> bytes:
         subject="XpressTours — documents ready to sign",
         creator="XpressTours",
     )
-    document.addPageTemplates([PageTemplate(id="sheet", frames=[frame], onPage=_sheet)])
+    document.addPageTemplates(
+        [
+            PageTemplate(
+                id="sheet",
+                frames=[frame],
+                onPage=lambda canvas, doc: _sheet(canvas, doc, stamp=stamp),
+            )
+        ]
+    )
 
     story: list = []
     for index, item in enumerate(docs):

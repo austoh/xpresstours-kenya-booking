@@ -487,6 +487,33 @@ CREATE TABLE IF NOT EXISTS hotel_stay (
     created_at       timestamptz NOT NULL DEFAULT now()
 );
 
+-- The invoice we send a supplier for one booking: the stay frozen as it stood
+-- when the invoice was issued, so a later rate change cannot rewrite a document
+-- that has already gone out.
+CREATE TABLE IF NOT EXISTS supplier_invoice (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    number           text NOT NULL UNIQUE,
+    hotel_id         uuid REFERENCES hotel_partner(id) ON DELETE CASCADE,
+    stay_id          uuid UNIQUE REFERENCES hotel_stay(id) ON DELETE SET NULL,
+    supplier_name    text NOT NULL DEFAULT '',
+    supplier_email   text NOT NULL DEFAULT '',
+    supplier_place   text NOT NULL DEFAULT '',
+    booking_reference text NOT NULL DEFAULT '',
+    issued_on        date NOT NULL DEFAULT current_date,
+    check_in         date,
+    check_out        date,
+    guests           integer,
+    description      text NOT NULL DEFAULT '',
+    currency         text NOT NULL DEFAULT 'KES',
+    gross_minor      bigint NOT NULL DEFAULT 0,
+    commission_pct   numeric(6,4) NOT NULL DEFAULT 0,
+    commission_minor bigint NOT NULL DEFAULT 0,
+    net_minor        bigint NOT NULL DEFAULT 0,
+    emailed_at       timestamptz,
+    email_error      text NOT NULL DEFAULT '',
+    created_at       timestamptz NOT NULL DEFAULT now()
+);
+
 -- What the hotel offers, in the hotel's own words and at the rate it must
 -- receive. The guest price is not stored: it is worked out from that rate with
 -- our commission added on top, so the two can never drift apart.

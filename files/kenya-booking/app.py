@@ -68,6 +68,7 @@ import reconciliation
 import site_bookings
 import site_db
 import staff_records
+import supplier_invoice
 import suppliers
 import team
 import ticket_desk
@@ -5060,6 +5061,82 @@ def admin_hotels():
     )
 
 
+def _send_supplier_invoice(invoice) -> tuple[bool, str]:
+    """Email one invoice, with the PDF attached, to the supplier. Never raises."""
+    settings = smtp_settings()
+    if not invoice["supplier_email"]:
+        return False, "this hotel has no email address on file"
+    if not settings["user"] or not settings["password"]:
+        return False, "SMTP_USER or SMTP_PASSWORD is empty in .env"
+    if settings["password"].startswith("PASTE-"):
+        return False, "SMTP_PASSWORD is still the placeholder in .env"
+
+    currency = invoice["currency"] or "KES"
+    text = "\n".join(
+        [
+            f"INVOICE {invoice['number']}",
+            "",
+            f"{invoice['supplier_name']}"
+            + (f", {invoice['supplier_place']}" if invoice["supplier_place"] else ""),
+            "",
+            f"Booking: {invoice['booking_reference']}",
+            f"Dates: {supplier_invoice.stay_period(invoice)}",
+            f"Stay: {invoice['description']}",
+            f"Guests: {invoice['guests'] or 'see booking'}",
+            "",
+            f"Accommodation charged to the guest: "
+            f"{supplier_invoice.money(invoice['gross_minor'], currency)}",
+            f"XpressTours commission at "
+            f"{float(invoice['commission_pct'] or 0) * 100:g}%: "
+            f"{supplier_invoice.money(invoice['commission_minor'], currency)}",
+            f"Net payable to you: "
+            f"{supplier_invoice.money(invoice['net_minor'], currency)}",
+            "",
+            "The same figures are on the attached PDF, which is the invoice "
+            "itself. We pay in the weekly run after check-out, with the "
+            "statement that matches it.",
+            "",
+            "If anything does not match your own record of the stay, reply "
+            "before the payout run and we will correct it.",
+            "",
+            "XpressTours · Langata Carnivore, Nairobi · +254 793 847 917",
+            "calitoshots@gmail.com",
+        ]
+    )
+
+    message = EmailMessage()
+    message["Subject"] = (
+        f"Invoice {invoice['number']} — {invoice['supplier_name']} — "
+        f"booking {invoice['booking_reference']}"
+    )
+    message["From"] = settings["sender"]
+    message["To"] = invoice["supplier_email"]
+    message["Date"] = formatdate(localtime=True)
+    message.set_content(text)
+    message.add_attachment(
+        supplier_invoice.pdf(invoice),
+        maintype="application",
+        subtype="pdf",
+        filename=supplier_invoice.filename(invoice),
+    )
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=20)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=20)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - the office needs to read the reason
+        return False, f"could not send via {settings['host']}:{settings['port']} — {exc}"
+
+    return True, ""
+
+
 @app.route("/admin/hotels/<hotel_id>", methods=["GET", "POST"])
 def admin_hotel(hotel_id):
     """One hotel: its terms, its login, its trips, and paying its weeks."""
@@ -5115,6 +5192,39 @@ def admin_hotel(hotel_id):
                     if action == "void_stay"
                     else "Stay put back — it is owed again."
                 )
+        elif action in ("invoice", "resend_invoice"):
+            stay_id = (request.form.get("stay_id") or "").strip()
+            stay = next(
+                (row for row in hotel_portal.stays(db, hotel_id, limit=500)
+                 if str(row["id"]) == stay_id),
+                None,
+            )
+            if stay is None:
+                error = "That stay is not this hotel's, or has gone."
+            else:
+                invoice = supplier_invoice.issue(db, stay, hotel)
+                gaps = supplier_invoice.missing_details(invoice)
+                if gaps:
+                    db.commit()
+                    error = (
+                        f"Invoice {invoice['number']} is ready but cannot be emailed "
+                        f"yet — it still needs {', '.join(gaps)}."
+                    )
+                else:
+                    sent, why = _send_supplier_invoice(invoice)
+                    supplier_invoice.mark_sent(db, invoice["id"], "" if sent else why)
+                    if sent:
+                        notice = (
+                            f"Invoice {invoice['number']} emailed to "
+                            f"{invoice['supplier_email']} — "
+                            f"{supplier_invoice.money(invoice['net_minor'], invoice['currency'])} "
+                            "net payable."
+                        )
+                    else:
+                        error = (
+                            f"Invoice {invoice['number']} is saved but was not "
+                            f"emailed — {why}. You can send it again below."
+                        )
         elif action == "mark_paid":
             week = valid_date(request.form.get("week"))
             if week is None:
@@ -5156,6 +5266,7 @@ def admin_hotel(hotel_id):
 
     trips = hotel_portal.variants(db, hotel_id)
     rows = hotel_portal.stays(db, hotel_id, limit=200)
+    invoices = supplier_invoice.for_hotel(db, hotel_id)
     weeks = hotel_portal.statement_weeks(db, hotel_id, limit=26)
     login = db.execute(
         "SELECT email, password_hash IS NOT NULL AS ready, last_login_at "
@@ -5169,6 +5280,7 @@ def admin_hotel(hotel_id):
         trips=trips,
         rows=rows,
         weeks=weeks,
+        invoices=invoices,
         login=login,
         error=error,
         notice=notice,
@@ -7195,6 +7307,29 @@ def admin_hotel_documents(hotel_id: str):
         _partner_values_from_hotel(hotel),
         key,
         url_for("admin_hotel_documents_pdf", hotel_id=hotel_id, key=key),
+    )
+
+
+@app.route("/admin/hotels/<hotel_id>/invoices/<invoice_id>.pdf")
+def admin_hotel_invoice_pdf(hotel_id: str, invoice_id: str):
+    """The invoice as it was emailed: one page, the figures frozen."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    invoice = supplier_invoice.by_id(get_db(), invoice_id)
+    if invoice is None:
+        abort(404)
+    pdf = supplier_invoice.pdf(invoice)
+    return Response(
+        pdf,
+        mimetype="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'inline; filename="{supplier_invoice.filename(invoice)}"'
+            ),
+            "Content-Length": str(len(pdf)),
+            "Cache-Control": "private, no-store",
+        },
     )
 
 

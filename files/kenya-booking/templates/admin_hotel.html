@@ -1,6 +1,14 @@
 {% extends "base.html" %}
 {% block title %}{{ hotel.name }} · Hotel partner{% endblock %}
 {% block content %}
+<style>
+  /* The invoice sits under the stay's status, in the same narrow column. Its
+     button is a small pill, not the round button the rest of the site uses. */
+  .stay-invoice { display: flex; flex-direction: column; gap: 3px; align-items: flex-start; margin-top: 6px; }
+  .stay-invoice a { font-size: 12px; }
+  .stay-invoice .muted { font-size: 11px; line-height: 1.3; }
+  .stay-invoice .btn { white-space: nowrap; border-radius: 6px; padding: 4px 8px; font-size: 11px; line-height: 1.2; }
+</style>
 <section class="section">
   <div class="wrap">
     <p class="eyebrow">Hotel partners</p>
@@ -138,6 +146,32 @@
           <td>{{ stay.currency }} {{ '{:,.0f}'.format(money(stay.net_minor)) }}</td>
           <td>{{ stay.status }}{% if stay.payout_reference %} · {{ stay.payout_reference }}{% endif %}
             {% if stay.status == 'void' and stay.void_reason %}<br><span class="muted">{{ stay.void_reason }}</span>{% endif %}
+            {% set invoice = invoices.get(stay.id|string) %}
+            <div class="stay-invoice">
+              {% if invoice and invoice.emailed_at %}
+                <a href="{{ url_for('admin_hotel_invoice_pdf', hotel_id=hotel.id, invoice_id=invoice.id) }}">{{ invoice.number }}</a>
+                <span class="muted">sent {{ invoice.emailed_at.strftime('%d %b') }}</span>
+                <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+                  <input type="hidden" name="action" value="resend_invoice">
+                  <input type="hidden" name="stay_id" value="{{ stay.id }}">
+                  <button class="btn btn-small btn-ghost" type="submit">Send again</button>
+                </form>
+              {% elif invoice %}
+                <a href="{{ url_for('admin_hotel_invoice_pdf', hotel_id=hotel.id, invoice_id=invoice.id) }}">{{ invoice.number }}</a>
+                <span class="muted">not sent{% if invoice.email_error %} — {{ invoice.email_error }}{% endif %}</span>
+                <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+                  <input type="hidden" name="action" value="resend_invoice">
+                  <input type="hidden" name="stay_id" value="{{ stay.id }}">
+                  <button class="btn btn-small" type="submit">Email it to the hotel</button>
+                </form>
+              {% else %}
+                <form method="post" action="{{ url_for('admin_hotel', hotel_id=hotel.id) }}">
+                  <input type="hidden" name="action" value="invoice">
+                  <input type="hidden" name="stay_id" value="{{ stay.id }}">
+                  <button class="btn btn-small" type="submit">Email the invoice</button>
+                </form>
+              {% endif %}
+            </div>
           </td>
           <td>
             {% if stay.status == 'due' %}
