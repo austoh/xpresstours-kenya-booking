@@ -495,6 +495,21 @@ CREATE TABLE IF NOT EXISTS hotel_stay (
 -- The invoice we send a supplier for one booking: the stay frozen as it stood
 -- when the invoice was issued, so a later rate change cannot rewrite a document
 -- that has already gone out.
+-- XpressTours' own registration and bank details, written once and printed on
+-- every agreement that names the Company. One row, ever: id is always TRUE.
+CREATE TABLE IF NOT EXISTS company_profile (
+    id                 boolean PRIMARY KEY DEFAULT TRUE CHECK (id),
+    kra_pin            text NOT NULL DEFAULT '',
+    tra_licence        text NOT NULL DEFAULT '',
+    bank_name          text NOT NULL DEFAULT '',
+    bank_branch        text NOT NULL DEFAULT '',
+    bank_account_name  text NOT NULL DEFAULT '',
+    bank_account_number text NOT NULL DEFAULT '',
+    notices_email      text NOT NULL DEFAULT '',
+    address            text NOT NULL DEFAULT 'Langata Carnivore, Nairobi',
+    updated_at         timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS supplier_invoice (
     id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     number           text NOT NULL UNIQUE,

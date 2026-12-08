@@ -1,0 +1,70 @@
+{% extends "base.html" %}
+{% block title %}Our company details · XpressTours{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap">
+    <p class="eyebrow">Agreements</p>
+    <h1 class="h2">Our company details</h1>
+    <p class="muted">
+      Write these once. Every agreement that names XpressTours carries them: the
+      partner agreement's party line and its notices email, the covering letter's
+      sign-off, the employment contract and the engagement letter. Anything left
+      blank here is left out of the documents, never printed as a blank line.
+    </p>
+    {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
+    {% if missing %}
+    <p class="muted">Still blank: {{ missing|join(', ') }}.</p>
+    {% endif %}
+
+    <form class="admin-filters" method="post" action="{{ url_for('admin_company', key=key) }}">
+      <div class="field grow">
+        <label for="kra_pin">KRA PIN</label>
+        <input type="text" id="kra_pin" name="kra_pin" value="{{ company.kra_pin }}" placeholder="P051234567X">
+      </div>
+      <div class="field grow">
+        <label for="tra_licence">Tourism Regulatory Authority licence no.</label>
+        <input type="text" id="tra_licence" name="tra_licence" value="{{ company.tra_licence }}">
+      </div>
+      <div class="field grow">
+        <label for="address">Address as it reads on agreements</label>
+        <input type="text" id="address" name="address" value="{{ company.address }}" placeholder="Langata Carnivore, Nairobi">
+      </div>
+      <div class="field grow">
+        <label for="notices_email">Email for supplier notices</label>
+        <input type="email" id="notices_email" name="notices_email" value="{{ company.notices_email }}" placeholder="calitoshots@gmail.com">
+      </div>
+
+      <div class="field grow">
+        <label for="bank_name">Bank</label>
+        <input type="text" id="bank_name" name="bank_name" value="{{ company.bank_name }}">
+      </div>
+      <div class="field grow">
+        <label for="bank_branch">Branch</label>
+        <input type="text" id="bank_branch" name="bank_branch" value="{{ company.bank_branch }}">
+      </div>
+      <div class="field grow">
+        <label for="bank_account_name">Account name</label>
+        <input type="text" id="bank_account_name" name="bank_account_name" value="{{ company.bank_account_name }}" placeholder="XpressTours">
+      </div>
+      <div class="field grow">
+        <label for="bank_account_number">Account number</label>
+        <input type="text" id="bank_account_number" name="bank_account_number" value="{{ company.bank_account_number }}">
+      </div>
+
+      <div class="field">
+        <label>&nbsp;</label>
+        <button class="btn btn-small" type="submit">Save these details</button>
+      </div>
+    </form>
+
+    <p class="muted">
+      Commission is paid into the account above. Where a partner pays by M-Pesa,
+      the number goes on the covering letter by hand.
+    </p>
+    <p>
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin_staff_records', key=key) }}">← Team paperwork</a>
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin_agreement_pack', key=key) }}">Partner pack, as it prints</a>
+    </p>
+  </div>
+</section>
+{% endblock %}

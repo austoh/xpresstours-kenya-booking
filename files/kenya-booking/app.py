@@ -65,6 +65,7 @@ import quote_service
 import flight_feed
 import quote_store
 import reconciliation
+import company
 import site_bookings
 import site_db
 import staff_records
@@ -6878,7 +6879,9 @@ def admin_agreement_doc(doc_key: str):
         abort(404)
     return render_template(
         "agreement_doc.html",
-        docs=[{"doc": doc, "body": agreement_docs.body_html(doc)}],
+        docs=[
+            {"doc": doc, "body": agreement_docs.body_html(doc, company.load(get_db()))}
+        ],
         key=request.args.get("key", ""),
         download=False,
         download_url=url_for(
@@ -6898,7 +6901,9 @@ def admin_agreement_doc_file(doc_key: str):
         abort(404)
     page = render_template(
         "agreement_doc.html",
-        docs=[{"doc": doc, "body": agreement_docs.body_html(doc)}],
+        docs=[
+            {"doc": doc, "body": agreement_docs.body_html(doc, company.load(get_db()))}
+        ],
         key=request.args.get("key", ""),
         download=True,
         download_url="",
@@ -6919,7 +6924,7 @@ def admin_agreement_pack():
     denied = require_permission("team.manage")
     if denied is not None:
         return denied
-    docs = agreement_docs.pack()
+    docs = agreement_docs.pack(company=company.load(get_db()))
     if not docs:
         abort(404)
     return render_template(
@@ -6941,7 +6946,7 @@ def admin_agreement_pack_file():
     denied = require_permission("team.manage")
     if denied is not None:
         return denied
-    docs = agreement_docs.pack()
+    docs = agreement_docs.pack(company=company.load(get_db()))
     if not docs:
         abort(404)
     pdf = agreement_pdf.pack_pdf(docs, "Partner pack — hotels, camps and suppliers")
@@ -6963,7 +6968,7 @@ def admin_agreement_new_staff_pack():
     if denied is not None:
         return denied
     role = request.args.get("role") or agreement_docs.default_role()
-    docs = agreement_docs.new_staff_pack(role)
+    docs = agreement_docs.new_staff_pack(role, company.load(get_db()))
     if not docs:
         abort(404)
     key = request.args.get("key", "")
@@ -6983,7 +6988,7 @@ def admin_agreement_new_staff_pack_file():
     if denied is not None:
         return denied
     role = request.args.get("role") or agreement_docs.default_role()
-    docs = agreement_docs.new_staff_pack(role)
+    docs = agreement_docs.new_staff_pack(role, company.load(get_db()))
     if not docs:
         abort(404)
     page = render_template(
@@ -7002,6 +7007,27 @@ def admin_agreement_new_staff_pack_file():
             ),
             "Cache-Control": "private, no-store",
         },
+    )
+
+
+@app.route("/admin/company", methods=["GET", "POST"])
+def admin_company():
+    """XpressTours' own details, written once and printed on every agreement."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    db = get_db()
+    notice = None
+    if request.method == "POST":
+        company.save(db, request.form)
+        notice = "Saved. Every agreement from now on carries these details."
+    values = company.load(db)
+    return render_template(
+        "company.html",
+        company=values,
+        missing=company.missing(values),
+        notice=notice,
+        key=request.values.get("key", ""),
     )
 
 
@@ -7410,7 +7436,7 @@ def _partner_values_from_supplier(row) -> dict:
 
 def _partner_documents(values: dict, key: str, download_url: str):
     """The three documents, ready to print, save or hand over to be signed."""
-    docs = agreement_docs.partner_pack(values)
+    docs = agreement_docs.partner_pack(values, company.load(get_db()))
     if not docs:
         abort(404)
     return render_template(
@@ -7427,7 +7453,7 @@ def _partner_documents(values: dict, key: str, download_url: str):
 
 
 def _partner_documents_pdf(values: dict, key: str) -> Response:
-    docs = agreement_docs.partner_pack(values)
+    docs = agreement_docs.partner_pack(values, company.load(get_db()))
     if not docs:
         abort(404)
     slug = re.sub(r"[^a-z0-9]+", "-", (values.get("name") or "").lower()).strip("-")

@@ -237,11 +237,11 @@ def default_role() -> str:
     return next(iter(team.JOB_ROLES), "")
 
 
-def new_staff_pack(role: str) -> list[dict]:
+def new_staff_pack(role: str, company=None) -> list[dict]:
     """The pack for one job: welcome email, job description, contract, undertaking."""
     if role not in team.JOB_ROLES:
         return []
-    return pack([doc_key.format(role=role) for doc_key in NEW_STAFF_PACK])
+    return pack([doc_key.format(role=role) for doc_key in NEW_STAFF_PACK], company)
 
 
 def summary() -> list[dict]:
@@ -309,11 +309,6 @@ def _fill_partner_agreement(text: str, values: dict) -> str:
     if name:
         text = text.replace(f"Between XpressTours and {BLANK}", f"Between XpressTours and {name}")
         text = text.replace(f"**(2) {BLANK}**", f"**(2) {name}**")
-    # XpressTours' own address is the same on every agreement, so it is filled
-    # in here rather than left as a blank somebody has to keep filling.
-    text = text.replace(
-        f"of {BLANK}, Kenya, KRA PIN", "of Langata Carnivore, Nairobi, Kenya, KRA PIN"
-    )
     address = (values.get("address") or "").strip()
     if address:
         # The party lines read "(1) XpressTours, of ____" and "(2) Name, of
@@ -348,7 +343,7 @@ def _fill_partner_agreement(text: str, values: dict) -> str:
     return text
 
 
-def partner_pack(values: dict) -> list[dict]:
+def partner_pack(values: dict, company=None) -> list[dict]:
     """The three documents a supplier is given, with what is known filled in."""
     out = []
     for doc_key in ("covering-letter", "supplier-summary", "partner-agreement"):
@@ -361,15 +356,17 @@ def partner_pack(values: dict) -> list[dict]:
         elif doc_key == "partner-agreement":
             text = _fill_partner_agreement(text, values)
         filled = {**doc, "markdown": text}
-        out.append({"doc": filled, "body": body_html(filled)})
+        out.append({"doc": filled, "body": body_html(filled, company)})
     return out
 
 
-def pack(keys=SUPPLIER_PACK) -> list[dict]:
+def pack(keys=SUPPLIER_PACK, company=None) -> list[dict]:
     """A pack of documents, each ready for the printable page."""
     found = [get(doc_key) for doc_key in keys]
     return [
-        {"doc": doc, "body": body_html(doc)} for doc in found if doc is not None
+        {"doc": doc, "body": body_html(doc, company)}
+        for doc in found
+        if doc is not None
     ]
 
 
@@ -413,13 +410,93 @@ def _table(rows: list[str]) -> str:
     return '<table class="doc-table">' + "".join(parts) + "</table>"
 
 
-def body_html(doc) -> str:
+def _company_fill(text: str, company) -> str:
+    """Put XpressTours' own details where a document names the Company.
+
+    The office writes the KRA PIN, the tourism licence and the bank account once,
+    and every agreement that names the Company carries them: the party line of
+    the partner agreement, the notices email in Schedule A, and the sign-off of
+    the covering letter, so a hotel paying commission knows where it goes.
+    """
+    if not company:
+        return text
+    address = (company.get("address") or "").strip()
+    pin = (company.get("kra_pin") or "").strip()
+    licence = (company.get("tra_licence") or "").strip()
+    email = (company.get("notices_email") or "").strip()
+
+    if address:
+        text = text.replace(
+            f"of {BLANK}, Kenya, KRA PIN", f"of {address}, Kenya, KRA PIN"
+        )
+        text = text.replace(
+            "XpressTours, of Langata Carnivore, Nairobi", f"XpressTours, of {address}"
+        )
+    if pin:
+        # The party-line blanks are a short line, not the long one the schedules
+        # use, so they are matched on their own length.
+        text = text.replace(
+            "Kenya, KRA PIN " + "_" * 14, f"Kenya, KRA PIN {pin}"
+        )
+    if email:
+        text = text.replace(
+            f"| Company notices email | {BLANK} |",
+            f"| Company notices email | {email} |",
+        )
+
+    registered = " · ".join(
+        part
+        for part in (
+            f"KRA PIN {pin}" if pin else "",
+            f"Tourism Regulatory Authority licence no. {licence}" if licence else "",
+        )
+        if part
+    )
+    if registered:
+        # The employment contract and the engagement letter name the Company in
+        # one fixed line; the registration sits at the end of it.
+        text = text.replace(
+            "· +254 793 847 917 · calitoshots@gmail.com (the",
+            f"· +254 793 847 917 · calitoshots@gmail.com · {registered} (the",
+        )
+
+    bank = _bank_sentence(company)
+    # The covering letter's sign-off carries the registration and the account.
+    sign = "\nXpressTours\n\n+254 793 847 917 · calitoshots@gmail.com"
+    if sign in text:
+        name_line = "XpressTours" + (f" · {registered}" if registered else "")
+        block = f"\n{name_line}\n\n+254 793 847 917 · calitoshots@gmail.com"
+        if bank:
+            block += f"\n\n{bank}"
+        text = text.replace(sign, block, 1)
+    return text
+
+
+def _bank_sentence(company) -> str:
+    """Where commission is paid, in one sentence, or '' when it is not known."""
+    name = (company.get("bank_name") or "").strip()
+    branch = (company.get("bank_branch") or "").strip()
+    holder = (company.get("bank_account_name") or "").strip()
+    number = (company.get("bank_account_number") or "").strip()
+    if not (name or number):
+        return ""
+    where = ", ".join(part for part in (name, branch) if part)
+    whose = holder or "XpressTours"
+    if where and number:
+        return f"Commission is paid to {whose}, {where}, account {number}."
+    if where:
+        return f"Commission is paid to {whose}, {where}."
+    return f"Commission is paid to {whose}, account {number}."
+
+
+def body_html(doc, company=None) -> str:
     """One document as the HTML the printable page shows."""
     text = (
         doc["markdown"]
         if "markdown" in doc
         else Path(doc["path"]).read_text(encoding="utf-8")
     )
+    text = _company_fill(text, company)
     lines = text.splitlines()
     out: list[str] = []
     para: list[str] = []
