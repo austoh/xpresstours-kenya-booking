@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS supplier_invoice (
 
 FIELDS = (
     "id::text AS id", "number", "stay_id::text AS stay_id",
+    "cost_id::text AS cost_id",
     "supplier_name", "supplier_email", "supplier_place",
     "booking_reference", "issued_on", "check_in", "check_out", "guests",
     "description", "currency", "gross_minor", "commission_pct",
@@ -82,6 +83,9 @@ def short_day(day) -> str:
 
 
 def stay_period(stay) -> str:
+    """A stay reads as a range; a flight or a transfer is one day."""
+    if stay["check_in"] and not stay["check_out"]:
+        return short_day(stay["check_in"])
     if not stay["check_in"] or not stay["check_out"]:
         return "Dates to be confirmed"
     return f"{short_day(stay['check_in'])} to {short_day(stay['check_out'])}"
@@ -163,6 +167,47 @@ def issue(db, stay, hotel) -> dict:
     return by_id(db, row["id"])
 
 
+def for_cost(db, cost_id: str):
+    return db.execute(_SELECT + " WHERE cost_id = ?::uuid", (cost_id,)).fetchone()
+
+
+def issue_for_cost(db, cost, supplier) -> dict:
+    """Freeze one operator cost into an invoice, or hand back the one issued."""
+    existing = for_cost(db, str(cost["id"]))
+    if existing is not None:
+        return existing
+
+    row = db.execute(
+        """
+        INSERT INTO supplier_invoice (
+            number, cost_id, supplier_name, supplier_email, supplier_place,
+            booking_reference, issued_on, check_in, check_out, guests,
+            description, currency, gross_minor, commission_pct,
+            commission_minor, net_minor
+        ) VALUES (?, ?::uuid, ?, ?, ?, ?, CURRENT_DATE, ?, NULL, ?, ?, ?, ?, ?, ?, ?)
+        RETURNING id::text AS id
+        """,
+        (
+            next_number(db),
+            str(cost["id"]),
+            (supplier or {}).get("name") or "",
+            (supplier or {}).get("email") or "",
+            (supplier or {}).get("area_label") or "",
+            cost["reference"] or "",
+            cost["travel_on"],
+            cost["guests"],
+            cost["description"] or "",
+            cost["currency"] or "KES",
+            cost["gross_minor"] or 0,
+            cost["commission_pct"] or 0,
+            cost["commission_minor"] or 0,
+            cost["net_minor"] or 0,
+        ),
+    ).fetchone()
+    db.commit()
+    return by_id(db, row["id"])
+
+
 def mark_sent(db, invoice_id: str, error: str = "") -> None:
     if error:
         db.execute(
@@ -193,6 +238,13 @@ def missing_details(invoice) -> list[str]:
 # ---------------------------------------------------------------- the document
 
 
+def title(invoice) -> str:
+    """Hotels earn us commission; an airline or a driver is paid a net price."""
+    if (invoice["commission_minor"] or 0) > 0:
+        return f"Commission invoice {invoice['number']}"
+    return f"Invoice {invoice['number']}"
+
+
 def markdown(invoice) -> str:
     """The invoice as the words and figures that print on the page."""
     currency = invoice["currency"] or "KES"
@@ -219,19 +271,38 @@ def markdown(invoice) -> str:
         "",
         "| What | Amount |",
         "| --- | --- |",
-        f"| Accommodation charged to the guest | {money(invoice['gross_minor'], currency)} |",
-        f"| XpressTours commission at {pct_text} | {money(invoice['commission_minor'], currency)} |",
-        f"| **Net payable to you** | **{money(invoice['net_minor'], currency)}** |",
-        "",
-        "This invoice covers the stay above. We pay in the weekly run after the "
-        "guest checks out, with the statement that matches it. Commission is "
+        f"| {'Charged to the guest' if invoice['cost_id'] else 'Accommodation charged to the guest'} | {money(invoice['gross_minor'], currency)} |",
+    ]
+    if (invoice["commission_minor"] or 0) > 0 or (invoice["commission_pct"] or 0) > 0:
+        lines.append(
+            f"| XpressTours commission at {pct_text} | "
+            f"{money(invoice['commission_minor'], currency)} |"
+        )
+    covers = (
+        "This invoice covers the flight, seat or journey above. We pay in the "
+        "next weekly run after the travel date, against this invoice, and "
+        "nothing is payable on a booking that is cancelled and refunded."
+        if invoice["cost_id"]
+        else "This invoice covers the stay above. We pay in the weekly run after "
+        "the guest checks out, with the statement that matches it. Commission is "
         "taken after the M-Pesa or card processing fee, as the partner agreement "
         "sets out, and nothing is payable on a booking that is cancelled and "
-        "refunded.",
+        "refunded."
+    )
+    lines += [
+        f"| **Net payable to you** | **{money(invoice['net_minor'], currency)}** |",
         "",
-        "If anything above does not match your own record of the stay — the "
-        "nights, the rate, the number of guests — reply to this email before the "
-        "payout run and we will correct it.",
+        covers,
+        "",
+        (
+            "If anything above does not match your own record of the booking — "
+            "the date, the rate, the number of guests — reply to this email "
+            "before the payout run and we will correct it."
+            if invoice["cost_id"]
+            else "If anything above does not match your own record of the stay — "
+            "the nights, the rate, the number of guests — reply to this email "
+            "before the payout run and we will correct it."
+        ),
         "",
         "XpressTours · Langata Carnivore, Nairobi · +254 793 847 917 · "
         "calitoshots@gmail.com",
@@ -247,7 +318,7 @@ def filename(invoice) -> str:
 def pdf(invoice) -> bytes:
     """One A4 page, branded, without the draft stamp an unissued document carries."""
     doc = {
-        "title": f"Commission invoice {invoice['number']}",
+        "title": title(invoice),
         "kind": "what XpressTours owes you for one booking",
         "markdown": markdown(invoice),
     }

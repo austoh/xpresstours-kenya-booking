@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+{% block title %}Operator costs · {{ booking.reference }} · XpressTours{% endblock %}
+{% block content %}
+<style>
+  /* Five columns in a narrow card: the amounts stack, and the buttons stay pills
+     rather than the round buttons the public pages use. */
+  .cost-actions { display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+  .cost-actions .btn { white-space: nowrap; border-radius: 6px; padding: 4px 9px; font-size: 11.5px; line-height: 1.2; }
+  .cost-amounts { display: flex; flex-direction: column; gap: 2px; }
+  .cost-amounts strong { font-size: 0.95rem; }
+  .cost-table td, .cost-table th { white-space: normal; }
+</style>
+<section class="section tight">
+  <div class="wrap">
+    <p class="eyebrow">What we owe</p>
+    <h1 class="h2">{{ booking.reference }} — {{ booking.full_name }}</h1>
+    <p class="muted">
+      {{ booking.package_name or booking.service|capitalize }}
+      {% if booking.travel_date %} · travel {{ booking.travel_date }}{% endif %}
+      · {{ booking.adults }} adult{{ '' if booking.adults == 1 else 's' }}{% if booking.children %} and {{ booking.children }} child{{ '' if booking.children == 1 else 'ren' }}{% endif %}
+    </p>
+    <p>
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Hotel, flight &amp; B&amp;B contacts</a>
+      <a class="btn btn-small btn-ghost" href="{{ url_for('admin_booking_brief', reference=booking.reference, key=key) }}">Driver brief</a>
+    </p>
+    {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <div class="card">
+      <h2 class="h3">Owed on this booking</h2>
+      {% if costs %}
+      <table class="admin-table narrow cost-table">
+        <thead><tr><th>Operator</th><th>What</th><th>Amounts</th><th>Status</th><th>Invoice</th></tr></thead>
+        <tbody>
+          {% for cost in costs %}
+          <tr>
+            <td>
+              <strong>{{ cost.supplier_name or 'Operator removed' }}</strong><br>
+              <small class="muted">{{ cost.supplier_email or 'no email' }}</small>
+            </td>
+            <td>
+              {{ cost.description or '' }}<br>
+              <small class="muted">
+                {{ cost.service|capitalize }}{% if cost.travel_on %} · {{ cost.travel_on.strftime('%d %b %Y') }}{% endif %}{% if cost.guests %} · {{ cost.guests }} guest{{ '' if cost.guests == 1 else 's' }}{% endif %}
+              </small>
+            </td>
+            <td>
+              <div class="cost-amounts">
+                <strong>{{ money(cost.net_minor) }} net</strong>
+                <small class="muted">charged {{ money(cost.gross_minor) }}</small>
+                {% if cost.commission_minor %}<small class="muted">commission {{ money(cost.commission_minor) }} ({{ '%.1f'|format((cost.commission_pct or 0) * 100) }}%)</small>{% endif %}
+              </div>
+            </td>
+            <td>
+              {{ cost.status }}{% if cost.status == 'void' and cost.void_reason %}<br><small class="muted">{{ cost.void_reason }}</small>{% endif %}
+            </td>
+            <td>
+              <div class="cost-actions">
+              {% if cost.invoice_id %}
+                <a href="{{ url_for('admin_cost_invoice_pdf', invoice_id=cost.invoice_id, key=key) }}">{{ cost.invoice_number }}</a>
+                <br><small class="muted">{{ 'sent ' + cost.emailed_at.strftime('%d %b') if cost.emailed_at else (cost.email_error or 'not sent') }}</small>
+                {% if editable and cost.status != 'void' %}
+                <form method="post" action="{{ url_for('admin_booking_costs', reference=booking.reference, key=key) }}">
+                  <input type="hidden" name="action" value="resend_invoice">
+                  <input type="hidden" name="cost_id" value="{{ cost.id }}">
+                  <button class="btn btn-small btn-ghost" type="submit">Send again</button>
+                </form>
+                {% endif %}
+              {% elif editable and cost.status != 'void' %}
+                <form method="post" action="{{ url_for('admin_booking_costs', reference=booking.reference, key=key) }}">
+                  <input type="hidden" name="action" value="invoice">
+                  <input type="hidden" name="cost_id" value="{{ cost.id }}">
+                  <button class="btn btn-small" type="submit">Email the invoice</button>
+                </form>
+              {% else %}
+                <span class="muted">—</span>
+              {% endif %}
+              {% if editable and cost.status == 'due' %}
+              <form method="post" action="{{ url_for('admin_booking_costs', reference=booking.reference, key=key) }}">
+                <input type="hidden" name="action" value="void">
+                <input type="hidden" name="cost_id" value="{{ cost.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Void</button>
+              </form>
+              {% elif editable and cost.status == 'void' %}
+              <form method="post" action="{{ url_for('admin_booking_costs', reference=booking.reference, key=key) }}">
+                <input type="hidden" name="action" value="restore">
+                <input type="hidden" name="cost_id" value="{{ cost.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Put back</button>
+              </form>
+              {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted">
+        Owed on {{ totals.count }} line{{ '' if totals.count == 1 else 's' }}:
+        <strong>{{ money(totals.net, totals.currency) }}</strong> net, from
+        {{ money(totals.gross, totals.currency) }} charged.
+        Voided lines are not owed.
+      </p>
+      {% else %}
+      <p class="muted">Nothing recorded yet for this booking.</p>
+      {% endif %}
+    </div>
+
+    {% if editable %}
+    <div class="card">
+      <h2 class="h3">Add what we owe an operator</h2>
+      <p class="muted">
+        A flight, an SGR seat, a transfer, an excursion. Put what the guest was
+        charged and our commission; with 0% the whole amount is what the operator
+        is owed. The invoice goes to the contact's email.
+      </p>
+      <form class="admin-filters" method="post" action="{{ url_for('admin_booking_costs', reference=booking.reference, key=key) }}">
+        <input type="hidden" name="action" value="add">
+        <div class="field grow">
+          <label for="supplier_id">Operator</label>
+          <select id="supplier_id" name="supplier_id" required>
+            <option value="">Choose a contact…</option>
+            {% for supplier in suppliers %}
+            <option value="{{ supplier.id }}">{{ supplier.name }}{% if supplier.area_label %} — {{ supplier.area_label }}{% endif %}{% if supplier.kind %} ({{ supplier.kind }}){% endif %}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="service">Kind</label>
+          <select id="service" name="service">
+            {% for code, label in services %}
+            <option value="{{ code }}">{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="travel_on">Date of travel</label>
+          <input type="date" id="travel_on" name="travel_on" value="{{ booking.travel_date or '' }}">
+        </div>
+        <div class="field grow">
+          <label for="description">What it is</label>
+          <input type="text" id="description" name="description" placeholder="Nairobi → Mombasa, 2 seats, business">
+        </div>
+        <div class="field">
+          <label for="guests">Guests</label>
+          <input type="number" id="guests" name="guests" min="0" max="200" value="{{ booking.adults + booking.children }}">
+        </div>
+        <div class="field">
+          <label for="gross">Charged to the guest (KES)</label>
+          <input type="number" id="gross" name="gross" min="0" step="0.01">
+        </div>
+        <div class="field">
+          <label for="commission">Our commission %</label>
+          <input type="number" id="commission" name="commission" min="0" max="60" step="0.5" value="0">
+        </div>
+        <div class="field">
+          <label>&nbsp;</label>
+          <button class="btn btn-small" type="submit">Record it</button>
+        </div>
+      </form>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

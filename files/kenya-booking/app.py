@@ -65,6 +65,7 @@ import quote_service
 import flight_feed
 import quote_store
 import reconciliation
+import booking_costs
 import company
 import site_bookings
 import site_db
@@ -5229,7 +5230,7 @@ def _send_supplier_invoice(invoice) -> tuple[bool, str]:
             "",
             f"Booking: {invoice['booking_reference']}",
             f"Dates: {supplier_invoice.stay_period(invoice)}",
-            f"Stay: {invoice['description']}",
+            f"{'Service' if invoice['cost_id'] else 'Stay'}: {invoice['description']}",
             f"Guests: {invoice['guests'] or 'see booking'}",
             "",
             f"Accommodation charged to the guest: "
@@ -5626,11 +5627,23 @@ def admin_update():
                 "Cancelled %s had %s hotel stay(s) already paid out",
                 reference, voided["kept_paid"],
             )
+        # The same rule for flights, train seats and transfers: a cancelled trip
+        # is not owed to anybody.
+        costs_voided = booking_costs.void_for_booking(db, reference, "cancelled")
+        if costs_voided:
+            app.logger.info(
+                "Cancelled %s voided %s operator cost(s)", reference, costs_voided
+            )
     elif booking["status"] == "cancelled" and status != "cancelled":
         restored = hotel_portal.restore_for_booking(db, reference)
         if restored:
             app.logger.info(
                 "Reinstated %s brought back %s hotel stay(s)", reference, restored
+            )
+        costs_back = booking_costs.restore_for_booking(db, reference)
+        if costs_back:
+            app.logger.info(
+                "Reinstated %s brought back %s operator cost(s)", reference, costs_back
             )
 
     db.commit()
@@ -5642,6 +5655,150 @@ def admin_update():
         if value:
             keep[name] = value
     return redirect(url_for("admin", **keep), code=303)
+
+
+@app.route("/admin/booking/<reference>/costs", methods=["GET", "POST"])
+def admin_booking_costs(reference: str):
+    """What we owe the operators on one booking: flights, train seats, transfers.
+
+    A hotel stay is priced by nights and lives on the hotel's page. Everything
+    else the desk buys for a trip is one line here, with the invoice for it going
+    to the operator's own email.
+    """
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    db = get_db()
+    booking = site_bookings.find(db, reference)
+    if booking is None:
+        abort(404)
+
+    key = request.values.get("key", "")
+    error = notice = None
+    editable = can("bookings.update")
+
+    if request.method == "POST" and not editable:
+        abort(403)
+
+    if request.method == "POST":
+        action = request.form.get("action") or "add"
+        if action == "add":
+            supplier_id = (request.form.get("supplier_id") or "").strip()
+            supplier = next(
+                (
+                    row
+                    for row in suppliers.listing(db)
+                    if row["id"] == supplier_id
+                ),
+                None,
+            )
+            cost = booking_costs.create(
+                db,
+                reference,
+                supplier_id,
+                request.form.get("service") or "transport",
+                travel_on=valid_date(request.form.get("travel_on", "")),
+                description=request.form.get("description", ""),
+                guests=request.form.get("guests", ""),
+                gross=request.form.get("gross", ""),
+                commission=request.form.get("commission", ""),
+            )
+            if cost is None:
+                error = "Pick the operator and what kind of service it is."
+            else:
+                notice = (
+                    f"{booking_costs.label(cost)} recorded — "
+                    f"{booking_costs.money(cost['net_minor'])} to "
+                    f"{(supplier or {}).get('name') or 'the operator'}."
+                )
+        elif action in ("invoice", "resend_invoice"):
+            cost = booking_costs.get(db, (request.form.get("cost_id") or "").strip())
+            if cost is None or cost["reference"] != reference:
+                error = "That cost has gone, or belongs to another booking."
+            else:
+                supplier = next(
+                    (
+                        row
+                        for row in suppliers.listing(db)
+                        if row["id"] == cost["supplier_id"]
+                    ),
+                    None,
+                )
+                invoice = supplier_invoice.issue_for_cost(db, cost, supplier)
+                gaps = supplier_invoice.missing_details(invoice)
+                if gaps:
+                    error = (
+                        f"Invoice {invoice['number']} is ready but cannot be "
+                        f"emailed yet — it still needs {', '.join(gaps)}."
+                    )
+                else:
+                    sent, why = _send_supplier_invoice(invoice)
+                    supplier_invoice.mark_sent(db, invoice["id"], "" if sent else why)
+                    if sent:
+                        notice = (
+                            f"Invoice {invoice['number']} emailed to "
+                            f"{invoice['supplier_email']}."
+                        )
+                    else:
+                        error = (
+                            f"Invoice {invoice['number']} is saved but not emailed "
+                            f"— {why}. Send it again below."
+                        )
+        elif action in ("void", "restore"):
+            booking_costs.set_status(
+                db,
+                (request.form.get("cost_id") or "").strip(),
+                "void" if action == "void" else "due",
+                "not owed" if action == "void" else "",
+            )
+            notice = "Cost voided — no longer owed." if action == "void" else "Cost put back."
+        return redirect(
+            url_for(
+                "admin_booking_costs",
+                reference=reference,
+                key=key,
+                **({"saved": notice} if notice else {"err": error or ""}),
+            ),
+            code=303,
+        )
+
+    costs = booking_costs.for_booking(db, reference)
+    return render_template(
+        "booking_costs.html",
+        booking=booking,
+        costs=costs,
+        totals=booking_costs.totals(costs),
+        suppliers=suppliers.listing(db),
+        services=booking_costs.SERVICES,
+        money=booking_costs.money,
+        editable=editable,
+        key=key,
+        notice=request.args.get("saved") or None,
+        error=request.args.get("err") or None,
+    )
+
+
+@app.route("/admin/costs/<invoice_id>.pdf")
+def admin_cost_invoice_pdf(invoice_id: str):
+    """The operator's invoice as it was emailed."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    invoice = supplier_invoice.by_id(get_db(), invoice_id)
+    if invoice is None or not invoice["cost_id"]:
+        abort(404)
+    pdf = supplier_invoice.pdf(invoice)
+    return Response(
+        pdf,
+        mimetype="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'inline; filename="{supplier_invoice.filename(invoice)}"'
+            ),
+            "Content-Length": str(len(pdf)),
+            "Cache-Control": "private, no-store",
+        },
+    )
 
 
 @app.route("/admin/booking/<reference>/whatsapp-sent", methods=["POST"])

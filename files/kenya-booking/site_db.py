@@ -510,11 +510,36 @@ CREATE TABLE IF NOT EXISTS company_profile (
     updated_at         timestamptz NOT NULL DEFAULT now()
 );
 
+-- What a booking owes an operator who is not a hotel: a flight, an SGR seat,
+-- a transfer. Same shape as a stay, so the same invoice can go to them.
+CREATE TABLE IF NOT EXISTS booking_cost (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    booking_id       uuid REFERENCES booking(id) ON DELETE CASCADE,
+    reference        text NOT NULL DEFAULT '',
+    supplier_id      uuid REFERENCES supplier(id) ON DELETE SET NULL,
+    service          text NOT NULL DEFAULT 'transport',
+    travel_on        date,
+    description      text NOT NULL DEFAULT '',
+    guests           integer,
+    currency         text NOT NULL DEFAULT 'KES',
+    gross_minor      bigint NOT NULL DEFAULT 0,
+    commission_pct   numeric(6,4) NOT NULL DEFAULT 0,
+    commission_minor bigint NOT NULL DEFAULT 0,
+    net_minor        bigint NOT NULL DEFAULT 0,
+    status           text NOT NULL DEFAULT 'due'
+                     CHECK (status IN ('due', 'paid', 'void')),
+    void_reason      text NOT NULL DEFAULT '',
+    paid_at          timestamptz,
+    payout_reference text NOT NULL DEFAULT '',
+    created_at       timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE IF NOT EXISTS supplier_invoice (
     id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     number           text NOT NULL UNIQUE,
     hotel_id         uuid REFERENCES hotel_partner(id) ON DELETE CASCADE,
     stay_id          uuid UNIQUE REFERENCES hotel_stay(id) ON DELETE SET NULL,
+    cost_id          uuid REFERENCES booking_cost(id) ON DELETE SET NULL,
     supplier_name    text NOT NULL DEFAULT '',
     supplier_email   text NOT NULL DEFAULT '',
     supplier_place   text NOT NULL DEFAULT '',
@@ -645,6 +670,9 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS commission_pct numeric(5,1);
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_attempts integer NOT NULL DEFAULT 0;
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_last_try timestamptz;
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_error text NOT NULL DEFAULT '';
+ALTER TABLE supplier_invoice ADD COLUMN IF NOT EXISTS cost_id uuid;
+CREATE UNIQUE INDEX IF NOT EXISTS supplier_invoice_cost_id
+    ON supplier_invoice (cost_id) WHERE cost_id IS NOT NULL;
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 

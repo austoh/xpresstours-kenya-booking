@@ -123,6 +123,9 @@
               <strong>{{ b.reference }}</strong><br>
               <small>{{ b.created_at[:10] }}</small><br>
               <small>{{ b.service|capitalize }}</small>
+              {% if can_money %}
+              <br><small><a href="{{ url_for('admin_booking_costs', reference=b.reference, key=key) }}">What we owe →</a></small>
+              {% endif %}
             </td>
             <td>
               {{ b.full_name }}<br>
