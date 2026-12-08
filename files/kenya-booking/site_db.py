@@ -124,6 +124,11 @@ CREATE TABLE IF NOT EXISTS site_payment (
     receipt             text,
     mode                text NOT NULL DEFAULT 'live',
     receipt_sent        boolean NOT NULL DEFAULT false,
+    -- A receipt that did not go out is retried by the cron job rather than lost:
+    -- the count and the time of the last try decide when it is worth trying again.
+    receipt_attempts    integer NOT NULL DEFAULT 0,
+    receipt_last_try    timestamptz,
+    receipt_error       text NOT NULL DEFAULT '',
     purpose             text NOT NULL DEFAULT 'deposit',
     fx_rate_id          uuid REFERENCES fx_rate(id),
     fx_rate             numeric(14,6),
@@ -622,6 +627,9 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
 -- The commission agreed with a contact, written down when somebody visits or
 -- when they sign up, so the partner documents can carry the real figure.
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS commission_pct numeric(5,1);
+ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_attempts integer NOT NULL DEFAULT 0;
+ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_last_try timestamptz;
+ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_error text NOT NULL DEFAULT '';
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS created_at timestamptz NOT NULL DEFAULT now();
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS updated_at timestamptz NOT NULL DEFAULT now();
 

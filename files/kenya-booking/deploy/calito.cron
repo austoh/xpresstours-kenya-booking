@@ -16,6 +16,11 @@ PROJECT=/path/to/kenya-booking
 30 2 * * * find $PROJECT/backups -name 'calito-*.dump' -mtime +14 -delete
 
 
+# every 10 minutes — send any receipt that failed earlier (a guest's payment
+# must not stay without its receipt). Each one is retried on a widening gap and
+# stops as soon as it has gone, so re-running is harmless.
+*/10 * * * * cd $PROJECT && ./.venv/bin/python app.py --receipts >> $PROJECT/logs/receipts.log 2>&1
+
 # every 15 minutes — chase unpaid deposits (skipped when email isn't configured)
 */15 * * * * cd $PROJECT && ./.venv/bin/python app.py --reminders >> $PROJECT/logs/reminders.log 2>&1
 

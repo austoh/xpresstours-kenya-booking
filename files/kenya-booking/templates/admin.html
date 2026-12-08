@@ -30,6 +30,33 @@
         {{ open_differences }} payment{{ '' if open_differences == 1 else 's' }} came in over or short and still need{{ 's' if open_differences == 1 else '' }} a decision.
       </p>
       {% endif %}
+      {% if receipts_waiting %}
+      <div class="card">
+        <h2 class="h3">Receipts still to send</h2>
+        <p class="muted">
+          These payments are in, but the guest's receipt email has not gone out.
+          It is retried every few minutes until it does — sending it here tries
+          straight away, which is what to press after fixing the mail settings.
+        </p>
+        <table class="admin-table">
+          <thead><tr><th>Booking</th><th>Amount</th><th>Tries</th><th>Last try</th><th>Why it has not gone</th></tr></thead>
+          <tbody>
+            {% for row in receipts_waiting %}
+            <tr>
+              <td>{{ row.reference }}</td>
+              <td>KES {{ '{:,.0f}'.format(row.amount or 0) }}</td>
+              <td>{{ row.receipt_attempts }}</td>
+              <td>{{ row.receipt_last_try.strftime('%d %b %H:%M') if row.receipt_last_try else 'not tried yet' }}</td>
+              <td class="muted">{{ row.receipt_error or '—' }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+        <form method="post" action="{{ url_for('admin_receipts_retry', key=key) }}">
+          <button class="btn btn-small" type="submit">Send them now</button>
+        </form>
+      </div>
+      {% endif %}
     </div>
 
     <form class="admin-filters" method="get" action="{{ url_for('admin') }}">

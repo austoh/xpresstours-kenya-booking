@@ -1014,11 +1014,24 @@ def balance_due_phrase(booking):
     return f"by {due.day} {due:%B %Y}" if due else "30 days before travel"
 
 
-def send_customer_receipt(reference, amount, receipt, phone, purpose="deposit"):
-    """Email the customer their own proof of payment. Never raises."""
+def send_customer_receipt(
+    reference, amount, receipt, phone, purpose="deposit", notes=None
+):
+    """Email the customer their own proof of payment. Never raises.
+
+    ``notes``, when given, collects the reason a receipt did not go out: the
+    retry job writes that onto the payment so the dashboard can say why a
+    receipt is still waiting.
+    """
     label = "Deposit" if purpose == "deposit" else "Balance"
     booking = site_bookings.find(get_db(), reference)
-    if booking is None or not booking["email"]:
+    if booking is None:
+        if notes is not None:
+            notes.append("the booking could not be found")
+        return False
+    if not booking["email"]:
+        if notes is not None:
+            notes.append("the booking has no email address")
         return False
 
     settings = smtp_settings()
@@ -1027,6 +1040,8 @@ def send_customer_receipt(reference, amount, receipt, phone, purpose="deposit"):
             "Receipt %s not emailed: Gmail settings in .env are still incomplete",
             reference,
         )
+        if notes is not None:
+            notes.append("the Gmail app password in .env is still a placeholder")
         return False
 
     try:
@@ -1157,6 +1172,8 @@ def send_customer_receipt(reference, amount, receipt, phone, purpose="deposit"):
         app.logger.error(
             "Receipt %s: email to %s failed — %s", reference, booking["email"], exc
         )
+        if notes is not None:
+            notes.append(str(exc)[:200])
         return False
 
     app.logger.info("Receipt for %s emailed to %s", reference, booking["email"])
@@ -4084,11 +4101,141 @@ def mark_paid(
     send_deposit_email(
         reference, existing["amount"], receipt, existing["phone"], purpose=purpose
     )
-    if send_customer_receipt(
-        reference, existing["amount"], receipt, existing["phone"], purpose=purpose
-    ):
-        db.execute("UPDATE site_payment SET receipt_sent = TRUE WHERE id = ?", (payment_id,))
-        db.commit()
+    # The receipt is the guest's proof we took the money. If it does not go out
+    # now the payment keeps that fact, and the cron job tries again until it does.
+    notes: list[str] = []
+    delivered = send_customer_receipt(
+        reference,
+        existing["amount"],
+        receipt,
+        existing["phone"],
+        purpose=purpose,
+        notes=notes,
+    )
+    record_receipt(db, payment_id, delivered, " ".join(notes))
+    db.commit()
+
+
+# -------------------------------------------------- receipts still to be sent
+# A payment is the money; the receipt is the guest's proof of it. Gmail being
+# down, a wrong app password or a rate limit must not leave a payment without
+# its receipt, so a failed receipt is kept on the payment and tried again by
+# the cron job on a widening gap, until it goes out.
+
+RECEIPT_BACKOFF_MINUTES = (10, 20, 40, 80, 160, 320)
+
+
+def pending_receipts(db, limit: int = 25) -> list[dict]:
+    """Paid payments whose receipt has not reached the guest yet."""
+    return db.execute(
+        """
+        SELECT id, reference, amount, receipt, phone, purpose,
+               receipt_attempts, receipt_last_try, receipt_error
+          FROM site_payment
+         WHERE status = 'paid' AND NOT receipt_sent
+         ORDER BY id
+         LIMIT ?
+        """,
+        (limit,),
+    ).fetchall()
+
+
+def receipt_wait(attempts) -> timedelta:
+    """How long to leave a failed receipt alone before trying it again."""
+    index = min(max(int(attempts or 0) - 1, 0), len(RECEIPT_BACKOFF_MINUTES) - 1)
+    return timedelta(minutes=RECEIPT_BACKOFF_MINUTES[index])
+
+
+def record_receipt(db, payment_id, sent: bool, why: str = "") -> None:
+    """Count the try, and remember it went out or why it did not."""
+    if sent:
+        db.execute(
+            "UPDATE site_payment SET receipt_sent = TRUE, "
+            "receipt_attempts = receipt_attempts + 1, receipt_last_try = now(), "
+            "receipt_error = '', updated_at = now() WHERE id = ?",
+            (payment_id,),
+        )
+    else:
+        db.execute(
+            "UPDATE site_payment SET receipt_attempts = receipt_attempts + 1, "
+            "receipt_last_try = now(), receipt_error = ?, updated_at = now() "
+            "WHERE id = ?",
+            ((why or "the mail server did not accept it")[:300], payment_id),
+        )
+
+
+def run_receipt_retry(force: bool = False, limit: int = 25):
+    """Send every receipt that is still waiting. Returns (sent, still waiting).
+
+    Safe to re-run: a receipt is tried again only once its gap has passed, and
+    never once it has gone. ``force`` ignores the gap — that is the button on
+    the dashboard, for when the office has just fixed the mail settings.
+    """
+    sent = waiting = 0
+    with app.app_context():
+        db = get_db()
+        now = datetime.now(timezone.utc)
+        for row in pending_receipts(db, limit=limit):
+            last = row["receipt_last_try"]
+            if (
+                not force
+                and last is not None
+                and now - last < receipt_wait(row["receipt_attempts"])
+            ):
+                waiting += 1
+                continue
+            notes: list[str] = []
+            delivered = send_customer_receipt(
+                row["reference"],
+                row["amount"],
+                row["receipt"],
+                row["phone"],
+                purpose=row["purpose"] or "deposit",
+                notes=notes,
+            )
+            record_receipt(db, row["id"], delivered, " ".join(notes))
+            db.commit()
+            if delivered:
+                sent += 1
+                app.logger.info(
+                    "Receipt for %s sent on retry %s",
+                    row["reference"],
+                    row["receipt_attempts"] + 1,
+                )
+            else:
+                waiting += 1
+                app.logger.warning(
+                    "Receipt for %s still not sent after %s try/tries — %s",
+                    row["reference"],
+                    row["receipt_attempts"] + 1,
+                    " ".join(notes) or "no reason given",
+                )
+    return sent, waiting
+
+
+@app.route("/admin/receipts", methods=["POST"])
+def admin_receipts_retry():
+    """Try the waiting receipts now, without waiting for the cron gap."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    sent, waiting = run_receipt_retry(force=True)
+    if sent:
+        flash_message = (
+            f"{sent} receipt{'s' if sent != 1 else ''} sent now"
+            + (f", {waiting} still waiting." if waiting else ".")
+        )
+    elif waiting:
+        flash_message = (
+            f"Still not sent — {waiting} receipt{'s' if waiting != 1 else ''} "
+            "waiting. The reason is on each row below."
+        )
+    else:
+        flash_message = "No receipts are waiting — every payment has its receipt."
+    return redirect(
+        url_for("admin", key=key, saved=flash_message), code=303
+    )
 
 
 @app.route("/pay/<reference>/status")
@@ -5413,6 +5560,11 @@ def admin():
         # Only the desks that may see money are even told how many are open.
         open_differences=(
             reconciliation.count_open(db) if can("money.view") else 0
+        ),
+        # Receipts that did not go out are retried by cron; showing them here
+        # means the office can see one stuck and send it by hand.
+        receipts_waiting=(
+            pending_receipts(db, limit=10) if can("money.view") else []
         ),
         # A driver, a guide or the airport desk rings the guest; they are not
         # given the email address. The owner and the office desks still are.
@@ -7718,6 +7870,14 @@ if __name__ == "__main__":
         print(
             f"Checked unpaid bookings: {count} reminder"
             f"{'s' if count != 1 else ''} sent."
+        )
+        raise SystemExit(0)
+
+    # One-off run, handy for cron:  python app.py --receipts
+    if "--receipts" in sys.argv:
+        sent, waiting = run_receipt_retry()
+        print(
+            f"Checked waiting receipts: {sent} sent, {waiting} still waiting."
         )
         raise SystemExit(0)
 
