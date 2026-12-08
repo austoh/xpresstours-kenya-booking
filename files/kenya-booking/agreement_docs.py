@@ -186,6 +186,9 @@ Reviewed when the job changes on the Accounts page, and at least once a year.
 """
 
 
+CONTRACT_PATH = HERE / "docs" / "agreements" / "employment-contract.md"
+RECRUIT_DIR = HERE / "docs" / "recruitment"
+
 # One for every job on the Accounts page, so a new hire is sent the one that
 # matches their job.
 ROLE_DOCS = tuple(
@@ -196,6 +199,72 @@ ROLE_DOCS = tuple(
         "blurb": team.JOB_ACCESS.get(slug, ""),
         "markdown": _role_markdown(slug),
         "filename": f"xpresstours-job-description-{slug}.html",
+    }
+    for slug, label in team.JOB_ROLES.items()
+)
+
+
+def _role_contract_markdown(slug: str) -> str:
+    """The standard contract with the job already named in clause 1.1.
+
+    One contract per job rather than a blank one, so the office cannot send a
+    contract that names no job at all, and the description the pack carries is
+    the one the contract points to.
+    """
+    label = team.JOB_ROLES.get(slug, slug)
+    text = CONTRACT_PATH.read_text(encoding="utf-8")
+    text = text.replace("# Employment contract — new staff", f"# Employment contract — {label}", 1)
+    text = re.sub(
+        r"1\.1 The Employee is employed as _+, and the job is the one described in "
+        r"the job description given with this contract\.",
+        f"1.1 The Employee is employed as {label}, and the job is the one described "
+        f"in the job description for {label} given with this contract.",
+        text,
+    )
+    return text
+
+
+# The same contract for each job, with the job named in it.
+ROLE_CONTRACTS = tuple(
+    {
+        "key": f"contract-{slug}",
+        "title": f"Employment contract — {label}",
+        "kind": "The contract a new employee signs, with the job named",
+        "blurb": (
+            f"The standard contract for a {label.lower()}: the job above, probation, "
+            "hours, pay, leave, confidentiality and notice. The name, pay and dates "
+            "are left blank."
+        ),
+        "markdown": _role_contract_markdown(slug),
+        "filename": f"xpresstours-employment-contract-{slug}.html",
+    }
+    for slug, label in team.JOB_ROLES.items()
+)
+
+# What the interview sheet is for, one line per job, shown on the office page.
+INTERVIEW_BLURBS = {
+    "office": "The phone, the booking list, difficult guests and a real booking to read at the desk.",
+    "reservations": "Selling the trip, confirming beds, pressure, and the rule that prices come from the office.",
+    "ticketing": "Confirmations, flights and SGR seats, deadlines, and money that never passes their hands.",
+    "operations": "Running a day, the fleet and the law, a driver off sick at 5am, and the records behind it.",
+    "driver": "The road, the guest, safety, and what a driver does and does not say.",
+    "guide": "Guiding as a craft, reading the guests, park rules, and one place they must talk about.",
+    "airport": "A 3am arrival, a delayed flight, a guest who does not appear, and the transfer plan.",
+    "accounts": "Matching payments, reconciliations, a supplier who changes bank details, and honesty under pressure.",
+}
+
+# The questions for interviewing a new hire, one sheet per job, in docs/recruitment.
+INTERVIEW_DOCS = tuple(
+    {
+        "key": f"interview-{slug}",
+        "title": f"Interview questions — {label}",
+        "kind": "The sheet the interviewer works from",
+        "blurb": (
+            INTERVIEW_BLURBS.get(slug, "Questions, what a good answer sounds like and a score sheet.")
+            + " Ends with what a good answer sounds like, the red flags and a score sheet."
+        ),
+        "path": RECRUIT_DIR / f"{slug}.md",
+        "filename": f"xpresstours-interview-questions-{slug}.html",
     }
     for slug, label in team.JOB_ROLES.items()
 )
@@ -227,7 +296,7 @@ SUPPLIER_PACK = (
 NEW_STAFF_PACK = (
     "email-to-new-hire",
     "job-{role}",
-    "employment-contract",
+    "contract-{role}",
     "confidentiality-undertaking",
 )
 
@@ -257,6 +326,28 @@ def roles() -> list[dict]:
     return [
         {field: doc[field] for field in ("key", "title", "kind", "blurb")}
         for doc in ROLE_DOCS
+    ]
+
+
+def interviews() -> list[dict]:
+    """The interview sheets, one per role."""
+    return [
+        {field: doc[field] for field in ("key", "title", "kind", "blurb")}
+        for doc in INTERVIEW_DOCS
+    ]
+
+
+def jobs() -> list[dict]:
+    """One row per job: its description, its contract and its interview sheet."""
+    return [
+        {
+            "slug": slug,
+            "label": label,
+            "description": f"job-{slug}",
+            "contract": f"contract-{slug}",
+            "interview": f"interview-{slug}",
+        }
+        for slug, label in team.JOB_ROLES.items()
     ]
 
 
@@ -371,7 +462,7 @@ def pack(keys=SUPPLIER_PACK, company=None) -> list[dict]:
 
 
 def get(doc_key: str):
-    for doc in DOCUMENTS + PACK_ONLY + ROLE_DOCS:
+    for doc in DOCUMENTS + PACK_ONLY + ROLE_DOCS + ROLE_CONTRACTS + INTERVIEW_DOCS:
         if doc["key"] == doc_key:
             return doc
     return None
@@ -501,6 +592,8 @@ def body_html(doc, company=None) -> str:
     out: list[str] = []
     para: list[str] = []
     bullets: list[str] = []
+    numbers: list[str] = []
+    numbers_from = 1
     table: list[str] = []
 
     def flush_para() -> None:
@@ -516,6 +609,23 @@ def body_html(doc, company=None) -> str:
                 + "</ul>"
             )
             bullets.clear()
+
+    def flush_numbers() -> None:
+        """A numbered list — the interview sheets number their questions."""
+        nonlocal numbers_from
+        if numbers:
+            start = f' start="{numbers_from}"' if numbers_from != 1 else ""
+            out.append(
+                f"<ol{start}>"
+                + "".join(f"<li>{_inline(number)}</li>" for number in numbers)
+                + "</ol>"
+            )
+            numbers.clear()
+            numbers_from = 1
+
+    def flush_lists() -> None:
+        flush_bullets()
+        flush_numbers()
 
     def _keep_signature_with_heading() -> None:
         """The signature heading and its table travel together on the page.
@@ -541,19 +651,28 @@ def body_html(doc, company=None) -> str:
         line = raw.strip()
         if line.startswith("|"):
             flush_para()
-            flush_bullets()
+            flush_lists()
             table.append(line)
             continue
         flush_table()
         if not line:
             flush_para()
-            flush_bullets()
+            flush_lists()
             continue
         if line.startswith("- "):
             flush_para()
+            flush_numbers()
             bullets.append(line[2:])
             continue
-        flush_bullets()
+        numbered = re.match(r"^(\d+)\.\s+(.*)$", line)
+        if numbered:
+            flush_para()
+            flush_bullets()
+            if not numbers:
+                numbers_from = int(numbered.group(1))
+            numbers.append(numbered.group(2))
+            continue
+        flush_lists()
         if line.startswith("### "):
             flush_para()
             out.append(f"<h3>{_inline(line[4:])}</h3>")
@@ -567,7 +686,7 @@ def body_html(doc, company=None) -> str:
         else:
             para.append(line)
     flush_para()
-    flush_bullets()
+    flush_lists()
     flush_table()
     _keep_signature_with_heading()
     return "\n".join(out)

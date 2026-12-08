@@ -6937,6 +6937,8 @@ def admin_staff_records():
             documents=staff_records.documents(db),
             ready_documents=agreement_docs.summary(),
             job_descriptions=agreement_docs.roles(),
+            jobs=agreement_docs.jobs(),
+            interview_sheets=agreement_docs.interviews(),
             hotels=staff_records.hotels(db),
             kinds=staff_records.DOC_KINDS,
             uncovered=[person for person in people if not person["covered"]],

@@ -115,28 +115,69 @@
       {% endif %}
     </p>
 
-    <h2 class="h3">Job descriptions</h2>
+    <h2 class="h3">Every job: description, contract and interview questions</h2>
     <p class="fineprint">
-      One for each job on the Accounts page. The employment contract refers to the description that
-      matches the new hire's job, so send that one with the contract and the undertaking. The wording
-      is the job's own — change the job on the Accounts page and the description here changes with it.
+      One row for each job on the Accounts page. The employment contract refers to the job description
+      that matches the new hire's job, so send those two with the undertaking. The description is the
+      job's own wording — change the job on the Accounts page and it changes here with it. The interview
+      sheet is what the interviewer works from: the questions, what a good answer sounds like, a
+      practical task, the red flags and a score sheet.
     </p>
     <div class="table-wrap">
       <table class="admin-table narrow">
         <thead>
           <tr>
+            <th>Job</th>
             <th>Job description</th>
-            <th>What the role may see</th>
+            <th>Contract</th>
+            <th>Interview questions</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for job in jobs %}
+          <tr>
+            <td><strong>{{ job.label }}</strong></td>
+            <td>
+              <small>
+                <a href="{{ url_for('admin_agreement_doc', doc_key=job.description, key=key) }}">Read</a><br>
+                <a href="{{ url_for('admin_agreement_doc_file', doc_key=job.description, key=key) }}">Download</a>
+              </small>
+            </td>
+            <td>
+              <small>
+                <a href="{{ url_for('admin_agreement_doc', doc_key=job.contract, key=key) }}">Read</a><br>
+                <a href="{{ url_for('admin_agreement_doc_file', doc_key=job.contract, key=key) }}">Download</a>
+              </small>
+            </td>
+            <td>
+              <small>
+                <a href="{{ url_for('admin_agreement_doc', doc_key=job.interview, key=key) }}">Read</a><br>
+                <a href="{{ url_for('admin_agreement_doc_file', doc_key=job.interview, key=key) }}">Download</a>
+              </small>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <h2 class="h3">Interview sheets on their own</h2>
+    <p class="fineprint">
+      For a day of interviews, open the sheet for the job and print one copy per candidate.
+    </p>
+    <div class="table-wrap">
+      <table class="admin-table narrow">
+        <thead>
+          <tr>
+            <th>Interview sheet</th>
+            <th>What it covers</th>
             <th></th>
           </tr>
         </thead>
         <tbody>
-          {% for doc in job_descriptions %}
+          {% for doc in interview_sheets %}
           <tr>
-            <td>
-              <strong>{{ doc.title }}</strong><br>
-              <small>{{ doc.kind }}</small>
-            </td>
+            <td><strong>{{ doc.title }}</strong><br><small>{{ doc.kind }}</small></td>
             <td><small>{{ doc.blurb }}</small></td>
             <td>
               <a class="btn btn-small btn-ghost" href="{{ url_for('admin_agreement_doc', doc_key=doc.key, key=key) }}">Read it</a>
