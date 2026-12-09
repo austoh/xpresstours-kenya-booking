@@ -291,6 +291,15 @@ SUPPLIER_PACK = (
     "partner-agreement",
 )
 
+# What the interviewer takes into the room: the questions on top, then the job
+# as it is written and the contract that follows, so one print run covers the
+# whole interview.
+RECRUITMENT_PACK = (
+    "interview-{role}",
+    "job-{role}",
+    "contract-{role}",
+)
+
 # What one new member of staff is given, in the order they read it. The job
 # description is filled in from the role the pack is for.
 NEW_STAFF_PACK = (
@@ -304,6 +313,13 @@ NEW_STAFF_PACK = (
 def default_role() -> str:
     """The role the new-staff pack starts on."""
     return next(iter(team.JOB_ROLES), "")
+
+
+def recruitment_pack(role: str, company=None) -> list[dict]:
+    """The interview sheet, the job description and the contract, in that order."""
+    if role not in team.JOB_ROLES:
+        return []
+    return pack([doc_key.format(role=role) for doc_key in RECRUITMENT_PACK], company)
 
 
 def new_staff_pack(role: str, company=None) -> list[dict]:

@@ -108,6 +108,8 @@ class _Blocks(HTMLParser):
         self.text: list[str] = []
         self.mode: str | None = None
         self.items: list[str] | None = None
+        self.ordered = False
+        self.list_start = 1
         self.table: dict | None = None
         self.cell_head = False
 
@@ -156,8 +158,18 @@ class _Blocks(HTMLParser):
     def handle_starttag(self, tag: str, attrs) -> None:
         if tag in ("p", "h2", "h3", "li"):
             self._open(tag)
-        elif tag == "ul":
+        elif tag in ("ul", "ol"):
+            # The interview sheets number their questions; a numbered list must
+            # keep its numbers on paper, not turn into an unnumbered one. A
+            # list that carries on from the one above it says where it starts.
             self.items = []
+            self.ordered = tag == "ol"
+            self.list_start = 1
+            if self.ordered:
+                try:
+                    self.list_start = int(dict(attrs).get("start") or 1)
+                except (TypeError, ValueError):
+                    self.list_start = 1
         elif tag == "table":
             self.table = {"head": [], "rows": [], "row": [], "in_head": False}
         elif tag == "thead" and self.table is not None:
@@ -185,10 +197,15 @@ class _Blocks(HTMLParser):
             if self.mode == "li" and self.items is not None:
                 self.items.append("".join(self.text).strip())
                 self.mode = None
-        elif tag == "ul":
+        elif tag in ("ul", "ol"):
             if self.items is not None:
-                self._emit(("ul", self.items))
+                if self.ordered:
+                    self._emit(("ol", self.items, self.list_start))
+                else:
+                    self._emit(("ul", self.items))
                 self.items = None
+                self.ordered = False
+                self.list_start = 1
         elif tag in ("th", "td"):
             if self.table is not None:
                 cell = "".join(self.text).strip()
@@ -264,6 +281,11 @@ def _flowables(blocks: list[tuple], width: float) -> list:
         elif kind == "ul":
             for item in block[1]:
                 story.append(Paragraph(item, BULLET, bulletText="•"))
+            story.append(Spacer(1, 3))
+        elif kind == "ol":
+            first = block[2] if len(block) > 2 else 1
+            for number, item in enumerate(block[1], start=first):
+                story.append(Paragraph(item, BULLET, bulletText=f"{number}."))
             story.append(Spacer(1, 3))
         elif kind == "table":
             story.append(_table(block[1], block[2], width))

@@ -161,6 +161,24 @@
       </table>
     </div>
 
+    <form method="get" action="{{ url_for('admin_agreement_interview_pack') }}">
+      <p class="fineprint">
+        Going to an interview? The interview pack is one PDF for one job: the interview questions,
+        then the job description, then the contract — each starting on its own sheet. Print it once
+        and write on it.
+      </p>
+      <p class="pack-picker">
+        <select id="interview-role" name="role" aria-label="Job for the interview pack">
+          {% for job in jobs %}
+          <option value="{{ job.slug }}">{{ job.label }}</option>
+          {% endfor %}
+        </select>
+        <button type="submit" class="btn btn-small">Read the interview pack</button>
+        <button type="submit" class="btn btn-small btn-ghost"
+                formaction="{{ url_for('admin_agreement_interview_pack_file') }}">Download the interview pack (PDF)</button>
+      </p>
+    </form>
+
     <h2 class="h3">Interview sheets on their own</h2>
     <p class="fineprint">
       For a day of interviews, open the sheet for the job and print one copy per candidate.
