@@ -2,8 +2,9 @@
 --  Masai Mara National Reserve — real entry fees, replacing the placeholders
 -- =============================================================================
 --
---  Apply after db/schema.sql (which seeds PLACEHOLDER Mara fees), on any
---  database that was set up before 9 December 2026:
+--  db/schema.sql already seeds these figures, so a database built from it on
+--  or after 9 December 2026 needs nothing extra. Run this file on a database
+--  that was set up before then:
 --
 --      psql -v ON_ERROR_STOP=1 -d <database> -f db/fix_mara_park_fees.sql
 --

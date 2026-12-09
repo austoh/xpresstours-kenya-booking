@@ -1108,13 +1108,32 @@ JOIN (VALUES
 -- SEED 4. Park and conservancy fees, effective 2026
 -- =============================================================================
 --
---  PLACEHOLDERS. These are realistic magnitudes, not the live tariff — confirm
---  every figure against the current KWS / county / conservancy schedule before
---  quoting customers. Amounts are minor units: KES 2,000 is 200000, USD 200 is
---  20000. Resident tiers are billed in KES; non-resident tiers in USD.
+--  REAL TARIFFS. Every row below is the authority's own published rate, and
+--  its source_ref names the schedule it came from:
 --
---  effective_to is 2026-12-31 on purpose: a 2027 date has no fee and the
---  pricing engine fails with PRICING_GAP rather than guessing.
+--    * Amboseli, Lake Nakuru, Nairobi, Mount Kenya, Hell's Gate and
+--      Kisite-Mpunguti are Kenya Wildlife Service parks, on the KWS
+--      conservation fee card in force since 1 October 2025.
+--    * Samburu is a county reserve: the Samburu County Finance Act.
+--    * Laikipia is a private conservancy: Ol Pejeta's 2026 tariff, because that
+--      is the conservancy the Nanyuki trip is built on. A lodge in a different
+--      conservancy pays that conservancy's own rate instead.
+--    * The Masai Mara is run by Narok County: the Narok County Finance Act
+--      2023, which charges one rate for 1 January - 30 June and a higher one
+--      for 1 July - 31 December.
+--
+--  The RESIDENT tier holds the Kenya resident / East African resident column,
+--  never the cheaper Kenyan citizen column, so a quote cannot under-collect
+--  from a guest who turns out to hold a work permit. Infants enter free. The
+--  engine bills one park day per night of the stay.
+--
+--  Amounts are minor units: KES 2,025 is 202500, USD 90 is 9000. Resident
+--  tiers are billed in KES; non-resident tiers in USD.
+--
+--  No 2027 tariff was published for any of these gates as at 9 December 2026,
+--  so the 2027 rows repeat the 2026 amounts and run to 2 January 2028, which
+--  covers the last night of a New Year stay. Replace them when the new
+--  schedules come out.
 
 INSERT INTO park_fee (
     park_id, residency_tier, age_band, currency, amount_minor, basis,
@@ -1125,86 +1144,149 @@ SELECT p.id,
        v.band::age_band,
        v.ccy,
        v.amount::bigint,
-       v.basis,
+       'PER_PERSON_DAY',
        DATE '2026-01-01',
        DATE '2026-12-31',
-       'PLACEHOLDER — replace with current authority tariff'
+       v.source
 FROM park p
 JOIN (VALUES
-    -- Maasai Mara (county + conservancy levies; non-resident rate is the high-season figure)
-    ('maasai-mara-nr',       'RESIDENT',     'ADULT', 'KES',  200000, 'PER_PERSON_NIGHT'),
-    -- Mara charges children 60% of the adult gate fee, not the 50% used elsewhere.
-    ('maasai-mara-nr',       'RESIDENT',     'CHILD', 'KES',  120000, 'PER_PERSON_NIGHT'),
-    ('maasai-mara-nr',       'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_NIGHT'),
-    ('maasai-mara-nr',       'NON_RESIDENT', 'ADULT', 'USD',   20000, 'PER_PERSON_NIGHT'),
-    ('maasai-mara-nr',       'NON_RESIDENT', 'CHILD', 'USD',   10000, 'PER_PERSON_NIGHT'),
-    ('maasai-mara-nr',       'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_NIGHT'),
+    -- park                 tier            band      ccy   amount   source
+    ('amboseli-np',        'RESIDENT',     'ADULT', 'KES',  202500, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident adult'),
+    ('amboseli-np',        'RESIDENT',     'CHILD', 'KES',  105000, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident child'),
+    ('amboseli-np',        'RESIDENT',     'INFANT','KES',       0, 'Infants enter free'),
+    ('amboseli-np',        'NON_RESIDENT', 'ADULT', 'USD',    9000, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident adult'),
+    ('amboseli-np',        'NON_RESIDENT', 'CHILD', 'USD',    4500, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident child'),
+    ('amboseli-np',        'NON_RESIDENT', 'INFANT','USD',       0, 'Infants enter free'),
 
-    -- Amboseli
-    ('amboseli-np',          'RESIDENT',     'ADULT', 'KES',  100000, 'PER_PERSON_NIGHT'),
-    ('amboseli-np',          'RESIDENT',     'CHILD', 'KES',   50000, 'PER_PERSON_NIGHT'),
-    ('amboseli-np',          'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_NIGHT'),
-    ('amboseli-np',          'NON_RESIDENT', 'ADULT', 'USD',    6000, 'PER_PERSON_NIGHT'),
-    ('amboseli-np',          'NON_RESIDENT', 'CHILD', 'USD',    3000, 'PER_PERSON_NIGHT'),
-    ('amboseli-np',          'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_NIGHT'),
+    ('lake-nakuru-np',     'RESIDENT',     'ADULT', 'KES',  202500, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident adult'),
+    ('lake-nakuru-np',     'RESIDENT',     'CHILD', 'KES',  105000, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident child'),
+    ('lake-nakuru-np',     'RESIDENT',     'INFANT','KES',       0, 'Infants enter free'),
+    ('lake-nakuru-np',     'NON_RESIDENT', 'ADULT', 'USD',    9000, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident adult'),
+    ('lake-nakuru-np',     'NON_RESIDENT', 'CHILD', 'USD',    4500, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident child'),
+    ('lake-nakuru-np',     'NON_RESIDENT', 'INFANT','USD',       0, 'Infants enter free'),
 
-    -- Lake Nakuru
-    ('lake-nakuru-np',       'RESIDENT',     'ADULT', 'KES',  100000, 'PER_PERSON_NIGHT'),
-    ('lake-nakuru-np',       'RESIDENT',     'CHILD', 'KES',   50000, 'PER_PERSON_NIGHT'),
-    ('lake-nakuru-np',       'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_NIGHT'),
-    ('lake-nakuru-np',       'NON_RESIDENT', 'ADULT', 'USD',    6000, 'PER_PERSON_NIGHT'),
-    ('lake-nakuru-np',       'NON_RESIDENT', 'CHILD', 'USD',    3000, 'PER_PERSON_NIGHT'),
-    ('lake-nakuru-np',       'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_NIGHT'),
+    ('nairobi-np',         'RESIDENT',     'ADULT', 'KES',  135000, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident adult'),
+    ('nairobi-np',         'RESIDENT',     'CHILD', 'KES',   67500, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident child'),
+    ('nairobi-np',         'RESIDENT',     'INFANT','KES',       0, 'Infants enter free'),
+    ('nairobi-np',         'NON_RESIDENT', 'ADULT', 'USD',    8000, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident adult'),
+    ('nairobi-np',         'NON_RESIDENT', 'CHILD', 'USD',    4000, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident child'),
+    ('nairobi-np',         'NON_RESIDENT', 'INFANT','USD',       0, 'Infants enter free'),
 
-    -- Hell's Gate (day-use park)
-    ('hells-gate-np',        'RESIDENT',     'ADULT', 'KES',   50000, 'PER_PERSON_DAY'),
-    ('hells-gate-np',        'RESIDENT',     'CHILD', 'KES',   25000, 'PER_PERSON_DAY'),
-    ('hells-gate-np',        'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_DAY'),
-    ('hells-gate-np',        'NON_RESIDENT', 'ADULT', 'USD',    3000, 'PER_PERSON_DAY'),
-    ('hells-gate-np',        'NON_RESIDENT', 'CHILD', 'USD',    1500, 'PER_PERSON_DAY'),
-    ('hells-gate-np',        'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_DAY'),
+    ('mount-kenya-np',     'RESIDENT',     'ADULT', 'KES',  110000, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident adult'),
+    ('mount-kenya-np',     'RESIDENT',     'CHILD', 'KES',   55000, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident child'),
+    ('mount-kenya-np',     'RESIDENT',     'INFANT','KES',       0, 'Infants enter free'),
+    ('mount-kenya-np',     'NON_RESIDENT', 'ADULT', 'USD',    7000, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident adult'),
+    ('mount-kenya-np',     'NON_RESIDENT', 'CHILD', 'USD',    3500, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident child'),
+    ('mount-kenya-np',     'NON_RESIDENT', 'INFANT','USD',       0, 'Infants enter free'),
 
-    -- Samburu
-    ('samburu-nr',           'RESIDENT',     'ADULT', 'KES',  130000, 'PER_PERSON_NIGHT'),
-    ('samburu-nr',           'RESIDENT',     'CHILD', 'KES',   65000, 'PER_PERSON_NIGHT'),
-    ('samburu-nr',           'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_NIGHT'),
-    ('samburu-nr',           'NON_RESIDENT', 'ADULT', 'USD',    7000, 'PER_PERSON_NIGHT'),
-    ('samburu-nr',           'NON_RESIDENT', 'CHILD', 'USD',    3500, 'PER_PERSON_NIGHT'),
-    ('samburu-nr',           'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_NIGHT'),
+    ('hells-gate-np',      'RESIDENT',     'ADULT', 'KES',   67500, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident adult'),
+    ('hells-gate-np',      'RESIDENT',     'CHILD', 'KES',   35000, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident child'),
+    ('hells-gate-np',      'RESIDENT',     'INFANT','KES',       0, 'Infants enter free'),
+    ('hells-gate-np',      'NON_RESIDENT', 'ADULT', 'USD',    5000, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident adult'),
+    ('hells-gate-np',      'NON_RESIDENT', 'CHILD', 'USD',    2500, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident child'),
+    ('hells-gate-np',      'NON_RESIDENT', 'INFANT','USD',       0, 'Infants enter free'),
 
-    -- Mount Kenya
-    ('mount-kenya-np',       'RESIDENT',     'ADULT', 'KES',   80000, 'PER_PERSON_NIGHT'),
-    ('mount-kenya-np',       'RESIDENT',     'CHILD', 'KES',   40000, 'PER_PERSON_NIGHT'),
-    ('mount-kenya-np',       'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_NIGHT'),
-    ('mount-kenya-np',       'NON_RESIDENT', 'ADULT', 'USD',    5200, 'PER_PERSON_NIGHT'),
-    ('mount-kenya-np',       'NON_RESIDENT', 'CHILD', 'USD',    2600, 'PER_PERSON_NIGHT'),
-    ('mount-kenya-np',       'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_NIGHT'),
+    ('kisite-mpunguti',    'RESIDENT',     'ADULT', 'KES',   67500, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident adult'),
+    ('kisite-mpunguti',    'RESIDENT',     'CHILD', 'KES',   35000, 'KWS conservation fee card, in force 1 Oct 2025 — Kenya resident child'),
+    ('kisite-mpunguti',    'RESIDENT',     'INFANT','KES',       0, 'Infants enter free'),
+    ('kisite-mpunguti',    'NON_RESIDENT', 'ADULT', 'USD',    2500, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident adult'),
+    ('kisite-mpunguti',    'NON_RESIDENT', 'CHILD', 'USD',    1500, 'KWS conservation fee card, in force 1 Oct 2025 — non-resident child'),
+    ('kisite-mpunguti',    'NON_RESIDENT', 'INFANT','USD',       0, 'Infants enter free'),
 
-    -- Laikipia private conservancy (billed by the conservancy, per night)
-    ('laikipia-conservancy','RESIDENT',      'ADULT', 'KES',  250000, 'PER_PERSON_NIGHT'),
-    ('laikipia-conservancy','RESIDENT',      'CHILD', 'KES',  125000, 'PER_PERSON_NIGHT'),
-    ('laikipia-conservancy','RESIDENT',      'INFANT','KES',       0, 'PER_PERSON_NIGHT'),
-    ('laikipia-conservancy','NON_RESIDENT',  'ADULT', 'USD',   12000, 'PER_PERSON_NIGHT'),
-    ('laikipia-conservancy','NON_RESIDENT',  'CHILD', 'USD',    6000, 'PER_PERSON_NIGHT'),
-    ('laikipia-conservancy','NON_RESIDENT',  'INFANT','USD',       0, 'PER_PERSON_NIGHT'),
+    ('samburu-nr',         'RESIDENT',     'ADULT', 'KES',  160000, 'Samburu County Finance Act — East African resident adult'),
+    ('samburu-nr',         'RESIDENT',     'CHILD', 'KES',   80000, 'Samburu County Finance Act — East African resident child'),
+    ('samburu-nr',         'RESIDENT',     'INFANT','KES',       0, 'Infants enter free'),
+    ('samburu-nr',         'NON_RESIDENT', 'ADULT', 'USD',    8500, 'Samburu County Finance Act — non-resident adult'),
+    ('samburu-nr',         'NON_RESIDENT', 'CHILD', 'USD',    5000, 'Samburu County Finance Act — non-resident child'),
+    ('samburu-nr',         'NON_RESIDENT', 'INFANT','USD',       0, 'Infants enter free'),
 
-    -- Nairobi National Park
-    ('nairobi-np',           'RESIDENT',     'ADULT', 'KES',  100000, 'PER_PERSON_DAY'),
-    ('nairobi-np',           'RESIDENT',     'CHILD', 'KES',   50000, 'PER_PERSON_DAY'),
-    ('nairobi-np',           'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_DAY'),
-    ('nairobi-np',           'NON_RESIDENT', 'ADULT', 'USD',    4300, 'PER_PERSON_DAY'),
-    ('nairobi-np',           'NON_RESIDENT', 'CHILD', 'USD',    2150, 'PER_PERSON_DAY'),
-    ('nairobi-np',           'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_DAY'),
-
-    -- Kisite-Mpunguti marine park (day trip from Diani)
-    ('kisite-mpunguti',      'RESIDENT',     'ADULT', 'KES',   50000, 'PER_PERSON_DAY'),
-    ('kisite-mpunguti',      'RESIDENT',     'CHILD', 'KES',   25000, 'PER_PERSON_DAY'),
-    ('kisite-mpunguti',      'RESIDENT',     'INFANT','KES',       0, 'PER_PERSON_DAY'),
-    ('kisite-mpunguti',      'NON_RESIDENT', 'ADULT', 'USD',    2000, 'PER_PERSON_DAY'),
-    ('kisite-mpunguti',      'NON_RESIDENT', 'CHILD', 'USD',    1000, 'PER_PERSON_DAY'),
-    ('kisite-mpunguti',      'NON_RESIDENT', 'INFANT','USD',       0, 'PER_PERSON_DAY')
-) AS v(park, tier, band, ccy, amount, basis)
+    ('laikipia-conservancy','RESIDENT',    'ADULT', 'KES',  350000, 'Ol Pejeta Conservancy 2026 tariff — East African resident adult'),
+    ('laikipia-conservancy','RESIDENT',    'CHILD', 'KES',  175000, 'Ol Pejeta Conservancy 2026 tariff — East African resident child'),
+    ('laikipia-conservancy','RESIDENT',    'INFANT','KES',       0, 'Infants enter free'),
+    ('laikipia-conservancy','NON_RESIDENT','ADULT', 'USD',   11000, 'Ol Pejeta Conservancy 2026 tariff — non-resident adult'),
+    ('laikipia-conservancy','NON_RESIDENT','CHILD', 'USD',    5500, 'Ol Pejeta Conservancy 2026 tariff — non-resident child'),
+    ('laikipia-conservancy','NON_RESIDENT','INFANT','USD',       0, 'Infants enter free')
+) AS v(park, tier, band, ccy, amount, source)
   ON v.park = p.slug;
+
+--  2027 for the eight non-Mara parks: the 2026 amounts carried forward, and
+--  the rows run to 2 January 2028 so the New Year nights still quote.
+INSERT INTO park_fee (
+    park_id, residency_tier, age_band, currency, amount_minor, basis,
+    effective_from, effective_to, source_ref
+)
+SELECT park_id, residency_tier, age_band, currency, amount_minor, basis,
+       DATE '2027-01-01', DATE '2028-01-02',
+       source_ref || ' — 2027: 2026 tariff carried forward'
+  FROM park_fee
+ WHERE effective_from = DATE '2026-01-01'
+   AND park_id <> (SELECT id FROM park WHERE slug = 'maasai-mara-nr');
+
+--  Masai Mara, 2026: Narok County charges two seasons. Per person per day, on
+--  a 06:00-18:00 ticket. Children 8 and under enter free.
+INSERT INTO park_fee (
+    park_id, residency_tier, age_band, currency, amount_minor, basis,
+    effective_from, effective_to, source_ref
+)
+SELECT p.id,
+       v.tier::residency_tier,
+       v.band::age_band,
+       v.ccy,
+       v.amount::bigint,
+       'PER_PERSON_DAY',
+       v.valid_from,
+       v.valid_to,
+       'Narok County Finance Act 2023 (in force 1 Jan 2024), 2026 schedule — '
+       || 'per person per day, 06:00-18:00 ticket, two seasons'
+  FROM park p
+  CROSS JOIN (VALUES
+    -- tier           band      ccy   amount   from                 to
+    ('NON_RESIDENT', 'ADULT',  'USD',  10000, DATE '2026-01-01', DATE '2026-06-30'),
+    ('NON_RESIDENT', 'ADULT',  'USD',  20000, DATE '2026-07-01', DATE '2026-12-31'),
+    ('NON_RESIDENT', 'CHILD',  'USD',   5000, DATE '2026-01-01', DATE '2026-06-30'),
+    ('NON_RESIDENT', 'CHILD',  'USD',   5000, DATE '2026-07-01', DATE '2026-12-31'),
+    ('NON_RESIDENT', 'INFANT', 'USD',      0, DATE '2026-01-01', DATE '2026-06-30'),
+    ('NON_RESIDENT', 'INFANT', 'USD',      0, DATE '2026-07-01', DATE '2026-12-31'),
+    ('RESIDENT',     'ADULT',  'KES', 250000, DATE '2026-01-01', DATE '2026-06-30'),
+    ('RESIDENT',     'ADULT',  'KES', 500000, DATE '2026-07-01', DATE '2026-12-31'),
+    ('RESIDENT',     'CHILD',  'KES', 100000, DATE '2026-01-01', DATE '2026-06-30'),
+    ('RESIDENT',     'CHILD',  'KES', 200000, DATE '2026-07-01', DATE '2026-12-31'),
+    ('RESIDENT',     'INFANT', 'KES',      0, DATE '2026-01-01', DATE '2026-06-30'),
+    ('RESIDENT',     'INFANT', 'KES',      0, DATE '2026-07-01', DATE '2026-12-31')
+  ) AS v(tier, band, ccy, amount, valid_from, valid_to)
+ WHERE p.slug = 'maasai-mara-nr';
+
+--  Masai Mara, 2027: no new Act published, so the same two seasons apply.
+INSERT INTO park_fee (
+    park_id, residency_tier, age_band, currency, amount_minor, basis,
+    effective_from, effective_to, source_ref
+)
+SELECT p.id,
+       v.tier::residency_tier,
+       v.band::age_band,
+       v.ccy,
+       v.amount::bigint,
+       'PER_PERSON_DAY',
+       v.valid_from,
+       v.valid_to,
+       'Narok County Finance Act 2023 carried into 2027 — no new Act published '
+       || 'as at 9 Dec 2026'
+  FROM park p
+  CROSS JOIN (VALUES
+    ('NON_RESIDENT', 'ADULT',  'USD',  10000, DATE '2027-01-01', DATE '2027-06-30'),
+    ('NON_RESIDENT', 'ADULT',  'USD',  20000, DATE '2027-07-01', DATE '2027-12-31'),
+    ('NON_RESIDENT', 'CHILD',  'USD',   5000, DATE '2027-01-01', DATE '2027-06-30'),
+    ('NON_RESIDENT', 'CHILD',  'USD',   5000, DATE '2027-07-01', DATE '2027-12-31'),
+    ('NON_RESIDENT', 'INFANT', 'USD',      0, DATE '2027-01-01', DATE '2027-06-30'),
+    ('NON_RESIDENT', 'INFANT', 'USD',      0, DATE '2027-07-01', DATE '2027-12-31'),
+    ('RESIDENT',     'ADULT',  'KES', 250000, DATE '2027-01-01', DATE '2027-06-30'),
+    ('RESIDENT',     'ADULT',  'KES', 500000, DATE '2027-07-01', DATE '2027-12-31'),
+    ('RESIDENT',     'CHILD',  'KES', 100000, DATE '2027-01-01', DATE '2027-06-30'),
+    ('RESIDENT',     'CHILD',  'KES', 200000, DATE '2027-07-01', DATE '2027-12-31'),
+    ('RESIDENT',     'INFANT', 'KES',      0, DATE '2027-01-01', DATE '2027-06-30'),
+    ('RESIDENT',     'INFANT', 'KES',      0, DATE '2027-07-01', DATE '2027-12-31')
+  ) AS v(tier, band, ccy, amount, valid_from, valid_to)
+ WHERE p.slug = 'maasai-mara-nr';
 
 COMMIT;
 
@@ -1217,7 +1299,7 @@ COMMIT;
 --  SELECT count(*) AS destinations FROM destination;                    -- 9
 --  SELECT count(*) AS parks        FROM park;                           -- 9
 --  SELECT count(*) AS seasons      FROM season;                         -- 13
---  SELECT count(*) AS park_fees    FROM park_fee;                       -- 54
+--  SELECT count(*) AS park_fees    FROM park_fee;                       -- 120
 --
 --  -- No gaps or overlaps in any calendar:
 --  SELECT c.code,
