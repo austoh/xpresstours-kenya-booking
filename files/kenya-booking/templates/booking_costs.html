@@ -32,6 +32,9 @@
 
     <div class="card form">
       <h2 class="h3">Owed on this booking</h2>
+      {% if not costs and not stays %}
+      <p class="muted">Nothing recorded yet for this booking.</p>
+      {% endif %}
       {% if costs %}
       <table class="admin-table narrow cost-table">
         <thead><tr><th>Operator</th><th>What</th><th>Amounts</th><th>Status</th><th>Invoice</th></tr></thead>
@@ -99,13 +102,72 @@
         </tbody>
       </table>
       <p class="muted">
-        Owed on {{ totals.count }} line{{ '' if totals.count == 1 else 's' }}:
+        Owed on {{ totals.count }} operator line{{ '' if totals.count == 1 else 's' }}:
         <strong>{{ money(totals.net, totals.currency) }}</strong> net, from
         {{ money(totals.gross, totals.currency) }} charged.
         Voided lines are not owed.
       </p>
-      {% else %}
-      <p class="muted">Nothing recorded yet for this booking.</p>
+      {% endif %}
+
+      {% if stays %}
+      <h2 class="h3">Hotel stays</h2>
+      <table class="admin-table narrow cost-table">
+        <thead><tr><th>Hotel</th><th>Stay</th><th>Amounts</th><th>Status</th><th>Invoice</th></tr></thead>
+        <tbody>
+          {% for stay in stays %}
+          <tr>
+            <td>
+              <strong>{{ stay.hotel_name }}</strong><br>
+              <small class="muted">{{ stay.hotel_email or 'no email' }}</small>
+            </td>
+            <td>
+              {% if stay.check_in %}
+                {{ stay.check_in.strftime('%d %b %Y') }} → {{ stay.check_out.strftime('%d %b %Y') if stay.check_out else '—' }}<br>
+                <small class="muted">
+                  {{ (stay.check_out - stay.check_in).days if stay.check_out else 1 }} night{{ '' if stay.check_out and (stay.check_out - stay.check_in).days == 1 else 's' }}
+                  {% if stay.guest_name %} · {{ stay.guest_name }}{% endif %}
+                </small>
+              {% else %}
+                <span class="muted">dates not set</span>
+              {% endif %}
+            </td>
+            <td>
+              <div class="cost-amounts">
+                <strong>{{ money(stay.net_minor, stay.currency) }} net</strong>
+                <small class="muted">charged {{ money(stay.gross_minor, stay.currency) }}</small>
+                {% if stay.commission_minor %}<small class="muted">commission {{ money(stay.commission_minor, stay.currency) }} ({{ '%.1f'|format((stay.commission_pct or 0) * 100) }}%)</small>{% endif %}
+              </div>
+            </td>
+            <td>{{ stay.status }}</td>
+            <td>
+              {% if stay.invoice_id %}
+                <a href="{{ url_for('admin_hotel_invoice_pdf', hotel_id=stay.hotel_id, invoice_id=stay.invoice_id, key=key) }}">{{ stay.invoice_number }}</a>
+                <br><small class="muted">{{ 'sent ' + stay.emailed_at.strftime('%d %b') if stay.emailed_at else (stay.email_error or 'not sent') }}</small>
+              {% else %}
+                <span class="muted">from the hotel's page</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      <p class="muted">
+        Owed on {{ stay_totals.count }} hotel stay{{ '' if stay_totals.count == 1 else 's' }}:
+        <strong>{{ money(stay_totals.net, stay_totals.currency) }}</strong> net, from
+        {{ money(stay_totals.gross, stay_totals.currency) }} charged.
+        Voided stays are not owed.
+      </p>
+      {% endif %}
+
+      {% if combined %}
+      <p><strong>Altogether on this booking: {{ money(combined.net, combined.currency) }} net</strong>
+        ({{ totals.count }} operator line{{ '' if totals.count == 1 else 's' }} and
+        {{ stay_totals.count }} hotel stay{{ '' if stay_totals.count == 1 else 's' }}).</p>
+      {% elif costs and stays %}
+      <p class="fineprint">
+        The operator lines and the hotel stays are in different currencies, so they are
+        totalled separately above.
+      </p>
       {% endif %}
     </div>
 

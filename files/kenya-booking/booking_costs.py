@@ -141,6 +141,65 @@ def for_booking(db, reference: str) -> list[dict]:
     )
 
 
+def hotel_stays(db, reference: str) -> list[dict]:
+    """The hotel stays on one booking, with the hotel and any invoice.
+
+    A stay is owed to a hotel, not to a flight desk, but the booking owes it all
+    the same. Reading it here lets the "what we owe" page show one booking's
+    whole cost instead of only the operator lines on it.
+    """
+    return (
+        db.execute(
+            """
+            SELECT s.id::text AS stay_id, s.hotel_id::text AS hotel_id, s.reference,
+                   s.check_in, s.check_out, s.gross_minor, s.currency,
+                   s.commission_pct, s.commission_minor, s.net_minor, s.status,
+                   h.name AS hotel_name, h.contact_email AS hotel_email,
+                   i.id::text AS invoice_id, i.number AS invoice_number,
+                   i.emailed_at, i.email_error
+              FROM hotel_stay s
+              JOIN hotel_partner h ON h.id = s.hotel_id
+              LEFT JOIN supplier_invoice i ON i.stay_id = s.id
+             WHERE s.reference = ?
+             ORDER BY s.check_in NULLS LAST, s.created_at
+            """,
+            (reference,),
+        ).fetchall()
+        or []
+    )
+
+
+def stays_total(stays) -> dict:
+    """What the unpaid hotel stays add up to, in the same shape as totals()."""
+    live = [row for row in stays if row["status"] == "due"]
+    return {
+        "count": len(live),
+        "gross": sum(row["gross_minor"] or 0 for row in live),
+        "commission": sum(row["commission_minor"] or 0 for row in live),
+        "net": sum(row["net_minor"] or 0 for row in live),
+        "currency": (live[0]["currency"] if live else "KES"),
+        "nights": sum(
+            max((row["check_out"] - row["check_in"]).days, 1)
+            for row in live
+            if row["check_in"] and row["check_out"]
+        ),
+    }
+
+
+def combined_total(cost_totals, stay_totals):
+    """Both ledgers in one figure, or None when they are in different money."""
+    if not cost_totals["count"] or not stay_totals["count"]:
+        return None
+    if cost_totals["currency"] != stay_totals["currency"]:
+        return None
+    return {
+        "count": cost_totals["count"] + stay_totals["count"],
+        "gross": cost_totals["gross"] + stay_totals["gross"],
+        "net": cost_totals["net"] + stay_totals["net"],
+        "currency": cost_totals["currency"],
+    }
+
+
 def due(db, limit: int = 50) -> list[dict]:
     return (
         db.execute(
