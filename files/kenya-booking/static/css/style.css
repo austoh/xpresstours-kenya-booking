@@ -17,6 +17,15 @@
   --shadow-soft: 0 1px 2px rgba(22, 33, 28, 0.04), 0 10px 24px rgba(22, 33, 28, 0.06);
   --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* Motion. Two curves only: --ease-soft starts quickly and settles slowly, so
+     a card lifts or a photo grows without a snap; --ease-fade is the gentler
+     curve for things that only appear. --dur-* keeps every animation on the
+     same clock, the way a hotel site paces a hover or a fade. */
+  --ease-soft: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-fade: cubic-bezier(0.07, 0, 0.03, 1);
+  --dur-fast: 0.28s;
+  --dur-mid: 0.45s;
+  --dur-slow: 0.7s;
 }
 
 * { box-sizing: border-box; }
@@ -83,6 +92,16 @@ code { background: var(--sand); padding: 0.1em 0.4em; border-radius: 5px; font-s
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.6),
     0 10px 30px -18px rgba(22, 33, 28, 0.35);
+  transition: box-shadow var(--dur-mid) var(--ease-soft),
+              border-color var(--dur-mid) var(--ease-soft);
+}
+/* After a short scroll the bar settles a little heavier, so it reads as a pane
+   floating over the page rather than a line drawn on it. */
+.site-header.is-scrolled {
+  border-bottom-color: rgba(227, 217, 201, 0.9);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.7),
+    0 16px 40px -20px rgba(22, 33, 28, 0.45);
 }
 /* Without the blur the page would show through behind the links, so a browser
    that cannot do it gets the plain bar back. */
@@ -146,7 +165,8 @@ code { background: var(--sand); padding: 0.1em 0.4em; border-radius: 5px; font-s
   font-weight: 600; font-size: 0.93rem;
   letter-spacing: 0.01em;
   cursor: pointer;
-  transition: background 0.16s ease, transform 0.16s ease, box-shadow 0.16s ease;
+  transition: background var(--dur-fast) var(--ease-soft), transform var(--dur-fast) var(--ease-soft),
+              box-shadow var(--dur-mid) var(--ease-soft), border-color var(--dur-fast) var(--ease-soft);
   text-align: center;
 }
 .btn:hover {
@@ -160,6 +180,29 @@ code { background: var(--sand); padding: 0.1em 0.4em; border-radius: 5px; font-s
   background: transparent; color: var(--ink); border-color: rgba(22, 33, 28, 0.3);
 }
 .btn-ghost:hover { background: rgba(22, 33, 28, 0.06); color: var(--ink); box-shadow: none; }
+/* The quiet second choice on the photo hero. Dark text on a dark photo made it
+   almost disappear, so the hero labels it in white on a thin white edge, with a
+   faint wash behind it to hold the words against bright sand or sky. It stays
+   plainly second to the orange button: no fill, no lift, a lighter weight. */
+.btn-hero-quiet {
+  background: rgba(12, 24, 19, 0.32);
+  color: #fff;
+  border-color: rgba(255, 255, 255, 0.75);
+  -webkit-backdrop-filter: blur(6px) saturate(1.1);
+  backdrop-filter: blur(6px) saturate(1.1);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: none;
+}
+.btn-hero-quiet:hover, .btn-hero-quiet:focus-visible {
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  border-color: #fff;
+  transform: none;
+  box-shadow: none;
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .btn-hero-quiet { background: rgba(12, 24, 19, 0.5); }
+}
 .btn-light { background: #fff; color: var(--green); border-color: #fff; }
 .btn-light:hover { background: var(--gold); border-color: var(--gold); color: var(--ink); }
 .link { font-weight: 600; font-size: 0.9rem; }
@@ -347,13 +390,16 @@ legend {
   border-radius: var(--radius);
   overflow: hidden;
   box-shadow: var(--shadow-soft);
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform var(--dur-mid) var(--ease-soft), box-shadow var(--dur-mid) var(--ease-soft);
   display: flex; flex-direction: column;
 }
-.card:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
+.card:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
 .card-media { position: relative; display: block; overflow: hidden; }
-.card-media img { height: 175px; width: 100%; object-fit: cover; transition: transform 0.4s ease; }
-.card:hover .card-media img { transform: scale(1.04); }
+.card-media img {
+  height: 175px; width: 100%; object-fit: cover;
+  transition: transform var(--dur-slow) var(--ease-soft), filter var(--dur-mid) var(--ease-soft);
+}
+.card:hover .card-media img { transform: scale(1.05); filter: brightness(1.03); }
 .badge {
   position: absolute; top: 0.7rem; left: 0.7rem;
   background: var(--gold); color: var(--ink);
@@ -699,7 +745,7 @@ legend {
     overflow-y: auto;
     overscroll-behavior: contain;
     transform-origin: top center;
-    animation: nav-panel-in 0.18s ease-out;
+    animation: nav-panel-in 0.32s var(--ease-soft);
   }
   .nav.open { display: flex; }
   .nav a {
@@ -755,6 +801,8 @@ legend {
 
 @media print {
   .site-header, .site-footer, .btn, .booking-box a.btn { display: none !important; }
+  /* Paper has no scroll, so nothing may wait to fade in. */
+  .reveal { opacity: 1 !important; transform: none !important; }
   body { background: #fff; }
   .page-head { background: #fff; color: var(--ink); }
   .page-head h1, .page-head .lede { color: var(--ink); }
@@ -1206,7 +1254,7 @@ legend {
   width: 100%;
   height: 260px;
   object-fit: cover;
-  transition: transform 0.45s ease, filter 0.3s ease;
+  transition: transform var(--dur-slow) var(--ease-soft), filter var(--dur-mid) var(--ease-soft);
 }
 .gallery-item:first-child .gallery-btn img { height: 260px; }
 .gallery-btn:hover img { transform: scale(1.03); filter: brightness(1.02); }
@@ -1322,7 +1370,8 @@ legend {
   color: var(--ink); background: var(--white);
   border: 1px solid var(--line); border-radius: 999px;
   padding: 0.5rem 1rem; cursor: pointer;
-  transition: background 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  transition: background var(--dur-fast) var(--ease-soft), border-color var(--dur-fast) var(--ease-soft),
+              color var(--dur-fast) var(--ease-soft), transform var(--dur-fast) var(--ease-soft);
 }
 .chip:hover { border-color: var(--ink); }
 .chip.is-on { background: var(--ink); border-color: var(--ink); color: var(--white); }
@@ -1338,9 +1387,9 @@ legend {
   background: var(--white); border: 1px solid var(--line);
   border-radius: var(--radius); padding: 0.6rem;
   box-shadow: var(--shadow-soft); color: inherit; text-decoration: none;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
+  transition: transform var(--dur-mid) var(--ease-soft), box-shadow var(--dur-mid) var(--ease-soft);
 }
-.escape:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+.escape:hover { transform: translateY(-3px); box-shadow: var(--shadow); }
 .escape img {
   width: 92px; height: 92px; flex: none;
   object-fit: cover; border-radius: calc(var(--radius) - 5px);
@@ -1558,3 +1607,45 @@ legend {
 .live-panel .fare-row:hover { background: #eef8f1; }
 .live-panel .fare-row:has(input:checked) { background: #e2f2e8; box-shadow: inset 3px 0 0 #2c7a4b; }
 .live-panel .ticket-eyebrow { color: #1f6b45; }
+
+/* ------------------------------------------------------------- motion */
+/* Everything here paces the page the way a hotel site does: a block arrives
+   after a short pause instead of all at once, and nothing travels far. The
+   script at the foot of the page adds .reveal and then .is-in; without it the
+   page is simply still. */
+.reveal {
+  opacity: 0;
+  transform: translateY(14px);
+  transition: opacity var(--dur-slow) var(--ease-fade),
+              transform 0.9s var(--ease-soft);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+.reveal.is-in { opacity: 1; transform: none; }
+
+/* Desktop links underline from the left on hover instead of switching colour. */
+@media (min-width: 901px) {
+  .nav a {
+    background-image: linear-gradient(currentColor, currentColor);
+    background-repeat: no-repeat;
+    background-position: 0 100%;
+    background-size: 0% 1px;
+    transition: color var(--dur-fast) var(--ease-soft),
+                background-size var(--dur-mid) var(--ease-soft);
+  }
+  .nav a:hover { background-size: 100% 1px; }
+}
+
+/* The photo viewer opens with the same soft ease as everything else. */
+.lightbox[open] { animation: lightbox-in 0.35s var(--ease-soft); }
+@keyframes lightbox-in {
+  from { opacity: 0; transform: translateY(10px) scale(0.985); }
+  to { opacity: 1; transform: none; }
+}
+
+/* A visitor who asks for less motion gets a still page. */
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; transition: none; }
+  .lightbox[open] { animation: none; }
+  .card, .card-media img, .escape, .gallery-btn img, .btn, .chip { transition: none; }
+}

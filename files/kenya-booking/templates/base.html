@@ -122,6 +122,62 @@
   </script>
 
   <script>
+    // Motion, at the pace a hotel site keeps: a block fades up once, the first
+    // time it comes into view, and the header settles after a short scroll. With
+    // no JavaScript, or with "reduce motion" asked for, everything sits still.
+    (function () {
+      var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      var header = document.querySelector('.site-header');
+      if (header) {
+        var ticking = false;
+        var settle = function () {
+          header.classList.toggle('is-scrolled', window.scrollY > 8);
+          ticking = false;
+        };
+        window.addEventListener('scroll', function () {
+          if (ticking) return;
+          ticking = true;
+          window.requestAnimationFrame(settle);
+        }, { passive: true });
+        settle();
+      }
+
+      if (reduced || !('IntersectionObserver' in window)) return;
+
+      // The blocks that carry the page: headings, cards, steps, photos. Sticky
+      // boxes are left alone so they never fight their own position.
+      var selector = [
+        '.section-head', '.cards > .card', '.steps > .step', '.why > .why-item',
+        '.services > .service', '.occasion-grid > .occasion', '.escape-grid > .escape',
+        '.gallery-item', '.stat-grid > *', '.two-col > *', '.band-grid > *',
+        '.detail-grid > *:not(.booking-box)', '.tick-list > li', '.hero-inner > *',
+        '.filters', '.cta-band .wrap > *'
+      ].join(', ');
+
+      var items = Array.prototype.slice.call(document.querySelectorAll(selector));
+      if (!items.length) return;
+
+      var observer = new IntersectionObserver(function (entries) {
+        entries.forEach(function (entry) {
+          if (!entry.isIntersecting) return;
+          entry.target.classList.add('is-in');
+          observer.unobserve(entry.target);
+        });
+      }, { rootMargin: '0px 0px -8% 0px', threshold: 0.05 });
+
+      items.forEach(function (el) {
+        // Blocks that share a parent arrive in turn, 70ms apart, so a row of
+        // cards reads left to right instead of arriving as one slab.
+        var index = el.parentNode ? Array.prototype.indexOf.call(el.parentNode.children, el) : 0;
+        el.style.setProperty('--reveal-delay', Math.min(index * 70, 280) + 'ms');
+        el.classList.add('reveal');
+        observer.observe(el);
+      });
+    })();
+  </script>
+
+  <script>
     // A hotel's tier and its percentage are one choice: the tier labels are the
     // percentage (Standard 12%, Premium placement 15%), so picking a tier moves
     // the number box to match instead of leaving the old figure sitting there.
