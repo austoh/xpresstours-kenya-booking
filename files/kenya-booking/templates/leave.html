@@ -111,8 +111,8 @@
     <p class="fineprint">
       Counted over the leave year {{ my_balance[0].year_from }} to {{ my_balance[0].year_to }}
       — twelve months from the start date on your contract, or January to December where no
-      start date is recorded. The allowance for each kind can be changed by the manager on this
-      page's settings, not per request.
+      start date is recorded. The manager sets the allowance for each kind in the box further
+      down this page. It is one figure for everybody, not agreed per request.
     </p>
 
     <details class="team-notes" open>
@@ -212,6 +212,46 @@
     {% endif %}
 
     {% if can_approve %}
+    <h2 class="h3">Allowances</h2>
+    <p class="muted">
+      How many days each kind of leave allows in one leave year. These figures apply to everybody,
+      and the balances on this page follow them the moment they are saved. Put 0 where there should
+      be no cap: the days are still recorded, they just do not run out.
+    </p>
+    <form method="post" action="{{ url_for('admin_leave') }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <input type="hidden" name="action" value="save-allowances">
+      <div class="table-wrap">
+        <table class="admin-table narrow">
+          <thead>
+            <tr><th>Kind of leave</th><th>Days a year</th><th>Counted in</th></tr>
+          </thead>
+          <tbody>
+            {% for row in allowances %}
+            <tr>
+              <td>
+                <strong>{{ row.label }}</strong><br>
+                <small>{{ row.note }}</small>
+              </td>
+              <td>
+                <input type="number" name="days_{{ row.code }}" value="{{ row.days_text }}"
+                       min="0" max="365" step="0.5" style="max-width: 6rem"
+                       aria-label="Days a year for {{ row.label }}">
+              </td>
+              <td><small>{% if row.working_days_only %}Working days{% else %}Calendar days{% endif %}</small></td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      <button class="btn btn-small" type="submit">Save the allowances</button>
+      <p class="fineprint">
+        Annual leave, sick leave and the two parental kinds have minimum figures in the Employment
+        Act, 2007. Check any lower figure with your advocate before you set it. Half days are
+        allowed — type 10.5.
+      </p>
+    </form>
+
     <h2 class="h3">Public holidays</h2>
     <p class="muted">
       The days that do not count against a request. The fixed national holidays are already in;

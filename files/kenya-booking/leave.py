@@ -58,6 +58,40 @@ def type_for(db, code: str):
     ).fetchone()
 
 
+def set_allowance(db, code: str, days) -> dict:
+    """Change how many days a kind of leave allows in one leave year.
+
+    The figures live in the database rather than in the code, because the
+    allowance is agreed with each member of staff. Zero means no cap: the days
+    are still recorded, but nothing is counted against a limit.
+    """
+    leave_type = type_for(db, (code or "").strip())
+    if leave_type is None:
+        raise ValueError("That kind of leave is not one the office keeps.")
+    label = leave_type["label"]
+    text = str(days if days is not None else "").strip().replace(",", ".")
+    if not text:
+        raise ValueError(f"Give {label} a number of days — 0 means no cap.")
+    try:
+        value = float(text)
+    except ValueError:
+        raise ValueError(
+            f"“{text}” is not a number of days. Use a figure like 21 or 10.5."
+        ) from None
+    if value < 0 or value > MAX_REQUEST_DAYS:
+        raise ValueError(
+            f"{label} has to be between 0 and {MAX_REQUEST_DAYS} days. "
+            "Use 0 for no cap."
+        )
+    value = round(value, 1)
+    row = db.execute(
+        "UPDATE leave_type SET days_per_year = ? WHERE code = ? "
+        "RETURNING code, label, days_per_year, working_days_only, paid, note",
+        (value, leave_type["code"]),
+    ).fetchone()
+    return row
+
+
 # ------------------------------------------------------------- public holidays
 
 
