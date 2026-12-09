@@ -1,0 +1,97 @@
+{% extends "base.html" %}
+{% block title %}Rate enquiries · XpressTours team{% endblock %}
+{% block content %}
+<style>
+  /* The letter is plain text on purpose: what is on screen is what is sent.
+     It must wrap, or the long lines run off the side of the page. */
+  .draft-body {
+    white-space: pre-wrap; word-break: break-word;
+    background: #f7f6f1; border: 1px solid var(--line); border-radius: 8px;
+    padding: 1rem 1.2rem; font-size: 0.88rem; line-height: 1.6;
+    max-height: 24rem; overflow-y: auto; margin: 0 0 1rem;
+  }
+</style>
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Suppliers</p>
+      <h1 class="h2">Rate enquiries</h1>
+      <p class="muted">
+        Four letters ready to send: one to Mara Serena for its net full-board rate and commission,
+        and one to each airline for the Wilson – Mara Serena fare. Reading and copying them is free.
+        Sending uses the same mail account the booking alerts use, so the reply lands in the office inbox.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">← Hotel, flight &amp; B&amp;B contacts</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_company', key=key) }}">Our company details</a>
+      </p>
+    </div>
+
+    {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    {% if gaps %}
+    <div class="alert alert-warn">
+      <strong>The letters cannot go out yet</strong>
+      <p>
+        These are missing: {{ gaps|join(', ') }}. Add the company details on
+        <a href="{{ url_for('admin_company', key=key) }}">Our company details</a>, then come back.
+        A supplier answers faster to a letter that shows a KRA PIN and a TRA licence.
+      </p>
+    </div>
+    {% endif %}
+
+    {% for draft in drafts %}
+    <div class="card form" style="margin-bottom:1.5rem">
+      <h2 class="h3" style="margin-top:0">{{ draft.title }}</h2>
+      <p class="muted">
+        <strong>To:</strong> {{ draft.to }}{% if draft.cc %}<br><strong>Copy:</strong> {{ draft.cc }}{% endif %}<br>
+        <strong>Subject:</strong> {{ draft.subject }}
+      </p>
+      {% if draft.note %}<p class="fineprint">{{ draft.note }}</p>{% endif %}
+
+      <pre id="body-{{ draft.key }}" class="draft-body">{{ draft.body }}</pre>
+
+      <p>
+        {% if can_send %}
+        <form class="inline-form" method="post" action="{{ url_for('admin_supplier_enquiries', key=key) }}">
+          <input type="hidden" name="draft" value="{{ draft.key }}">
+          <button class="btn btn-small" type="submit">Send this email</button>
+        </form>
+        {% endif %}
+        <button class="btn btn-small btn-ghost" type="button"
+                onclick="copyDraft('{{ draft.key }}', this)">Copy the text</button>
+      </p>
+      {% if not can_send %}
+      <p class="fineprint">Only managers, the accounts desk and the owner can send these letters.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+
+    <p class="fineprint">
+      The letter is sent under the name of the person signed in{% if signed_in_as %} ({{ signed_in_as }}){% endif %}.
+      Nothing is sent twice by accident: each button sends one email, to the address printed above.
+    </p>
+  </div>
+</section>
+
+<script>
+  function copyDraft(key, button) {
+    const text = document.getElementById('body-' + key).innerText;
+    const done = () => { const old = button.textContent; button.textContent = 'Copied'; setTimeout(() => { button.textContent = old; }, 2000); };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => fallback(text, done));
+    } else {
+      fallback(text, done);
+    }
+  }
+  function fallback(text, done) {
+    const area = document.createElement('textarea');
+    area.value = text;
+    document.body.appendChild(area);
+    area.select();
+    try { document.execCommand('copy'); done(); } catch (e) {}
+    document.body.removeChild(area);
+  }
+</script>
+{% endblock %}
