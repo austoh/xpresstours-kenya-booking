@@ -1059,6 +1059,23 @@ legend {
 .supplier-form select,
 .supplier-form textarea { font-size: 0.82rem; padding: 0.4rem 0.55rem; min-height: 0; }
 .supplier-form textarea { min-height: 3.2rem; }
+/* The guest-page switch reads as one line: the box, then the words. */
+.supplier-form label.check-line {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  text-transform: none;
+  letter-spacing: 0.01em;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: #3d4a44;
+  cursor: pointer;
+}
+.supplier-form label.check-line input[type="checkbox"] {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+}
 
 /* Visits hang off a contact: closed they are a count, and open they are a
    full-width row beneath the contact, so the history and the form for the next

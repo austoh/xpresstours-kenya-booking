@@ -46,7 +46,9 @@ import agreement_docs
 import agreement_pdf
 import leave
 import audit
+import countries
 import backup
+import bnbs
 import booking
 import briefings
 import hotel_portal
@@ -2855,6 +2857,10 @@ def inject_globals():
         "room_types": ROOM_TYPES,
         "cabins": CABINS,
         "ticket_places": ticket_desk.county_groups(),
+        # Every country, so "where are you travelling from" is a list rather
+        # than a box each guest spells their own way.
+        "countries": countries.COUNTRIES,
+        "country_names": countries.NAMES,
     }
 
 
@@ -5187,6 +5193,26 @@ def hotel_stays():
     return render_template("stays.html", offers=offers, money=hotel_portal.money)
 
 
+@app.route("/stays/bnbs")
+def bnb_stays():
+    """Bed and breakfasts and short stays, with the rate each one publishes.
+
+    The list is read from the contacts table, so a B&B added on the team page
+    shows here without a code change; without a database it falls back to the
+    list in bnbs.py rather than showing an empty page.
+    """
+    db = None
+    try:
+        db = get_db()
+    except site_db.StoreUnavailable:
+        db = None
+    return render_template(
+        "bnbs.html",
+        groups=bnbs.grouped(db),
+        checked=bnbs.CHECKED,
+    )
+
+
 @app.route("/admin/hotels", methods=["GET", "POST"])
 def admin_hotels():
     """The hotel list, and where a new hotel account is created."""
@@ -6646,6 +6672,9 @@ def admin_suppliers():
     try:
         db = get_db()
         suppliers.seed(db)
+        # A B&B found for the guest page has to be on this list before anybody
+        # can ring it or chase it, so the two are kept in step here.
+        bnbs.sync(db)
         db.commit()
     except site_db.StoreUnavailable:
         db = None
@@ -6674,7 +6703,9 @@ def admin_suppliers():
                     "Visit logged. Its follow-up now sits on that contact."
                 )
             elif action == "add":
-                suppliers.add(db, **fields)
+                new_contact = suppliers.add(db, **fields)
+                if "bnb_area" in request.form:
+                    bnbs.save_details(db, new_contact["id"], request.form)
                 saved_name = f"{fields['name'].strip()} is on the list."
             else:
                 saved = suppliers.save(
@@ -6684,6 +6715,8 @@ def admin_suppliers():
                     raise ValueError(
                         "That contact has gone from the list — reload and try again."
                     )
+                if "bnb_area" in request.form:
+                    bnbs.save_details(db, saved["id"], request.form)
                 saved_name = (
                     f"{saved['name']} is updated. The next person who opens "
                     "this page sees the new details."
@@ -6709,8 +6742,10 @@ def admin_suppliers():
         # whole list's, not just whatever the search box happens to be showing.
         everyone = suppliers.listing(db)
         visits = suppliers.visits_for(db, [row["id"] for row in everyone])
+        guests = bnbs.details_for(db, [row["id"] for row in everyone])
         for row in everyone:
             row["visits"] = visits.get(row["id"], [])
+            row["bnb"] = guests.get(row["id"], {})
             row["due_count"] = sum(
                 1 for visit in row["visits"] if visit["due_this_week"]
             )
@@ -6740,6 +6775,7 @@ def admin_suppliers():
         today=date.today().isoformat(),
         checked=suppliers.CHECKED,
         areas=suppliers.AREAS,
+        bnb_areas=bnbs.AREAS,
         editable=db is not None,
         can_edit=can("bookings.update"),
         error=error,

@@ -667,6 +667,19 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
 -- The commission agreed with a contact, written down when somebody visits or
 -- when they sign up, so the partner documents can carry the real figure.
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS commission_pct numeric(5,1);
+-- A B&B can also go on the guest page, and the desk adds one from this page
+-- rather than from a code change: these columns carry the words and the figure
+-- the guest sees, beside the phone number the desk rings.
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_area text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_place text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_blurb text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_rate text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_covers text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_listed boolean NOT NULL DEFAULT false;
+-- The figure on their page as a number, so our price can be worked out from it:
+-- their rate plus the commission on this contact (supplier.commission_pct).
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_amount numeric(12,2);
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_currency text NOT NULL DEFAULT 'KES';
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_attempts integer NOT NULL DEFAULT 0;
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_last_try timestamptz;
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_error text NOT NULL DEFAULT '';

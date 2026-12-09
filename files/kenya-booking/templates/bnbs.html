@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block title %}Bed &amp; breakfasts and short stays · XpressTours{% endblock %}
+{% block description %}Bed and breakfasts, guest houses and short-stay apartments in Nairobi, Naivasha, Nanyuki, Diani, Mombasa, Lamu and the Mara — with the rate each one publishes and how to reach them.{% endblock %}
+{% block content %}
+<section class="section">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Where to stay</p>
+      <h2>Bed &amp; breakfasts and short stays</h2>
+      <p class="lede">
+        Small places we can book for you: guest houses, self-catering cottages and
+        serviced apartments. The price beside each one is our price: the rate the
+        place publishes on its own page, plus our booking service. We write their
+        rate down as we found it, and we confirm it with them before you pay.
+      </p>
+      <p class="muted">
+        <a class="btn btn-small btn-ghost" href="{{ url_for('hotel_stays') }}">Rooms from our partner hotels</a>
+        <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book one</a>
+      </p>
+    </div>
+
+    <nav class="status-tabs" aria-label="Jump to an area">
+      {% for title, rows in groups %}
+      <a class="status-tab" href="#{{ rows[0].area }}">{{ title }} <span>{{ rows|length }}</span></a>
+      {% endfor %}
+    </nav>
+
+    {% for title, rows in groups %}
+    <div class="section-head left" id="{{ rows[0].area }}">
+      <h3 class="h3">{{ title }}</h3>
+    </div>
+    <div class="grid cards">
+      {% for row in rows %}
+      <article class="card">
+        <div class="card-body">
+          <p class="card-region">{{ row.kind }} · {{ row.place }}</p>
+          <h3>{{ row.name }}</h3>
+          <p class="card-copy">{{ row.blurb }}</p>
+          <div class="price-row">
+            <div>
+              <span class="price-label">Our price{% if row.commission %} · includes our {{ row.commission }}% booking service{% endif %}</span>
+              <span class="price">{{ row.our_price or 'Ask us for a price' }}</span>
+              <span class="fineprint">{{ row.covers }}</span>
+            </div>
+          </div>
+          <p class="fineprint">Their published rate: {{ row.rate }}.</p>
+          {% if row.note %}
+          <p class="fineprint">{{ row.note }}</p>
+          {% endif %}
+          <p class="fineprint">
+            <a href="{{ row.website }}" target="_blank" rel="noopener">Their page</a>
+            · checked {{ row.checked }}
+          </p>
+          <div class="card-actions">
+            <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book it</a>
+            {% if row.phone %}
+            <a class="btn btn-small btn-ghost" href="tel:{{ row.phone|replace(' ', '') }}">Call them</a>
+            {% endif %}
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% endfor %}
+
+    <p class="fineprint">
+      Rates belong to the places themselves and can change without notice. The
+      rate we show is what their own page said on the day we checked it, and our
+      booking service is added to it. We confirm the rate, the room and what it
+      includes in writing before you pay a deposit.
+    </p>
+    <p><a class="btn" href="{{ url_for('book') }}">Check dates for me</a></p>
+  </div>
+</section>
+{% endblock %}

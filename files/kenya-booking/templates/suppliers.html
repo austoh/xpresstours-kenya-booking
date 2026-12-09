@@ -38,6 +38,59 @@
     <label for="sup-note-{{ suffix }}">Before you call</label>
     <textarea id="sup-note-{{ suffix }}" name="note" rows="2" placeholder="Group inbox rather than the lodge, closed for renovation, which gate to use…">{{ supplier.note or '' }}</textarea>
   </div>
+  {% if action == 'add' or (supplier.area or '') == 'bed-and-breakfast' or supplier.bnb %}
+  {% set bnb = supplier.bnb or {} %}
+  <div class="field span-2">
+    <p class="fineprint"><strong>Guest page — B&amp;Bs and short stays.</strong> These words and this rate are what a guest reads on the public B&amp;B page. A place with no area goes under “Other places”.</p>
+  </div>
+  <div class="field">
+    <label for="bnb-area-{{ suffix }}">Area on the guest page</label>
+    <select id="bnb-area-{{ suffix }}" name="bnb_area">
+      <option value="" {% if not bnb.bnb_area %}selected{% endif %}>Not in a listed area</option>
+      {% for slug, label in bnb_areas %}
+      <option value="{{ slug }}" {% if bnb.bnb_area == slug %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="bnb-place-{{ suffix }}">Where it is</label>
+    <input type="text" id="bnb-place-{{ suffix }}" name="bnb_place" value="{{ bnb.bnb_place or '' }}" placeholder="Karen, Nairobi">
+  </div>
+  <div class="field">
+    <label for="bnb-rate-{{ suffix }}">Their published rate</label>
+    <input type="text" id="bnb-rate-{{ suffix }}" name="bnb_rate" value="{{ bnb.bnb_rate or '' }}" placeholder="From KES 5,000 a night, bed only">
+  </div>
+  <div class="field">
+    <label for="bnb-covers-{{ suffix }}">What the rate is for</label>
+    <input type="text" id="bnb-covers-{{ suffix }}" name="bnb_covers" value="{{ bnb.bnb_covers or '' }}" placeholder="Per room, a night, breakfast included">
+  </div>
+  <div class="field">
+    <label for="bnb-amount-{{ suffix }}">Their rate as a number</label>
+    <input type="number" id="bnb-amount-{{ suffix }}" name="bnb_amount" step="0.01" min="0" value="{{ bnb.bnb_amount if bnb.bnb_amount is not none else '' }}" placeholder="5000">
+  </div>
+  <div class="field">
+    <label for="bnb-currency-{{ suffix }}">Currency</label>
+    <select id="bnb-currency-{{ suffix }}" name="bnb_currency">
+      {% for code in ['KES', 'USD', 'EUR'] %}
+      <option value="{{ code }}" {% if (bnb.bnb_currency or 'KES') == code %}selected{% endif %}>{{ code }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field">
+    <label for="bnb-commission-{{ suffix }}">Our commission (%)</label>
+    <input type="number" id="bnb-commission-{{ suffix }}" name="commission" step="0.5" min="0" max="50" value="{{ supplier.commission or '12' }}">
+  </div>
+  <div class="field span-2">
+    <label for="bnb-blurb-{{ suffix }}">Two lines about the place</label>
+    <textarea id="bnb-blurb-{{ suffix }}" name="bnb_blurb" rows="2" placeholder="Rooms in a garden, breakfast included, a short drive from the gate.">{{ bnb.bnb_blurb or '' }}</textarea>
+  </div>
+  <div class="field span-2">
+    <label class="check-line" for="bnb-listed-{{ suffix }}">
+      <input type="checkbox" id="bnb-listed-{{ suffix }}" name="bnb_listed" value="1" {% if bnb.bnb_listed or action == 'add' %}checked{% endif %}>
+      Show it on the guest B&amp;B page
+    </label>
+  </div>
+  {% endif %}
   <div class="span-2">
     <button class="btn btn-small" type="submit">{{ 'Add to the list' if action == 'add' else 'Save this contact' }}</button>
   </div>

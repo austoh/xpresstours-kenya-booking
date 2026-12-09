@@ -13,7 +13,6 @@
 <section class="section tight">
   <div class="wrap book-grid">
     <form class="card form" method="post" action="{{ url_for('book') }}" novalidate>
-      <input type="hidden" name="country" value="{{ values.country }}">
 
       {% if errors._form %}<p class="error">{{ errors._form }}</p>{% endif %}
 
@@ -331,15 +330,20 @@
           </div>
           <div class="field">
             <label for="country">Where are you travelling from?</label>
-            <input type="text" id="country" name="country" value="{{ values.country }}" placeholder="Nairobi, London, Dubai…" autocomplete="off" list="place-suggestions">
-            <datalist id="place-suggestions">
-              {% for county, places in ticket_places %}
-              {% for place in places %}
-              <option value="{{ county }} — {{ place.area }}"></option>
+            <select id="country" name="country">
+              <option value="">Choose a country…</option>
+              {% if values.country and values.country not in country_names %}
+              <option value="{{ values.country }}" selected>{{ values.country }}</option>
+              {% endif %}
+              {% for region, names in countries %}
+              <optgroup label="{{ region }}">
+                {% for name in names %}
+                <option value="{{ name }}" {% if values.country == name %}selected{% endif %}>{{ name }}</option>
+                {% endfor %}
+              </optgroup>
               {% endfor %}
-              {% endfor %}
-            </datalist>
-            <span class="fineprint">Start typing a town or neighbourhood — or anywhere else in the world.</span>
+            </select>
+            <span class="fineprint">Pick the country you are flying from. If you are already in Kenya, pick Kenya.</span>
           </div>
         </div>
         <div class="field">
@@ -409,9 +413,33 @@
         hints[h].hidden = hints[h].getAttribute('data-service-hint') !== service;
       }
     }
-    for (var i = 0; i < radios.length; i++) {
-      radios[i].addEventListener('change', sync);
+    // The destination list and the fare table are built by the server from the
+    // starting town, so a guest who switches to a flight, or changes the town,
+    // gets the page again with what they have filled in so far. Without this the
+    // destination dropdown simply is not there until they submit.
+    var form = document.querySelector('form.form');
+    var originSelect = document.getElementById('origin');
+    var reloading = false;
+    var keep = ['service', 'origin', 'destination', 'package_slug', 'adults',
+                'children', 'residency', 'travel_date', 'cabin', 'country',
+                'pickup_point', 'room_type'];
+    function reloadWithValues() {
+      if (reloading || !form) return;
+      reloading = true;
+      var params = new URLSearchParams();
+      var data = new FormData(form);
+      keep.forEach(function (name) {
+        if (data.has(name)) params.set(name, data.get(name));
+      });
+      window.location = form.getAttribute('action') + '?' + params.toString();
     }
+    for (var i = 0; i < radios.length; i++) {
+      radios[i].addEventListener('change', function () {
+        sync();
+        reloadWithValues();
+      });
+    }
+    if (originSelect) originSelect.addEventListener('change', reloadWithValues);
     sync();
 
     // The dropdown shows the name only; the line under it carries the whole
