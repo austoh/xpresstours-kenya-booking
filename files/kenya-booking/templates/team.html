@@ -14,6 +14,7 @@
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Hotel, flight & B&B</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_staff_records', key=key) }}">Agreements &amp; contracts</a>
         <a class="btn btn-small btn-ghost" href="{{ url_for('admin_leave', key=key) }}">Leave</a>
+        <a class="btn btn-small" href="{{ url_for('admin_team_list_pdf', key=key) }}">Print the team list (PDF)</a>
         <form class="inline-form" method="post" action="{{ url_for('admin_logout') }}">
           <button class="btn btn-small btn-ghost" type="submit">Sign out</button>
         </form>

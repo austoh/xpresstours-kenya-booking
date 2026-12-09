@@ -64,6 +64,7 @@ import quote_expiry
 import quote_service
 import flight_feed
 import quote_store
+import rate_enquiries
 import reconciliation
 import booking_costs
 import company
@@ -600,6 +601,50 @@ def smtp_settings():
             or "bookings@localhost"
         ),
     }
+
+
+def send_supplier_enquiry(to, cc, subject, body):
+    """Send one supplier enquiry. Returns (ok, message); never raises.
+
+    The page shows the real reason a send failed, because a rate enquiry that
+    quietly did not go out costs a week of the season.
+    """
+    if not (to or "").strip():
+        return False, "That draft has no address on it, so nothing was sent."
+    settings = smtp_settings()
+    if not settings["user"] or not settings["password"]:
+        return False, "SMTP_USER or SMTP_PASSWORD is empty in .env, so nothing was sent."
+    if settings["password"].startswith("PASTE-"):
+        return False, (
+            "SMTP_PASSWORD is still the placeholder in .env, so nothing was sent. "
+            "Paste the 16-character Gmail App Password and try again."
+        )
+
+    message = EmailMessage()
+    message["Subject"] = subject
+    message["From"] = settings["sender"]
+    message["To"] = to
+    if (cc or "").strip():
+        message["Cc"] = cc.strip()
+    message["Date"] = formatdate(localtime=True)
+    message.set_content(body)
+
+    try:
+        if settings["tls"] == "ssl":
+            server = smtplib.SMTP_SSL(settings["host"], settings["port"], timeout=20)
+        else:
+            server = smtplib.SMTP(settings["host"], settings["port"], timeout=20)
+        with server:
+            if settings["tls"] == "starttls":
+                server.starttls(context=ssl.create_default_context())
+            if settings["user"]:
+                server.login(settings["user"], settings["password"])
+            server.send_message(message)
+    except Exception as exc:  # noqa: BLE001 - the office has to read the reason
+        return False, f"Could not send via {settings['host']}:{settings['port']} — {exc}"
+
+    where = to if not (cc or "").strip() else f"{to}, copy {cc.strip()}"
+    return True, f"Sent to {where}."
 
 
 def _money(amount, currency):
@@ -5763,11 +5808,17 @@ def admin_booking_costs(reference: str):
         )
 
     costs = booking_costs.for_booking(db, reference)
+    stays = booking_costs.hotel_stays(db, reference)
+    cost_totals = booking_costs.totals(costs)
+    stay_totals = booking_costs.stays_total(stays)
     return render_template(
         "booking_costs.html",
         booking=booking,
         costs=costs,
-        totals=booking_costs.totals(costs),
+        totals=cost_totals,
+        stays=stays,
+        stay_totals=stay_totals,
+        combined=booking_costs.combined_total(cost_totals, stay_totals),
         suppliers=suppliers.listing(db),
         services=booking_costs.SERVICES,
         money=booking_costs.money,
@@ -6697,6 +6748,72 @@ def admin_suppliers():
     )
 
 
+@app.route("/admin/suppliers/enquiries", methods=["GET", "POST"])
+def admin_supplier_enquiries():
+    """The rate enquiries waiting to go out, with a button that sends them.
+
+    The letters ask a lodge for its net rate and commission and an airline for
+    its fares. They stay here rather than in somebody's sent mail so the same
+    letter can go out again next season, with the sender's name and the
+    Company's KRA PIN and TRA licence filled in from what is already stored.
+    """
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    actor = current_actor() or {}
+    signer = (actor.get("name") or "").strip()
+
+    try:
+        profile = company.load(get_db())
+    except site_db.StoreUnavailable:
+        profile = company.blank()
+
+    gaps = rate_enquiries.missing(profile, signer)
+    notice = ""
+    error = ""
+
+    if request.method == "POST":
+        if not can("bookings.update"):
+            abort(403)
+        draft = rate_enquiries.find((request.form.get("draft") or "").strip())
+        if draft is None:
+            error = "That draft is not on the list any more — reload the page."
+        elif gaps:
+            error = (
+                "Nothing was sent. Fill in "
+                + ", ".join(gaps)
+                + " first, so the supplier sees a complete letter."
+            )
+        else:
+            filled = {d["key"]: d for d in rate_enquiries.rendered(profile, signer)}
+            one = filled[draft["key"]]
+            ok, message = send_supplier_enquiry(
+                one["to"], one["cc"], one["subject"], one["body"]
+            )
+            if ok:
+                notice = message
+                app.logger.info(
+                    "Supplier enquiry sent: %s to %s by %s",
+                    draft["key"],
+                    one["to"],
+                    signer or "team",
+                )
+            else:
+                error = message
+
+    return render_template(
+        "admin_rate_enquiries.html",
+        drafts=rate_enquiries.rendered(profile, signer),
+        gaps=gaps,
+        signed_in_as=signer,
+        notice=notice,
+        error=error,
+        can_send=can("bookings.update"),
+        key=key,
+    )
+
+
 @app.route("/admin/suppliers.csv")
 def admin_suppliers_csv():
     """Every hotel, airline and B&B contact as a spreadsheet you can open."""
@@ -6808,6 +6925,149 @@ def admin_team():
             changed=request.args.get("changed", ""),
         ),
         400 if error else 200,
+    )
+
+
+@app.route("/admin/team/list.pdf")
+def admin_team_list_pdf():
+    """The team list as one printable sheet for the office wall.
+
+    Everybody on the Accounts page, with the job, what the job covers and how to
+    reach them. The wording comes from the same place the Accounts page reads, so
+    a printed copy cannot drift from the account it describes.
+    """
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    people = staff_records.people(get_db())
+    # One block a person rather than a table: the wall copy is read standing up,
+    # and a description squeezed into a table column breaks mid-word.
+    lines: list[str] = []
+    for person in people:
+        name = person["full_name"] + ("" if person["is_active"] else " (paused)")
+        lines += [
+            f"### {name} — {person['role_label']}",
+            f"**Phone:** {person['phone'] or 'no number on file'} · "
+            f"**Email:** {person['email']} · {person['level_label']}",
+            "",
+            person["job_note"] or "No job set on the Accounts page.",
+            f"What they can see: {person['job_access'] or 'nothing until a job is set.'}",
+            "",
+        ]
+    if not people:
+        lines.append("No named accounts yet.")
+    markdown = "\n".join(
+        [
+            *lines,
+            "*Printed from the Accounts page. A paused person cannot sign in. "
+            "Print this again after a change there, so the wall copy matches.*",
+        ]
+    )
+    doc = {
+        "title": "XpressTours team — who does what",
+        "kind": f"Printed {date.today():%-d %B %Y} · keep this copy at the office",
+        "markdown": markdown,
+    }
+    pdf = agreement_pdf.pack_pdf(
+        [{"doc": doc, "body": agreement_docs.body_html(doc)}],
+        "XpressTours team",
+        stamp=False,
+    )
+    return Response(
+        pdf,
+        mimetype="application/pdf",
+        headers={
+            "Content-Disposition": 'attachment; filename="xpresstours-team-list.pdf"',
+            "Content-Length": str(len(pdf)),
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
+@app.route("/admin/margins")
+def admin_margins():
+    """What each booking leaves after the operator has been paid.
+
+    The bringing-in figure is what the guest is charged, taken from the same
+    function the pay pages use, so it matches the deposit and the balance. The
+    cost is the net on every hotel stay and every operator line recorded against
+    the booking. A booking with no costs recorded shows as unknown rather than as
+    a 100% margin, because nothing has been filled in yet.
+    """
+    denied = require_permission("money.view")
+    if denied is not None:
+        return denied
+    db = get_db()
+    key = request.args.get("key", "")
+    rows: list[dict] = []
+    totals = {
+        "revenue": 0,
+        "cost": 0,
+        "margin": 0,
+        "counted": 0,
+        "unrecorded": 0,
+        "recorded": 0,
+        "recorded_revenue": 0,
+        "recorded_margin": 0,
+    }
+    for booking in site_bookings.search(db, limit=500):
+        if booking["status"] == "cancelled":
+            continue
+        revenue = payable_total_kes(booking)
+        hotel = db.execute(
+            "SELECT COALESCE(SUM(net_minor), 0) AS net, COUNT(*) AS n "
+            "FROM hotel_stay WHERE reference = %s AND status <> 'void'",
+            (booking["reference"],),
+        ).fetchone()
+        operators = db.execute(
+            "SELECT COALESCE(SUM(net_minor), 0) AS net, COUNT(*) AS n "
+            "FROM booking_cost WHERE reference = %s AND status <> 'void'",
+            (booking["reference"],),
+        ).fetchone()
+        lines = int(hotel["n"] or 0) + int(operators["n"] or 0)
+        cost = (float(hotel["net"] or 0) + float(operators["net"] or 0)) / 100
+        margin = pct = None
+        if revenue is not None:
+            margin = revenue - cost
+            pct = (margin / revenue * 100) if revenue else None
+        row = {
+            "reference": booking["reference"],
+            "name": booking["full_name"],
+            "package": booking["package_name"],
+            "service": booking["service"],
+            "travel_date": booking["travel_date"],
+            "revenue": revenue,
+            "cost": int(round(cost)),
+            "lines": lines,
+            "margin": None if margin is None else int(round(margin)),
+            "pct": None if pct is None else round(pct, 1),
+            "recorded": lines > 0,
+        }
+        rows.append(row)
+        if margin is None:
+            continue
+        totals["counted"] += 1
+        totals["revenue"] += revenue or 0
+        totals["cost"] += row["cost"]
+        totals["margin"] += row["margin"]
+        if not row["recorded"]:
+            totals["unrecorded"] += 1
+            continue
+        # The percentage is measured only on the bookings whose costs are on
+        # file, so an empty cost sheet cannot read as profit.
+        totals["recorded"] += 1
+        totals["recorded_revenue"] += revenue or 0
+        totals["recorded_margin"] += row["margin"]
+    totals["pct"] = (
+        round(totals["recorded_margin"] / totals["recorded_revenue"] * 100, 1)
+        if totals["recorded_revenue"]
+        else None
+    )
+    return render_template(
+        "admin_margins.html",
+        rows=rows,
+        totals=totals,
+        key=key,
     )
 
 
@@ -7169,6 +7429,65 @@ def admin_agreement_new_staff_pack_file():
     )
 
 
+@app.route("/admin/agreements/interview-pack")
+def admin_agreement_interview_pack():
+    """One job's interview sheet, job description and contract, ready to print.
+
+    The interviewer takes one file into the room: the questions on top, then the
+    job as it is written, then the contract that follows if the candidate is
+    taken on.
+    """
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    role = request.args.get("role") or agreement_docs.default_role()
+    docs = agreement_docs.recruitment_pack(role, company.load(get_db()))
+    if not docs:
+        abort(404)
+    key = request.args.get("key", "")
+    return render_template(
+        "agreement_doc.html",
+        docs=docs,
+        key=key,
+        download=False,
+        download_url=url_for(
+            "admin_agreement_interview_pack_file", role=role, key=key
+        ),
+        download_note=(
+            "The download is a PDF file, one document to a sheet: print it and "
+            "take it into the interview."
+        ),
+    )
+
+
+@app.route("/admin/agreements/interview-pack/download")
+def admin_agreement_interview_pack_file():
+    """The interview pack as one PDF, each document starting on its own sheet."""
+    denied = require_permission("team.manage")
+    if denied is not None:
+        return denied
+    role = request.args.get("role") or agreement_docs.default_role()
+    if role not in team.JOB_ROLES:
+        abort(404)
+    docs = agreement_docs.recruitment_pack(role, company.load(get_db()))
+    if not docs:
+        abort(404)
+    pdf = agreement_pdf.pack_pdf(
+        docs, f"Interview pack — {team.JOB_ROLES[role]}"
+    )
+    return Response(
+        pdf,
+        mimetype="application/pdf",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="xpresstours-interview-pack-{role}.pdf"'
+            ),
+            "Content-Length": str(len(pdf)),
+            "Cache-Control": "private, no-store",
+        },
+    )
+
+
 @app.route("/admin/company", methods=["GET", "POST"])
 def admin_company():
     """XpressTours' own details, written once and printed on every agreement."""
@@ -7447,7 +7766,13 @@ def admin_leave():
                     code=303,
                 )
 
-            if action in ("approve", "decline", "add-holiday", "remove-holiday"):
+            if action in (
+                "approve",
+                "decline",
+                "add-holiday",
+                "remove-holiday",
+                "save-allowances",
+            ):
                 if not can("leave.manage"):
                     abort(403)
 
@@ -7488,6 +7813,31 @@ def admin_leave():
                         code=303,
                     )
 
+                if action == "save-allowances":
+                    # Every kind on the page is saved together, so the figures
+                    # cannot be left half-changed by one bad number.
+                    saved, changed = 0, []
+                    for row in leave.types(db):
+                        field = f"days_{row['code']}"
+                        if field not in request.form:
+                            continue
+                        before = float(row["days_per_year"] or 0)
+                        updated = leave.set_allowance(
+                            db, row["code"], request.form.get(field)
+                        )
+                        saved += 1
+                        if float(updated["days_per_year"] or 0) != before:
+                            changed.append(updated["label"].lower())
+                    db.commit()
+                    message = f"{saved} allowances saved."
+                    if changed:
+                        message += " New figures for " + ", ".join(changed) + "."
+                    else:
+                        message += " Every figure is as it was."
+                    return redirect(
+                        url_for("admin_leave", key=key, saved=message), code=303
+                    )
+
                 if not leave.remove_holiday(db, request.form.get("holiday_id")):
                     raise ValueError("That holiday has already gone — reload the page.")
                 db.commit()
@@ -7515,6 +7865,10 @@ def admin_leave():
             today_iso=today.isoformat(),
             can_approve=can_approve,
             types=leave.types(db),
+            allowances=[
+                {**row, "days_text": "%g" % float(row["days_per_year"] or 0)}
+                for row in leave.types(db)
+            ],
             my_balance=leave.balance(db, me_id, today) if me_id else [],
             my_requests=_decorate_leave(leave.requests(db, me_id, limit=60))
             if me_id

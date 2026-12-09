@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Profit margins · XpressTours team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Money</p>
+      <h1 class="h2">Profit margins</h1>
+      <p class="muted">
+        What each booking brings in, what the operator is owed, and what is left.
+        The bringing-in figure is what the guest is charged — the same figure the
+        deposit and balance pages use. The cost is the net on every hotel stay and
+        every flight, SGR seat or transfer line recorded against the booking.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_sales', key=key) }}">Sales &amp; trends</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Transport rates</a>
+      </p>
+    </div>
+
+    <div class="admin-filters">
+      <div class="field">
+        <label>Bookings counted</label>
+        <strong>{{ totals.counted }}</strong>
+      </div>
+      <div class="field">
+        <label>Taken in</label>
+        <strong>{{ totals.revenue|kes }}</strong>
+      </div>
+      <div class="field">
+        <label>Owed to operators</label>
+        <strong>{{ totals.cost|kes }}</strong>
+      </div>
+      <div class="field">
+        <label>Left with us, on the {{ totals.recorded }} with costs on file</label>
+        <strong>{{ totals.recorded_margin|kes }}{% if totals.pct is not none %} · {{ totals.pct }}%{% endif %}</strong>
+      </div>
+    </div>
+
+    {% if totals.unrecorded %}
+    <div class="alert alert-warn">
+      <strong>{{ totals.unrecorded }} booking{{ '' if totals.unrecorded == 1 else 's' }} with no costs recorded</strong>
+      <p>
+        Their margin is counted as if the operator were paid nothing, so the totals above are higher than the true
+        figure. Record what each hotel and operator is owed on the booking's <em>What we owe</em> page and the margin
+        becomes real.
+      </p>
+    </div>
+    {% endif %}
+
+    {% if rows %}
+    <div class="table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th>Booking</th>
+            <th>Trip</th>
+            <th>Guest pays</th>
+            <th>Owed to operators</th>
+            <th>Left with us</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>
+              <strong>{{ row.reference }}</strong><br>
+              <small>{{ row.name }}</small><br>
+              <small><a href="{{ url_for('admin_booking_costs', reference=row.reference, key=key) }}">What we owe →</a></small>
+            </td>
+            <td>
+              {{ row.package }}<br>
+              <small class="muted">{{ row.service|capitalize }}{% if row.travel_date %} · {{ row.travel_date }}{% endif %}</small>
+            </td>
+            <td>{{ row.revenue|kes if row.revenue is not none else 'Not priced' }}</td>
+            <td>
+              {% if row.recorded %}
+                {{ row.cost|kes }}
+              {% else %}
+                <span class="pill pill-cancelled">Nothing recorded</span>
+              {% endif %}
+            </td>
+            <td>
+              {% if row.margin is none %}
+                —
+              {% elif not row.recorded %}
+                <span class="muted">{{ row.margin|kes }} (not real yet)</span>
+              {% elif row.pct < 0 %}
+                <strong>{{ row.margin|kes }}</strong>
+                <span class="pill pill-cancelled">{{ row.pct }}%</span>
+              {% elif row.pct < 15 %}
+                <strong>{{ row.margin|kes }}</strong>
+                <span class="pill pill-quoted">{{ row.pct }}%</span>
+              {% else %}
+                <strong>{{ row.margin|kes }}</strong>
+                <span class="pill pill-paid">{{ row.pct }}%</span>
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">
+      Cancelled bookings are left out. A hotel's cost is the net we pay after our commission; a flight, SGR seat or
+      transfer costs its full net when no commission was taken. A line marked “not real yet” means the booking has no
+      costs on file, so the margin shown is the whole price.
+    </p>
+    {% else %}
+    <p class="muted">No bookings to show yet.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}
