@@ -412,6 +412,58 @@ FIVE_STAR_DETAILS = {
     ),
 }
 
+# One picture per property, taken from the property's own website in December
+# 2026 — the picture its own page shows when the link is shared. The guest page
+# credits the property under it, and drops it quietly if the link stops working.
+PHOTOS = {
+    'Amboseli Serena Safari Lodge': 'https://image-tc.galaxy.tf/wijpeg-e1gzfu9rnplzz4ool9s1qf5o5/16-amboseli-elephants.jpg?rotate=0&crop=78%2C195%2C1203%2C802&width=2560',
+    'Ashnil Mara Camp': 'https://ashnilhotels.com/uploads/gallery/DSC00017.jpg',
+    'Ashnil Samburu Camp': 'https://ashnilhotels.com/uploads/gallery/distination2.jpg',
+    'Baobab Beach Resort & Spa': 'https://www.baobabbeachresort.com/assets/images/photos/updated/resort-reception.webp',
+    'Diamonds Dream of Africa': 'https://d1vp8nomjxwyf1.cloudfront.net/wp-content/uploads/sites/108/2017/03/12134024/hotel_diamonds_thudufushi.jpg',
+    'Diamonds Leisure Beach & Golf Resort': 'https://d1vp8nomjxwyf1.cloudfront.net/wp-content/uploads/sites/544/2025/05/13093151/DSC05743.jpg',
+    'Elephant Bedroom Camp': 'https://framerusercontent.com/images/Dd0symAngAsFJp1aUXON8FIp3as.webp?width=2653&height=1770',
+    'Elephant Watch Camp': 'https://cdn.prod.website-files.com/696dab655df4787f9f18c87a/69cf4456e171f31a0c0ef712_%20NEW%2017%20%20HERO%20-%20%20CONTACT%20US.jpg',
+    'Elewana Tortilis Camp': 'https://www.elewanacollection.com/api/media/file/147a6b8a8eb28b8a8fdf.webp/',
+    "Elsa's Kopje": 'https://www.elewanacollection.com/api/media/file/df03066ea82e51b32b48.webp/',
+    'Emara Ole-Sereni': 'https://emara.ole-sereni.com/wp-content/uploads/2023/01/pexels-august-de-richelieu-4427956.jpg',
+    'Gem Forest Hotel Nairobi - MGallery Collection': 'https://m.ahstatic.com/is/image/accorhotels/HCM_P_8768842:4by3?$1024_768$',
+    'Glee Nairobi': 'https://r.profitroom.pl/thegleehotel/images/202403261116050.17047917620938_gleehotelmainlobbyarea.jpg',
+    "Governors' Camp": 'https://governorscamp.com/wp-content/uploads/2026/10/banner.jpg',
+    'Kibo Safari Camp': 'https://kibosafaricamp.com/wp-content/uploads/2026/08/KSC-2026-club-dbl07.jpg',
+    'Kilili Baharini Resort & Spa': 'https://kililibaharini.com/wp-content/uploads/2025/11/area01-2-scaled-1.jpg',
+    'Kilima Safari Camp': 'https://madahotels.com/Deluxetent-mada.jpg',
+    'Lake Elmenteita Serena Camp': 'https://image-tc.galaxy.tf/wijpeg-3bpezgbayov6fgqnjrf2ee58u/experiences-game-drives-1-1.jpg?width=2560',
+    'Lake Nakuru Lodge': 'https://lakenakurulodge.com/wp-content/uploads/2024/03/Lake-Nakuru-Lodge-5-2-scaled-e1711363815324.jpg',
+    'Lewa House': 'https://lewahouse.com/wp-content/uploads/2021/01/facebook-og.jpg',
+    'Lewa Safari Camp': 'https://www.elewanacollection.com/api/media/file/837e9a8a3146a2a1b326.webp/',
+    'Mara Bushtops': 'https://bushtopscamps.com/wp-content/uploads/2020/05/Luxury-Rover_Honeymoon-scaled-1.webp',
+    'Mara Serena Safari Lodge': 'https://image-tc.galaxy.tf/wijpeg-6q0moebexswjw2xzynrid80k9/mssl-game-drive-2.jpg?rotate=0&crop=0%2C451%2C2000%2C735&width=2560',
+    'Medina Palms': 'https://www.medinapalms.com/uploads/files/Inspired-destination/_1200x630_crop_center-center_82_none/WEB_GARDEN_Medina-Palms-0061-_GMP32221920_72.jpg?mtime=1689239924',
+    'Muthu Keekorok Lodge': 'https://www.muthuhotelsmgm.com/uploads/image-slider/6670e75416a1da6becc68b05bd2370c61794413657.jpg',
+    'Nomad Beach Resort': 'https://www.nomad-beach-resort.com/wp-content/uploads/2019/06/DJI00014_1600_900.jpg',
+    'Novotel Nairobi Westlands': 'https://m.ahstatic.com/is/image/accorhotels/HCM_P_1346124:4by3?$1024_768$',
+    'Ocean Beach Resort & Spa': 'https://www.oceanbeachkenya.com/wp-content/uploads/2024/09/OBRSPA_white-scaled-e1770314818301-1024x432.png',
+    'Ol Jogi Home': 'https://ol-jogi.imgix.net/2020/12/wildlife-education-page-scaled.jpg?w=1200&h=630&fit=crop',
+    'Ol Tukai Lodge': 'https://oltukailodge.com/wp-content/uploads/2025/05/oltukai-lodge-gallery-12.jpg',
+    'Sanctuary Ol Lentille': 'https://www.ol-lentille.com/app/uploads/2022/12/Ol-Lentille-2022-431.1-scaled.jpg',
+    'Sankara Nairobi, Autograph Collection': 'https://sankara.com/wp-content/uploads/2026/09/AK_SANKARA_MEETINGS_BOARDROOM_01-R-1.jpg',
+    'Sarara Treehouses': 'http://static1.squarespace.com/static/609d274b1bf1ca3944208968/t/696f75ba38d73e03ea591a43/1768912314211/SararaCamp_Wide_2_LR.jpg?format=1500w',
+    'Sarova Lion Hill Game Lodge': 'https://www.sarovahotels.com/lionhill-nakuru/assets/images/banner/afde020761e930b33059bd96acfcd8b6.jpg',
+    'Sarova Mara Game Camp': 'https://www.sarovahotels.com/maracamp-masai-mara/assets/images/banner/029b409b01ba01fb66f4a214cd5b0b78.jpg',
+    'Sarova Panafric': 'https://www.sarovahotels.com/panafric-nairobi/assets/images/banner/e7897fd8a4bdc856a665860e2c0d3480.jpg',
+    'Sarova Shaba Game Lodge': 'https://www.sarovahotels.com/shabalodge-samburu/assets/images/banner/1da9e7726fe5efad07d1b1f69f23f655.jpg',
+    'Sarova Whitesands Beach Resort': 'https://www.sarovahotels.com/whitesands-mombasa/assets/images/banner/4cf29aa2a4250bb2c1d0ac1cf89ac9c4.jpg',
+    'Segera Retreat': 'https://static.wixstatic.com/media/6f183d_95abd51d4c354755bb5b0df058aea91a%7Emv2.jpg/v1/fit/w_2500,h_1330,al_c/6f183d_95abd51d4c354755bb5b0df058aea91a%7Emv2.jpg',
+    'Serena Beach Resort & Spa': 'https://image-tc.galaxy.tf/wijpeg-5hg6goo4dk0a15s20kma6beyv/property-aerial-view-5.jpg?width=2560',
+    'The Majlis Resort': 'https://themajlisresorts.com/assets/img/hero/pool-ocean-1280.jpg',
+    'The Ritz-Carlton, Masai Mara Safari Camp': 'https://marriott.scene7.com/is/image/marriotts7prod/rz-nbomr-sundowner--36205:Wide-Hor?wid=1336&fit=constrain',
+    'The Sands at Nomad': 'https://www.nomad-beach-resort.com/wp-content/uploads/2019/06/DJI00014_1600_900.jpg',
+    'The Sarova Stanley': 'https://www.sarovahotels.com/stanley-nairobi/assets/images/banner/28128522e8e5ffc1f2885c3e16591a7b.jpg',
+    'The Social House Nairobi': 'https://thesocialhouse.ke/assets/images/contacts/contacts-1.webp',
+    'Villa Rosa Kempinski': 'https://storage.kempinski.com/cdn-cgi/image/w=1920,f=auto,fit=scale-down,g=auto/ki-cms-prod/images/2/1/2/5/19445212-1-eng-GB/7b8c4e86a7f3-91038354_4K.jpg',
+}
+
 
 def _five(area, name, kind):
     """A place from the office's five-star list, with its details where known."""
@@ -954,7 +1006,8 @@ def fill_blanks(db) -> int:
     are filled, and a row is touched only when the list has something to add.
     """
     rows = db.execute(
-        "SELECT id::text AS id, name, phone, email, website, note FROM supplier"
+        "SELECT id::text AS id, name, phone, email, website, note, photo_url "
+        "FROM supplier"
     ).fetchall()
     by_name = {_tidy(row["name"]).lower(): row for row in rows}
     changed = 0
@@ -969,6 +1022,10 @@ def fill_blanks(db) -> int:
         note = (row["note"] or "").strip()
         if note == FIVE_STAR_NOTE and (supplier["note"] or "").strip() != FIVE_STAR_NOTE:
             updates["note"] = supplier["note"]
+        # A picture from the property's own site, when nobody has pasted one.
+        photo = PHOTOS.get(supplier["name"], "")
+        if photo and not (row["photo_url"] or "").strip():
+            updates["photo_url"] = photo
         if not updates:
             continue
         sets = ", ".join(f"{field} = ?" for field in updates)
@@ -1235,8 +1292,8 @@ def public_hotels(db) -> list[dict]:
     sees the picture, the rate and what they pay us.
     """
     rows = db.execute(
-        _SELECT + " WHERE rate_amount > 0 AND area NOT IN ('flights', "
-        "'bed-and-breakfast') ORDER BY name"
+        _SELECT + " WHERE (rate_amount > 0 OR photo_url <> '') AND area NOT IN "
+        "('flights', 'bed-and-breakfast') ORDER BY name"
     ).fetchall()
     return [_as_row(row) for row in rows]
 

@@ -25,13 +25,14 @@
         <div class="card-media">
           <img src="{{ hotel.photo_url }}" alt="{{ hotel.name }}" loading="lazy" decoding="async"
                referrerpolicy="no-referrer" onerror="this.closest('.card-media').remove()">
+          <p class="fineprint" style="margin:6px 18px 8px">Photo from the property's own site.</p>
         </div>
-        <p class="fineprint" style="margin:6px 18px 0">Photo from the property's own site.</p>
         {% endif %}
         <div class="card-body">
           <p class="card-region">{{ hotel.area_label }}</p>
           <h4>{{ hotel.name }}</h4>
           {% if hotel.kind %}<p class="fineprint">{{ hotel.kind }}</p>{% endif %}
+          {% if hotel.guest_price %}
           <div class="price-row">
             <div>
               <span class="price-label">Their rate{% if hotel.rate_basis %} · {{ hotel.rate_basis }}{% endif %}</span>
@@ -43,6 +44,15 @@
             </div>
           </div>
           <p class="fineprint">Includes our {{ hotel.commission }}% booking service.</p>
+          {% else %}
+          <div class="price-row">
+            <div>
+              <span class="price-label">Rate</span>
+              <span class="price">On request</span>
+            </div>
+          </div>
+          <p class="fineprint">We confirm the rate for your dates in writing before you pay anything.</p>
+          {% endif %}
           <div class="card-actions">
             <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book it</a>
           </div>
