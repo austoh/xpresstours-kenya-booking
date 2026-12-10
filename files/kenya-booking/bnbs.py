@@ -321,12 +321,14 @@ LISTINGS = [
 # the desk rings and chases.
 
 TEXT_COLUMNS = ("bnb_area", "bnb_place", "bnb_blurb", "bnb_rate", "bnb_covers")
-GUEST_COLUMNS = TEXT_COLUMNS + ("bnb_amount", "bnb_currency", "bnb_listed")
+GUEST_COLUMNS = TEXT_COLUMNS + (
+    "bnb_amount", "bnb_currency", "bnb_net_amount", "bnb_listed",
+)
 
 _BNB_SELECT = (
     "SELECT id, name, kind, phone, email, website, note, checked_on, sort_order, "
     "commission_pct, bnb_area, bnb_place, bnb_blurb, bnb_rate, bnb_covers, "
-    "bnb_amount, bnb_currency, bnb_listed "
+    "bnb_amount, bnb_currency, bnb_net_amount, bnb_listed "
     # Filed under B&Bs, or ticked onto the guest page while filed under its own
     # trip area: a place added from the Maasai Mara list still has to reach the
     # guest page if somebody ticked the box.
@@ -357,6 +359,17 @@ def _commission(row) -> float:
         return COMMISSION_DEFAULT
 
 
+def _number(value):
+    """A stored figure as a number, or nothing when it is blank or zero."""
+    if value in (None, ""):
+        return None
+    try:
+        figure = float(value)
+    except (TypeError, ValueError):
+        return None
+    return figure if figure > 0 else None
+
+
 def _money(amount, currency: str) -> str:
     """A figure in the currency's own shape, rounded up to a round number.
 
@@ -374,13 +387,8 @@ def _money(amount, currency: str) -> str:
 
 def _our_price(amount, currency: str, percent: float) -> str:
     """Their rate plus our booking service, or blank when there is no figure."""
-    if amount in (None, ""):
-        return ""
-    try:
-        figure = float(amount)
-    except (TypeError, ValueError):
-        return ""
-    if figure <= 0:
+    figure = _number(amount)
+    if figure is None:
         return ""
     return _money(figure * (1 + percent / 100.0), currency)
 
@@ -390,6 +398,11 @@ def _page_row(row) -> dict:
     area = row["bnb_area"] or "other"
     percent = _commission(row)
     currency = (row["bnb_currency"] or "KES").strip().upper()
+    # What the place charges us wins over what it charges a guest: a net rate is
+    # the figure our booking service is meant to sit on top of. Until somebody
+    # writes one down, the price is worked out from their published rate.
+    net = _number(row["bnb_net_amount"])
+    base = net if net is not None else _number(row["bnb_amount"])
     # The contacts list writes the place into the kind ("Guest house · Lamu"),
     # so drop it here rather than print the town twice on the card.
     kind = row["kind"] or ""
@@ -399,7 +412,9 @@ def _page_row(row) -> dict:
     return {
         "kind": kind,
         "commission": f"{percent:g}",
-        "our_price": _our_price(row["bnb_amount"], currency, percent),
+        "our_price": _our_price(base, currency, percent),
+        "net_priced": net is not None,
+        "net_amount": net,
         "amount": row["bnb_amount"],
         "currency": currency,
         "id": str(row["id"]),
@@ -518,18 +533,20 @@ def save_details(db, supplier_id, form) -> None:
         return
     values = {name: _clean(form.get(name)) for name in TEXT_COLUMNS}
     amount = _amount(form.get("bnb_amount"))
+    net_amount = _amount(form.get("bnb_net_amount"))
     currency = (_clean(form.get("bnb_currency")) or "KES").upper()
     listed = bool(_clean(form.get("bnb_listed")))
     percent = _amount(form.get("commission"))
     db.execute(
         "UPDATE supplier SET bnb_area = ?, bnb_place = ?, bnb_blurb = ?, "
         "bnb_rate = ?, bnb_covers = ?, bnb_amount = ?, bnb_currency = ?, "
-        "bnb_listed = ?, commission_pct = COALESCE(?, commission_pct), "
+        "bnb_net_amount = ?, bnb_listed = ?, "
+        "commission_pct = COALESCE(?, commission_pct), "
         "updated_at = now() WHERE id = ?::uuid",
         (
             values["bnb_area"], values["bnb_place"], values["bnb_blurb"],
             values["bnb_rate"], values["bnb_covers"], amount, currency,
-            listed, percent, supplier_id,
+            net_amount, listed, percent, supplier_id,
         ),
     )
 

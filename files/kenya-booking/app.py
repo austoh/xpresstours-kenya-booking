@@ -6706,6 +6706,10 @@ def admin_suppliers():
                 new_contact = suppliers.add(db, **fields)
                 if "bnb_area" in request.form:
                     bnbs.save_details(db, new_contact["id"], request.form)
+                elif "commission" in request.form:
+                    suppliers.save_commission(
+                        db, new_contact["id"], request.form.get("commission")
+                    )
                 saved_name = f"{fields['name'].strip()} is on the list."
             else:
                 saved = suppliers.save(
@@ -6717,6 +6721,10 @@ def admin_suppliers():
                     )
                 if "bnb_area" in request.form:
                     bnbs.save_details(db, saved["id"], request.form)
+                elif "commission" in request.form:
+                    suppliers.save_commission(
+                        db, saved["id"], request.form.get("commission")
+                    )
                 saved_name = (
                     f"{saved['name']} is updated. The next person who opens "
                     "this page sees the new details."

@@ -38,6 +38,11 @@
     <label for="sup-note-{{ suffix }}">Before you call</label>
     <textarea id="sup-note-{{ suffix }}" name="note" rows="2" placeholder="Group inbox rather than the lodge, closed for renovation, which gate to use…">{{ supplier.note or '' }}</textarea>
   </div>
+  <div class="field">
+    <label for="sup-commission-{{ suffix }}">Our commission (%)</label>
+    <input type="number" id="sup-commission-{{ suffix }}" name="commission" step="0.5" min="0" max="50" value="{{ supplier.commission }}" placeholder="12">
+    <p class="fineprint">15 for a five-star place, 12 for the rest. Leave it empty until one is agreed.</p>
+  </div>
   {% if action == 'add' or (supplier.area or '') == 'bed-and-breakfast' or supplier.bnb %}
   {% set bnb = supplier.bnb or {} %}
   <div class="field span-2">
@@ -77,8 +82,9 @@
     </select>
   </div>
   <div class="field">
-    <label for="bnb-commission-{{ suffix }}">Our commission (%)</label>
-    <input type="number" id="bnb-commission-{{ suffix }}" name="commission" step="0.5" min="0" max="50" value="{{ supplier.commission or '12' }}">
+    <label for="bnb-net-{{ suffix }}">What they charge us, net</label>
+    <input type="number" id="bnb-net-{{ suffix }}" name="bnb_net_amount" step="0.01" min="0" value="{{ bnb.bnb_net_amount if bnb.bnb_net_amount is not none else '' }}" placeholder="Leave empty until they quote one">
+    <p class="fineprint">In the same currency as above. When this is filled in, our price is worked out from it instead of their published rate. Leave it empty and their published rate is used.</p>
   </div>
   <div class="field span-2">
     <label for="bnb-blurb-{{ suffix }}">Two lines about the place</label>

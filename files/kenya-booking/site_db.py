@@ -680,6 +680,9 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_listed boolean NOT NULL DEFAUL
 -- their rate plus the commission on this contact (supplier.commission_pct).
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_amount numeric(12,2);
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_currency text NOT NULL DEFAULT 'KES';
+-- What the place charges us once a net rate is agreed. When it is filled in our
+-- price is worked out from this figure instead of the published one.
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS bnb_net_amount numeric(12,2);
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_attempts integer NOT NULL DEFAULT 0;
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_last_try timestamptz;
 ALTER TABLE site_payment ADD COLUMN IF NOT EXISTS receipt_error text NOT NULL DEFAULT '';

@@ -381,6 +381,27 @@ def grouped() -> list[tuple[str, list[dict]]]:
 # still serves two jobs: it fills an empty table the first time the page is
 # opened, and the page falls back to it when the database is unreachable.
 
+# The properties the office has named as five-star. They carry the higher
+# booking service, so the figure goes on the contact the day the list is seeded
+# rather than waiting for somebody to type it on each one.
+#
+# Only a blank commission is filled in: a figure the desk has since agreed with
+# the property is left alone, and a place taken off this list keeps its number.
+FIVE_STAR = (
+    "Hemingways Nairobi",
+    "Fairmont The Norfolk",
+    "Tribe Hotel",
+    "Fairmont Mount Kenya Safari Club",
+    "Mara Serena Safari Lodge",
+    "Kibo Safari Camp",
+    "Leopard Beach Resort & Spa",
+    "Diani Reef Beach Resort & Spa",
+    "Sarova Whitesands Beach Resort",
+    "The Majlis Resort",
+    "Governors' Camp",
+)
+FIVE_STAR_COMMISSION = 15.0
+
 COLUMNS = ("area", "name", "kind", "phone", "email", "website", "note")
 
 _SELECT = (
@@ -437,10 +458,25 @@ def _rank(area: str) -> int:
     return slugs.index(area) if area in slugs else len(slugs)
 
 
+def _mark_five_star(db) -> None:
+    """Put the five-star commission on any of those contacts that has none yet.
+
+    Safe to run on every visit: a blank is filled in, an agreed figure is not
+    touched, so the office can still set its own number on a contact.
+    """
+    marks = ", ".join("?" for _ in FIVE_STAR)
+    db.execute(
+        f"UPDATE supplier SET commission_pct = ?, updated_at = now() "
+        f"WHERE commission_pct IS NULL AND name IN ({marks})",
+        (FIVE_STAR_COMMISSION, *FIVE_STAR),
+    )
+
+
 def seed(db) -> int:
     """Fill an empty table with the starting list. Returns how many were added."""
     found = db.execute("SELECT count(*) AS n FROM supplier").fetchone()
     if found and int(found["n"]) > 0:
+        _mark_five_star(db)
         return 0
     for order, supplier in enumerate(SUPPLIERS):
         db.execute(
@@ -452,6 +488,7 @@ def seed(db) -> int:
                 supplier["note"], order,
             ),
         )
+    _mark_five_star(db)
     return len(SUPPLIERS)
 
 
@@ -671,6 +708,24 @@ def log_visit(
         "follow_up_on": follow.isoformat() if follow else "",
         "commission": agreed,
     }
+
+
+def save_commission(db, supplier_id, value) -> None:
+    """Write the agreed commission onto a contact.
+
+    Used for a hotel, airline or other contact whose form has no guest-page
+    block: the B&B form already carries this field, so the two paths never
+    run for the same save.
+    """
+    supplier_id = _tidy(supplier_id)
+    agreed = _percent(value)
+    if not supplier_id or not agreed:
+        return
+    db.execute(
+        "UPDATE supplier SET commission_pct = ?, updated_at = now() "
+        "WHERE id = ?::uuid",
+        (float(agreed), supplier_id),
+    )
 
 
 def follow_ups_due(rows, visits: dict[str, list[dict]]) -> list[dict]:

@@ -9,9 +9,10 @@
       <h2>Bed &amp; breakfasts and short stays</h2>
       <p class="lede">
         Small places we can book for you: guest houses, self-catering cottages and
-        serviced apartments. The price beside each one is our price: the rate the
-        place publishes on its own page, plus our booking service. We write their
-        rate down as we found it, and we confirm it with them before you pay.
+        serviced apartments. The price beside each one is our price. Where a place
+        gives us a net rate, we work our price out from that; where it does not, from
+        the rate it publishes on its own page. Either way our booking service is
+        added, and we confirm the rate with them before you pay.
       </p>
       <p class="muted">
         <a class="btn btn-small btn-ghost" href="{{ url_for('hotel_stays') }}">Rooms from our partner hotels</a>
@@ -43,7 +44,7 @@
               <span class="fineprint">{{ row.covers }}</span>
             </div>
           </div>
-          <p class="fineprint">Their published rate: {{ row.rate }}.</p>
+          <p class="fineprint">Their published rate: {{ row.rate }}.{% if row.net_priced %} We book it at a net rate they quoted us.{% endif %}</p>
           {% if row.note %}
           <p class="fineprint">{{ row.note }}</p>
           {% endif %}
@@ -65,9 +66,10 @@
 
     <p class="fineprint">
       Rates belong to the places themselves and can change without notice. The
-      rate we show is what their own page said on the day we checked it, and our
-      booking service is added to it. We confirm the rate, the room and what it
-      includes in writing before you pay a deposit.
+      rate we show is worked out from what the place quoted us, or from what their
+      own page said on the day we checked it, and our booking service is added to
+      it. We confirm the rate, the room and what it includes in writing before you
+      pay a deposit.
     </p>
     <p><a class="btn" href="{{ url_for('book') }}">Check dates for me</a></p>
   </div>
