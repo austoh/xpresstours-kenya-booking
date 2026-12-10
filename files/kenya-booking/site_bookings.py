@@ -78,6 +78,7 @@ SELECT b.id::text AS id,
        b.ticketing_user_id::text AS ticketing_user_id,
        b.trip_departure_time,
        b.trip_meet_point,
+       b.trip_next_stop,
        b.trip_program,
        b.accommodation_note,
        to_char(b.driver_briefed_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI')

@@ -63,6 +63,11 @@
           <span class="fineprint">Paste a Maps link or coordinates from your phone (like <code>-1.3192, 36.9278</code>) for an exact pin — the driver's email gets a tap-to-open map.{% if maps.meet %} <a href="{{ maps.meet }}" target="_blank" rel="noopener">Check this pin</a>{% endif %}</span>
         </div>
         <div class="field grow">
+          <label for="next_stop">Next stop after the pickup</label>
+          <input type="text" id="next_stop" name="next_stop" value="{{ sheet.next_stop }}" placeholder="Diani Beach, or -4.2932, 39.5710">
+          <span class="fineprint">The live map's second stop. A name is enough; coordinates pin it exactly.</span>
+        </div>
+        <div class="field grow">
           <label for="trip_day">Trip day</label>
           <input type="text" id="trip_day" value="{{ trip_day or 'Date not given yet' }}" disabled>
         </div>
@@ -90,6 +95,33 @@
         <button class="btn btn-small btn-ghost" type="submit" name="action" value="both">Email both</button>
       </p>
     </form>
+
+    <h2 class="h3">Live map</h2>
+    <p class="muted">Two links, one map. The driver and the guest each open their own link on a phone: both see where the other one is, how far apart they are and which way to go. The driver taps one button when the guest is in the car, and the map turns to the next stop.</p>
+    {% if track %}
+    <div class="field">
+      <label for="driver-link">Driver link</label>
+      <input type="text" id="driver-link" value="{{ driver_link }}" readonly onclick="this.select()">
+      <span class="fineprint">Send this to the driver. Tapping it opens the driver map with the confirm button. Started {{ track.started_at }} UTC.</span>
+    </div>
+    <div class="field">
+      <label for="guest-link">Guest link</label>
+      <input type="text" id="guest-link" value="{{ guest_link }}" readonly onclick="this.select()">
+      <span class="fineprint">Send this to the guest. It shows the driver's position and the next stop, and it cannot confirm anything.</span>
+    </div>
+    <form method="post" action="{{ url_for('admin_booking_live_map', reference=booking.reference) }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <button class="btn btn-small btn-ghost" type="submit">Start the map again for today</button>
+      <span class="fineprint">This clears the stops and the old positions. The two links stay the same, so a link already sent still works.</span>
+    </form>
+    <p class="fineprint">A phone gives its position only on a secure address (https). Until the padlock is on the live site, the map opens but the phones cannot share where they are.</p>
+    {% else %}
+    <form method="post" action="{{ url_for('admin_booking_live_map', reference=booking.reference) }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <button class="btn btn-small" type="submit">Create the live map</button>
+    </form>
+    <p class="fineprint">The map takes its stops from the meeting point above and from the trip's destination. Put coordinates in the meeting point (like <code>-1.3192, 36.9278</code>) to pin it exactly.</p>
+    {% endif %}
 
     <p class="fineprint">
       Driver briefing: {% if booking.driver_briefed_at %}last emailed {{ booking.driver_briefed_at }} UTC{% else %}not sent yet{% endif %}.

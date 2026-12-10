@@ -77,6 +77,7 @@ import supplier_invoice
 import suppliers
 import team
 import ticket_desk
+import tracking
 import transport
 from data import (
     CABINS,
@@ -448,6 +449,20 @@ def init_db():
             site_db.ensure_schema()
         except Exception as exc:  # noqa: BLE001 - still not fatal
             app.logger.error("Booking database unavailable at startup — %s", exc)
+    # The live map's three tables are the tracking module's own, so they are
+    # added here rather than in the site schema.
+    try:
+        db = site_db.connect()
+    except Exception as exc:  # noqa: BLE001 - same rule: never fatal
+        app.logger.error("Live map tables not added — %s", exc)
+        return
+    try:
+        tracking.ensure_schema(db)
+        db.commit()
+    except Exception as exc:  # noqa: BLE001
+        app.logger.error("Live map tables not added — %s", exc)
+    finally:
+        db.close()
 
 
 init_db()
@@ -1484,7 +1499,8 @@ def send_booking_email(values, reference, url_root):
 
 
 def build_customer_acknowledgement(
-    values, reference, url_root, deposit_kes=None, share_code="", friend_credits=0
+    values, reference, url_root, deposit_kes=None, share_code="", friend_credits=0,
+    map_url="",
 ):
     """Return (subject, plain text, html) — "we've got it, here's what next"."""
     guests = _guest_words(values["adults"], values["children"])
@@ -1578,6 +1594,20 @@ def build_customer_acknowledgement(
     if trip_map["destination"]:
         rows.append(("Your destination in Maps", trip_map["destination"]))
 
+    # The guest's own live map. It is opened with the booking, so the link is
+    # already in this email and nobody has to copy it out later.
+    map_lines = []
+    if map_url:
+        map_lines = [
+            "YOUR DRIVER, LIVE ON THE DAY",
+            "-" * 52,
+            "On the travel day, open this link to see your driver on a map:",
+            map_url,
+            "It shows how far away the driver is and which way they are coming.",
+            "The driver has their own link and confirms when they have picked you up.",
+            "",
+        ]
+
     text = "\n".join(
         [
             f"Jambo {first_name},",
@@ -1596,6 +1626,7 @@ def build_customer_acknowledgement(
             "",
             f"Pay your deposit: {pay_url}",
             "",
+            *map_lines,
             *friend_lines,
             "Want to change a detail? Just reply to this email, or call",
             "+254 793 847 917 (WhatsApp welcome).",
@@ -1621,6 +1652,12 @@ def build_customer_acknowledgement(
           f"To hold your places, {_esc(deposit_note)}"
       )}
       {_button(pay_url, "Pay your deposit")}
+      {_note_box(
+          "<strong>On the travel day:</strong> open your live map to see your driver "
+          "and how far away they are. The driver has their own link and confirms "
+          "when they have picked you up."
+      ) if map_url else ""}
+      {_button(map_url, "Open your live map") if map_url else ""}
       {friend_box}
       <p style="margin:18px 0 0;font-size:13px;color:#3d4a43;line-height:1.7;">Want to change a detail? Reply to this email or call
       <strong>+254 793 847 917</strong> — WhatsApp welcome.</p>
@@ -1631,7 +1668,7 @@ def build_customer_acknowledgement(
     return subject, text, html
 
 
-def send_customer_acknowledgement(values, reference, url_root):
+def send_customer_acknowledgement(values, reference, url_root, map_url=""):
     """Thank the customer for the enquiry. Never raises — the booking stands."""
     if not (values.get("email") or "").strip():
         return False
@@ -1675,7 +1712,8 @@ def send_customer_acknowledgement(values, reference, url_root):
         )
 
     subject, text, html = build_customer_acknowledgement(
-        values, reference, url_root, deposit_kes, share_code, friend_credits
+        values, reference, url_root, deposit_kes, share_code, friend_credits,
+        map_url=map_url,
     )
 
     message = EmailMessage()
@@ -3293,9 +3331,27 @@ def book():
             )
             db.commit()
 
+        # The guest's live map is opened with the booking, so the link can go in
+        # their own email instead of the office copying it out later. A map
+        # problem must never lose a booking, so it is caught here.
+        map_url = ""
+        try:
+            saved = site_bookings.find(db, reference)
+            if saved is not None:
+                track = tracking.start(db, saved, by="booking form")
+                db.commit()
+                map_url = url_for(
+                    "track_map", token=track["guest_token"], _external=True
+                )
+        except Exception:  # noqa: BLE001 - the booking stands without a map
+            db.rollback()
+            app.logger.exception("Booking %s: live map not opened", reference)
+
         # The guest gets a copy of what they asked for and what happens next.
         # A mail problem never blocks the booking: both senders swallow errors.
-        send_customer_acknowledgement(values, reference, request.url_root)
+        send_customer_acknowledgement(
+            values, reference, request.url_root, map_url=map_url
+        )
 
         # What the discounts did: use up a friend credit, award one to whoever
         # shared their code, and make sure the guest has a code of their own.
@@ -6012,6 +6068,7 @@ def admin_booking_brief(reference):
         "ticketing_id": booking["ticketing_user_id"] or "",
         "departure_time": booking["trip_departure_time"] or "",
         "meet_point": booking["trip_meet_point"] or booking["pickup_point"] or "",
+        "next_stop": booking["trip_next_stop"] or "",
         "program": booking["trip_program"] or "",
         "accommodation_note": booking["accommodation_note"] or "",
     }
@@ -6022,6 +6079,7 @@ def admin_booking_brief(reference):
             "ticketing_id": (request.form.get("ticketing_id") or "").strip(),
             "departure_time": (request.form.get("departure_time") or "").strip(),
             "meet_point": (request.form.get("meet_point") or "").strip(),
+            "next_stop": (request.form.get("next_stop") or "").strip(),
             "program": (request.form.get("program") or "").strip(),
             "accommodation_note": (request.form.get("accommodation_note") or "").strip(),
         }
@@ -6044,6 +6102,7 @@ def admin_booking_brief(reference):
                    ticketing_user_id = %s::uuid,
                    trip_departure_time = %s,
                    trip_meet_point = %s,
+                   trip_next_stop = %s,
                    trip_program = %s,
                    accommodation_note = %s,
                    updated_at = now()
@@ -6054,6 +6113,7 @@ def admin_booking_brief(reference):
                 sheet["ticketing_id"] or None,
                 sheet["departure_time"] or None,
                 sheet["meet_point"] or None,
+                sheet["next_stop"] or None,
                 sheet["program"] or None,
                 sheet["accommodation_note"] or None,
                 reference,
@@ -6126,6 +6186,7 @@ def admin_booking_brief(reference):
             code=303,
         )
 
+    track = tracking.for_booking(db, booking["id"])
     return render_template(
         "booking_briefing.html",
         booking=booking,
@@ -6138,9 +6199,117 @@ def admin_booking_brief(reference):
         office_names=" · ".join(m["full_name"] for m in office),
         suggested=briefings.suggested_accommodation(booking),
         trip_day=_pretty_date(booking["travel_date"]),
+        track=track,
+        driver_link=(
+            url_for("track_map", token=track["driver_token"], _external=True)
+            if track else ""
+        ),
+        guest_link=(
+            url_for("track_map", token=track["guest_token"], _external=True)
+            if track else ""
+        ),
         key=key,
         error=request.args.get("error", ""),
         done=request.args.get("done", ""),
+    )
+
+
+# --------------------------------------------------------------- live trip map
+def _track(db, token):
+    """The trip a link belongs to, with the side the link is for."""
+    found = tracking.find_by_token(db, token)
+    if found is None:
+        abort(404)
+    return found
+
+
+@app.route("/track/<token>")
+def track_map(token: str):
+    """One map for the driver and the guest, opened from two different links."""
+    db = get_db()
+    track, role = _track(db, token)
+    view = tracking.state(db, track["id"])
+    current = next((stop for stop in view["stops"] if stop["current"]), None)
+    meet = track["trip_meet_point"] or track["pickup_point"] or ""
+    if current and current["lat"] is not None:
+        destination = f"{current['lat']},{current['lng']}"
+    else:
+        destination = (current["detail"] if current else "") or track["package_name"] or ""
+    return render_template(
+        "tracking.html",
+        track=track,
+        role=role,
+        token=token,
+        app_state=view,
+        directions=places.directions_url(meet, destination),
+    )
+
+
+@app.route("/track/<token>/live")
+def track_live(token: str):
+    """What the two maps redraw every few seconds."""
+    db = get_db()
+    track, _role = _track(db, token)
+    return jsonify(ok=True, state=tracking.state(db, track["id"]))
+
+
+@app.route("/track/<token>/ping", methods=["POST"])
+def track_ping(token: str):
+    """One phone says where it is. The link decides which side it belongs to."""
+    db = get_db()
+    track, role = _track(db, token)
+    data = request.get_json(silent=True) or {}
+    try:
+        lat = float(data.get("lat"))
+        lng = float(data.get("lng"))
+    except (TypeError, ValueError):
+        return jsonify(ok=False, error="lat and lng are required"), 400
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return jsonify(ok=False, error="that is not a position"), 400
+    accuracy = data.get("accuracy")
+    tracking.ping(
+        db, track["id"], role, lat, lng,
+        float(accuracy) if isinstance(accuracy, (int, float)) else None,
+    )
+    db.commit()
+    return jsonify(ok=True)
+
+
+@app.route("/track/<token>/confirm", methods=["POST"])
+def track_confirm(token: str):
+    """The driver marks the current stop done; only the driver's link may do it."""
+    db = get_db()
+    track, role = _track(db, token)
+    if role != tracking.DRIVER:
+        return jsonify(ok=False, error="only the driver confirms a stop"), 403
+    view = tracking.confirm(db, track["id"], by="driver")
+    if view is None:
+        return jsonify(ok=False, error="nothing left to confirm"), 409
+    db.commit()
+    return jsonify(ok=True, state=view)
+
+
+@app.route("/admin/booking/<reference>/live-map", methods=["POST"])
+def admin_booking_live_map(reference: str):
+    """Open the live map for a trip, or open it again for today."""
+    denied = require_permission("bookings.update")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    booking = site_bookings.find(db, reference)
+    if booking is None:
+        abort(404)
+    tracking.start(db, booking, by=(current_actor() or {}).get("name") or "team")
+    db.commit()
+    return redirect(
+        url_for(
+            "admin_booking_brief",
+            reference=reference,
+            key=key,
+            done="Live map ready. Send the driver and the guest their own link.",
+        ),
+        code=303,
     )
 
 

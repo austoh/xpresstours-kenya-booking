@@ -667,6 +667,9 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
 -- The commission agreed with a contact, written down when somebody visits or
 -- when they sign up, so the partner documents can carry the real figure.
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS commission_pct numeric(5,1);
+-- The stop after the pickup, as the office writes it: a name, a Maps link or a
+-- pair of coordinates. The live map turns this into the second stop.
+ALTER TABLE booking ADD COLUMN IF NOT EXISTS trip_next_stop text NOT NULL DEFAULT '';
 -- A B&B can also go on the guest page, and the desk adds one from this page
 -- rather than from a code change: these columns carry the words and the figure
 -- the guest sees, beside the phone number the desk rings.
