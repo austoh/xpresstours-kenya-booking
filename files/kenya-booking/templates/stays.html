@@ -14,6 +14,44 @@
       </p>
     </div>
 
+    {% if hotels %}
+    <h2 class="h3" style="margin-top:28px">Hotels, camps and lodges we book</h2>
+    <p class="muted">The rate on each card is what the property charges. The price underneath is what you pay:
+      that rate plus our booking service, already added, with nothing more at the end.</p>
+    <div class="grid cards">
+      {% for hotel in hotels %}
+      <article class="card">
+        {% if hotel.photo_url %}
+        <div class="card-media">
+          <img src="{{ hotel.photo_url }}" alt="{{ hotel.name }}" loading="lazy" decoding="async"
+               referrerpolicy="no-referrer" onerror="this.closest('.card-media').remove()">
+        </div>
+        <p class="fineprint" style="margin:6px 18px 0">Photo from the property's own site.</p>
+        {% endif %}
+        <div class="card-body">
+          <p class="card-region">{{ hotel.area_label }}</p>
+          <h4>{{ hotel.name }}</h4>
+          {% if hotel.kind %}<p class="fineprint">{{ hotel.kind }}</p>{% endif %}
+          <div class="price-row">
+            <div>
+              <span class="price-label">Their rate{% if hotel.rate_basis %} · {{ hotel.rate_basis }}{% endif %}</span>
+              <span class="price">{{ hotel.rate_label }}</span>
+            </div>
+            <div>
+              <span class="price-label">You pay us</span>
+              <span class="price">{{ hotel.guest_price }}</span>
+            </div>
+          </div>
+          <p class="fineprint">Includes our {{ hotel.commission }}% booking service.</p>
+          <div class="card-actions">
+            <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book it</a>
+          </div>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+
     {% if offers %}
     <div class="grid cards">
       {% for offer in offers %}

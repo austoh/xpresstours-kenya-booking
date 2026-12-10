@@ -43,6 +43,33 @@
     <input type="number" id="sup-commission-{{ suffix }}" name="commission" step="0.5" min="0" max="50" value="{{ supplier.commission }}" placeholder="12">
     <p class="fineprint">15 for a five-star place, 12 for the rest. Leave it empty until one is agreed.</p>
   </div>
+  <div class="field">
+    <label for="sup-rate-{{ suffix }}">Their rate, as a number</label>
+    <input type="number" id="sup-rate-{{ suffix }}" name="rate_amount" step="0.01" min="0" value="{{ supplier.rate_amount or '' }}" placeholder="12500">
+    <p class="fineprint">What the property charges, before our commission. Leave it empty until they quote one.</p>
+  </div>
+  <div class="field">
+    <label for="sup-rate-cur-{{ suffix }}">Rate currency</label>
+    <select id="sup-rate-cur-{{ suffix }}" name="rate_currency">
+      {% for code in ['KES', 'USD', 'EUR'] %}
+      <option value="{{ code }}" {% if (supplier.rate_currency or 'KES') == code %}selected{% endif %}>{{ code }}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <div class="field span-2">
+    <label for="sup-rate-basis-{{ suffix }}">What the rate is for</label>
+    <input type="text" id="sup-rate-basis-{{ suffix }}" name="rate_basis" value="{{ supplier.rate_basis or '' }}" placeholder="Per room, a night, breakfast included">
+  </div>
+  <div class="field span-2">
+    <label for="sup-photo-{{ suffix }}">A photo from their own site</label>
+    <input type="url" id="sup-photo-{{ suffix }}" name="photo_url" value="{{ supplier.photo_url or '' }}" placeholder="https://their-site.com/photo.jpg">
+    <p class="fineprint">One picture, linked from the property's own site. The guest page credits the property under it. Leave it empty and the card shows no picture.</p>
+  </div>
+  {% if supplier.guest_price %}
+  <div class="field span-2">
+    <p class="fineprint"><strong>Guest price:</strong> {{ supplier.rate_label }} their rate, and <strong>{{ supplier.guest_price }}</strong> what the guest pays with our {{ supplier.commission or 0 }}% on top.</p>
+  </div>
+  {% endif %}
   {% if action == 'add' or (supplier.area or '') == 'bed-and-breakfast' or supplier.bnb %}
   {% set bnb = supplier.bnb or {} %}
   <div class="field span-2">
@@ -128,6 +155,16 @@
       <p class="fineprint">
         {{ total }} contact{{ '' if total == 1 else 's' }}{% if query %} matching “{{ query }}”{% endif %}{% if query %} · <a href="{{ url_for('admin_suppliers', key=key) }}">show all</a>{% endif %}
       </p>
+
+      {% if hints %}
+      <div class="alert alert-warn">
+        <strong>{% if total %}Nothing else matches “{{ query }}”{% else %}No contact matches “{{ query }}”{% endif %}</strong>
+        <p>
+          Did you mean
+          {% for hint in hints %}<a href="{{ url_for('admin_suppliers', key=key, q=hint) }}">{{ hint }}</a>{% if not loop.last %} · {% endif %}{% endfor %}?
+        </p>
+      </div>
+      {% endif %}
 
       {% if error %}
       <div class="alert alert-error"><strong>Not saved</strong><p>{{ error }}</p></div>

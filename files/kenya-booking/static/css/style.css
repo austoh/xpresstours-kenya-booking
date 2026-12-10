@@ -1666,3 +1666,49 @@ legend {
   .lightbox[open] { animation: none; }
   .card, .card-media img, .escape, .gallery-btn img, .btn, .chip { transition: none; }
 }
+
+/* ---------------------------------------------------------- meals on a trip
+   The day-by-day menu on a trip page. Set like a printed card: a sand band
+   with the basis, a gold rule, then one block a day with the meal name in
+   small caps beside the dish. */
+.meal-menu {
+  margin-top: 6px;
+  background: var(--white);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+}
+.meal-basis {
+  margin: 0;
+  padding: 14px 22px;
+  background: var(--sand);
+  border-bottom: 2px solid var(--gold);
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.meal-day { padding: 18px 22px; border-top: 1px solid var(--line); }
+.meal-day:first-of-type { border-top: 0; }
+.meal-day-no {
+  margin: 0 0 4px;
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--accent);
+  font-weight: 600;
+}
+.meal-day h3 { font-family: var(--font-display); font-size: 1.05rem; margin: 0 0 10px; font-weight: 600; }
+.meal-day dl { margin: 0; display: grid; gap: 8px; }
+.meal-day dl > div { display: grid; grid-template-columns: 84px 1fr; gap: 12px; align-items: baseline; }
+.meal-day dt {
+  font-size: 10.5px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--gold);
+  font-weight: 600;
+}
+.meal-day dd { margin: 0; font-size: 14.4px; line-height: 1.5; }
+@media (max-width: 560px) {
+  .meal-day dl > div { grid-template-columns: 1fr; gap: 2px; }
+  .meal-day { padding: 16px; }
+}

@@ -189,10 +189,24 @@
         var form = select.form;
         var pct = form && form.querySelector('input[name="commission_pct"]');
         if (!pct) return;
-        select.addEventListener('change', function () {
-          if (rates[select.value] === undefined) return;
-          pct.value = rates[select.value];
-        });
+
+        // Premium is a fixed 15%. The box is locked, so a different figure
+        // cannot even be typed; the server stores 15 whatever arrives.
+        var hint = document.createElement('span');
+        hint.className = 'fineprint';
+        hint.textContent = 'Premium is fixed at 15%.';
+        hint.hidden = true;
+        pct.insertAdjacentElement('afterend', hint);
+
+        function lock() {
+          var premium = select.value === 'premium';
+          if (rates[select.value] !== undefined) pct.value = rates[select.value];
+          pct.readOnly = premium;
+          pct.setAttribute('aria-readonly', premium ? 'true' : 'false');
+          hint.hidden = !premium;
+        }
+        select.addEventListener('change', lock);
+        lock();
       });
     })();
   </script>

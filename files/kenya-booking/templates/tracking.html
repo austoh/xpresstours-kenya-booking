@@ -87,7 +87,8 @@
     </button>
     {% endif %}
 
-    <a class="btn ghost" id="directions" href="{{ directions }}" target="_blank" rel="noopener">Open directions to the next stop</a>
+    <button class="ghost" id="directions" type="button">Show the way to the next stop</button>
+    <p class="fine" id="route-info" hidden></p>
 
     <p class="fine">
       Your phone shares its position only while this page is open. Close it and
@@ -114,6 +115,8 @@
 
     var driverMark = null, guestMark = null, stopMark = null;
     var coupleLine = null, stopLine = null;
+    // The road route, drawn on this map instead of opening another app.
+    var routeLine = null, routeKey = "", routeStop = null;
     var sharing = false, watchId = null, lastSent = 0, mine = null, fitted = false;
     var state = {{ app_state|tojson }};
 
@@ -125,6 +128,7 @@
     var note = document.getElementById("note");
     var stopsList = document.getElementById("stops");
     var directions = document.getElementById("directions");
+    var routeInfo = document.getElementById("route-info");
 
     // HTTPS is required for a phone to give its position. Say so before the
     // driver taps and the browser silently refuses.
@@ -228,18 +232,22 @@
 
       if (current) {
         subline.textContent += " Next stop: " + current.title + ".";
-        if (current.lat !== null && current.lng !== null) {
-          directions.textContent = "Open directions to " + current.title;
-          var origin = d ? (d.lat + "," + d.lng) : (g ? (g.lat + "," + g.lng) : "");
-          directions.href = "https://www.google.com/maps/dir/?api=1&destination="
-            + encodeURIComponent(current.lat + "," + current.lng)
-            + (origin ? "&origin=" + encodeURIComponent(origin) : "")
-            + "&travelmode=driving";
-        } else {
-          directions.textContent = "Open directions to " + (current.detail || current.title);
+        directions.style.display = "";
+        directions.textContent = "Show the way to " + current.title;
+        directions.disabled = current.lat === null || current.lng === null;
+        if (directions.disabled) {
+          directions.textContent = "No pin for " + current.title + " yet";
+        }
+        // A new stop means the old route is no longer the way there.
+        if (routeStop !== current.seq) {
+          routeStop = current.seq;
+          routeKey = "";
+          if (routeLine) { map.removeLayer(routeLine); routeLine = null; }
+          routeInfo.hidden = true;
         }
       } else {
         directions.style.display = "none";
+        routeInfo.hidden = true;
       }
 
       if (confirmBtn) {
@@ -272,13 +280,26 @@
       });
     }
 
+    var noSignal = false;
     function refresh() {
       return fetch(liveUrl, {headers: {"Accept": "application/json"}})
         .then(function (r) { return r.json(); })
         .then(function (data) {
-          if (data.ok) { state = data.state; draw(); }
+          if (data.ok) {
+            state = data.state;
+            draw();
+            if (noSignal) { noSignal = false; note.innerHTML = ""; }
+          }
         })
-        .catch(function () {});
+        .catch(function () {
+          // No signal is normal on the road. Keep the last position on screen
+          // and say so, instead of leaving the page looking broken.
+          if (!noSignal) {
+            noSignal = true;
+            note.innerHTML = '<div class="warn">No signal just now. The map stays on '
+              + 'the last position and catches up by itself when the signal returns.</div>';
+          }
+        });
     }
 
     function send(lat, lng, accuracy) {
@@ -307,10 +328,18 @@
         draw();
         send(mine[0], mine[1], pos.coords.accuracy);
       }, function (err) {
-        note.innerHTML = '<div class="warn">Your phone did not give a position ('
-          + (err.message || "permission refused") + '). Allow location for this page, then try again.</div>';
-        stopSharing();
-      }, {enableHighAccuracy: true, maximumAge: 5000, timeout: 20000});
+        // A refused permission is the only case that stops sharing. A phone
+        // that has not found a fix yet keeps watching: there is no timeout, so
+        // a driver in a valley starts sharing the moment the signal returns.
+        if (err && err.code === 1) {
+          note.innerHTML = '<div class="warn">This page is not allowed to use your '
+            + 'location. Allow it in the browser settings, then tap again.</div>';
+          stopSharing();
+          return;
+        }
+        note.innerHTML = '<div class="warn">Waiting for a position. Keep this page '
+          + 'open; sharing starts as soon as the phone finds a signal.</div>';
+      }, {enableHighAccuracy: true, maximumAge: 5000});
     }
 
     function stopSharing() {
@@ -320,6 +349,62 @@
       shareBtn.textContent = "Share my location";
       shareBtn.classList.remove("ghost");
     }
+
+    // The way there, drawn on this map. The road route comes from a free routing
+    // service that needs no key. With no signal the page says so and keeps the
+    // stop on the map, instead of sending the driver into another app.
+    function routeFrom() {
+      var d = state.pings.driver, g = state.pings.guest;
+      var here = role === "driver" ? (d || g) : (g || d);
+      return here ? [here.lat, here.lng] : null;
+    }
+
+    function showRoute() {
+      var current = (state.stops || []).filter(function (s) { return s.current; })[0];
+      if (!current || current.lat === null || current.lng === null) return;
+      var from = routeFrom();
+      routeInfo.hidden = false;
+      if (!from) {
+        routeInfo.textContent = "Tap “Share my location” first, so the route can start from where you are.";
+        return;
+      }
+      var to = [current.lat, current.lng];
+      var key = from.map(function (n) { return n.toFixed(4); }).join(",") + ">"
+        + to.map(function (n) { return n.toFixed(4); }).join(",");
+      if (key === routeKey && routeLine) {
+        map.fitBounds(routeLine.getBounds(), {padding: [40, 40]});
+        return;
+      }
+      routeInfo.textContent = "Finding the road route…";
+      directions.disabled = true;
+      var url = "https://router.project-osrm.org/route/v1/driving/"
+        + from[1] + "," + from[0] + ";" + to[1] + "," + to[0]
+        + "?overview=full&geometries=geojson";
+      fetch(url)
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          var route = data && data.routes && data.routes[0];
+          if (!route) throw new Error("no route");
+          var points = route.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
+          if (routeLine) map.removeLayer(routeLine);
+          routeLine = L.polyline(points, {color: "#1f4d3d", weight: 5, opacity: .85}).addTo(map);
+          routeKey = key;
+          map.fitBounds(routeLine.getBounds(), {padding: [40, 40]});
+          var km = route.distance / 1000;
+          var mins = Math.max(1, Math.round(route.duration / 60));
+          routeInfo.textContent = "The road route: "
+            + (km < 10 ? km.toFixed(1) : Math.round(km)) + " km, about "
+            + (mins < 60 ? mins + " minutes" : Math.floor(mins / 60) + " h " + (mins % 60) + " min")
+            + " to " + current.title + ". The green line is the road.";
+        })
+        .catch(function () {
+          routeInfo.textContent = "No road route just now — the phone may have no signal. "
+            + "The map still shows the stop.";
+        })
+        .then(function () { directions.disabled = false; });
+    }
+
+    directions.addEventListener("click", showRoute);
 
     shareBtn.addEventListener("click", function () {
       if (sharing) stopSharing(); else startSharing();
@@ -343,6 +428,21 @@
           .catch(function () { confirmBtn.disabled = false; });
       });
     }
+
+    // Offline help: the map page, the map library and the tiles already seen
+    // stay on the phone, so the page opens with no signal.
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js", {scope: "/"}).catch(function () {});
+    }
+
+    window.addEventListener("offline", function () {
+      note.innerHTML = '<div class="warn">No internet on this phone. The map stays '
+        + 'on the last position and catches up when the signal returns.</div>';
+    });
+    window.addEventListener("online", function () {
+      note.innerHTML = "";
+      refresh();
+    });
 
     draw();
     refresh();

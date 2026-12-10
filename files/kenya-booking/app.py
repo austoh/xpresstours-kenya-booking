@@ -36,6 +36,7 @@ from flask import (
     redirect,
     render_template,
     request,
+    send_from_directory,
     session,
     url_for,
 )
@@ -45,6 +46,8 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 import agreement_docs
 import agreement_pdf
 import leave
+import meal_plans
+import search_hints
 import audit
 import countries
 import backup
@@ -2976,6 +2979,11 @@ def package_detail(slug):
     except Exception:  # noqa: BLE001 - photos are decoration, never a 500
         app.logger.warning("Uploaded photos unavailable for %s", slug)
         uploaded = []
+    try:
+        meal_plan = meal_plans.for_trip(get_db(), package["variant"])
+    except Exception:  # noqa: BLE001 - the menu is never a reason to lose the page
+        app.logger.warning("Meal plan unavailable for %s", slug)
+        meal_plan = None
     return render_template(
         "package.html",
         package=package,
@@ -2984,6 +2992,7 @@ def package_detail(slug):
         not_included=NOT_INCLUDED,
         uploaded_photos=uploaded,
         hero=next((photo for photo in uploaded if photo["is_hero"]), None),
+        meal_plan=meal_plan,
     )
 
 
@@ -5240,13 +5249,19 @@ def partner_photo_delete(photo_id):
 def hotel_stays():
     """Rooms our hotel partners have posted, at the price the guest pays."""
     offers = []
+    hotels = []
     try:
         db = get_db()
         offers = hotel_portal.public_offers(db)
+        # The hotels and camps we keep on the contacts list, with their own rate
+        # and what the guest pays once our commission is added.
+        hotels = suppliers.public_hotels(db)
         db.commit()
     except site_db.StoreUnavailable:
         app.logger.warning("Hotel offers unavailable")
-    return render_template("stays.html", offers=offers, money=hotel_portal.money)
+    return render_template(
+        "stays.html", offers=offers, hotels=hotels, money=hotel_portal.money
+    )
 
 
 @app.route("/stays/bnbs")
@@ -6113,7 +6128,9 @@ def admin_booking_brief(reference):
                 sheet["ticketing_id"] or None,
                 sheet["departure_time"] or None,
                 sheet["meet_point"] or None,
-                sheet["next_stop"] or None,
+                # The column is NOT NULL with an empty default, so a cleared
+                # field is written as "" rather than NULL.
+                sheet["next_stop"],
                 sheet["program"] or None,
                 sheet["accommodation_note"] or None,
                 reference,
@@ -6129,8 +6146,22 @@ def admin_booking_brief(reference):
             if who is None:
                 problems.append("Choose a driver first, then email them.")
             else:
+                # The driver's own map link goes in the briefing, so nobody has
+                # to copy it out. Opening it here never clears a running trip.
+                driver_link = ""
+                try:
+                    track = tracking.ensure(db, booking, by="driver briefing")
+                    db.commit()
+                    driver_link = url_for(
+                        "track_map", token=track["driver_token"], _external=True
+                    )
+                except Exception:  # noqa: BLE001 - the briefing still goes out
+                    db.rollback()
+                    app.logger.exception(
+                        "Booking %s: live map not opened for the briefing", reference
+                    )
                 subject, text, sections = briefings.driver_briefing(
-                    booking, who["full_name"], sheet
+                    booking, who["full_name"], sheet, map_url=driver_link
                 )
                 ok, why = send_briefing_email(
                     who["email"], subject, text, sections, reference=reference
@@ -6221,6 +6252,22 @@ def _track(db, token):
     if found is None:
         abort(404)
     return found
+
+
+@app.route("/sw.js")
+def service_worker():
+    """The offline helper for the live map.
+
+    A service worker can only control the pages under the folder it is served
+    from, so this is served at the root rather than under /static/. The header
+    says the whole site is allowed, which keeps the map page in its scope.
+    """
+    response = send_from_directory(
+        app.static_folder, "sw.js", mimetype="application/javascript"
+    )
+    response.headers["Service-Worker-Allowed"] = "/"
+    response.headers["Cache-Control"] = "no-cache"
+    return response
 
 
 @app.route("/track/<token>")
@@ -6821,6 +6868,100 @@ def admin_rates():
     )
 
 
+@app.route("/admin/meal-plans", methods=["GET", "POST"])
+def admin_meal_plans():
+    """The meal plans, and where a new one is started.
+
+    A plan is written once and given to as many trips as need it, so the same
+    menu and the same cost are not typed again for every version of a trip.
+    """
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    error = None
+    try:
+        db = get_db()
+        meal_plans.ensure_schema(db)
+        meal_plans.seed(db)
+        if request.method == "POST":
+            if not can("bookings.update"):
+                abort(403)
+            if (request.form.get("action") or "") == "create":
+                plan_id = meal_plans.create(
+                    db,
+                    request.form.get("name") or "",
+                    (request.form.get("basis") or "full-board").strip(),
+                )
+                db.commit()
+                return redirect(url_for("admin_meal_plan", plan_id=plan_id, key=key))
+        plans = meal_plans.listing(db)
+        db.commit()
+    except site_db.StoreUnavailable:
+        plans = []
+        error = "The database is not reachable, so the plans cannot be shown just now."
+    return render_template(
+        "meal_plans.html",
+        plans=plans,
+        bases=meal_plans.BASES,
+        error=error,
+        notice=(request.args.get("saved") or "").strip() or None,
+    )
+
+
+@app.route("/admin/meal-plans/<plan_id>", methods=["GET", "POST"])
+def admin_meal_plan(plan_id: str):
+    """One plan: its menu, its cost, its budget and the trips that eat it."""
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    db = get_db()
+    meal_plans.ensure_schema(db)
+    meal_plans.seed(db)
+    error = None
+
+    if request.method == "POST":
+        if not can("bookings.update"):
+            abort(403)
+        action = request.form.get("action") or "save"
+        if action == "save":
+            meal_plans.save(db, plan_id, request.form)
+        elif action == "add_day":
+            meal_plans.add_day(db, plan_id)
+        elif action == "save_day":
+            meal_plans.save_day(db, plan_id, request.form.get("day_id") or "", request.form)
+        elif action == "delete_day":
+            meal_plans.delete_day(db, plan_id, request.form.get("day_id") or "")
+        elif action == "assign":
+            meal_plans.assign(db, plan_id, request.form.getlist("variants"))
+        elif action == "delete":
+            meal_plans.delete_plan(db, plan_id)
+            db.commit()
+            return redirect(url_for("admin_meal_plans", key=key, saved="The plan was deleted."))
+        db.commit()
+        return redirect(url_for("admin_meal_plan", plan_id=plan_id, key=key, saved="Saved."))
+
+    def _count(name: str) -> int:
+        try:
+            return max(0, min(int(request.args.get(name) or 2), 60))
+        except ValueError:
+            return 2
+
+    plan = meal_plans.get(db, plan_id, _count("adults"), _count("children"))
+    if plan is None:
+        abort(404)
+    db.commit()
+    return render_template(
+        "meal_plan.html",
+        plan=plan,
+        bases=meal_plans.BASES,
+        all_trips=meal_plans.trips(),
+        error=error,
+        notice=(request.args.get("saved") or "").strip() or None,
+    )
+
+
 @app.route("/admin/suppliers", methods=["GET", "POST"])
 def admin_suppliers():
     """The hotels and camps the reservations and ticketing desks book with.
@@ -6841,6 +6982,12 @@ def admin_suppliers():
     try:
         db = get_db()
         suppliers.seed(db)
+        # A place added to the list in code reaches a table that already has
+        # rows here, so a new hotel can be visited without a database edit.
+        suppliers.add_missing(db)
+        # A number checked later goes onto the contact that has none, and never
+        # over one the office typed.
+        suppliers.fill_blanks(db)
         # A B&B found for the guest page has to be on this list before anybody
         # can ring it or chase it, so the two are kept in step here.
         bnbs.sync(db)
@@ -6879,6 +7026,8 @@ def admin_suppliers():
                     suppliers.save_commission(
                         db, new_contact["id"], request.form.get("commission")
                     )
+                if "rate_amount" in request.form:
+                    suppliers.save_rate(db, new_contact["id"], request.form)
                 saved_name = f"{fields['name'].strip()} is on the list."
             else:
                 saved = suppliers.save(
@@ -6894,6 +7043,8 @@ def admin_suppliers():
                     suppliers.save_commission(
                         db, saved["id"], request.form.get("commission")
                     )
+                if "rate_amount" in request.form:
+                    suppliers.save_rate(db, saved["id"], request.form)
                 saved_name = (
                     f"{saved['name']} is updated. The next person who opens "
                     "this page sees the new details."
@@ -6934,6 +7085,7 @@ def admin_suppliers():
         db.commit()
         groups = suppliers.grouped_from(rows)
         total = len(rows)
+        all_names = [row["name"] for row in everyone]
     else:
         found = suppliers.search(query)
         total = len(found)
@@ -6942,12 +7094,18 @@ def admin_suppliers():
             for slug, label in suppliers.AREAS
         ]
         groups = [(label, rows) for label, rows in groups if rows]
+        all_names = [row["name"] for row in found]
+
+    # Nothing found is usually a spelling, not a missing hotel: offer the closest
+    # names so the desk can click through instead of retyping.
+    hints = search_hints.suggest(query, all_names) if query and not total else []
 
     return render_template(
         "suppliers.html",
         groups=groups,
         total=total,
         query=query,
+        hints=hints,
         due_this_week=due_this_week,
         today=date.today().isoformat(),
         checked=suppliers.CHECKED,
@@ -7036,6 +7194,8 @@ def admin_suppliers_csv():
     try:
         db = get_db()
         suppliers.seed(db)
+        suppliers.add_missing(db)
+        suppliers.fill_blanks(db)
         rows = suppliers.listing(db)
         db.commit()
     except site_db.StoreUnavailable:

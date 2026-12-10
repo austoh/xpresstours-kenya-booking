@@ -13,6 +13,7 @@ renovation, or a hotel that sits outside the park it is sold under.
 
 from __future__ import annotations
 
+import math
 from datetime import date, timedelta
 
 # Checked: October 2026 for the airlines, November 2026 for the properties,
@@ -23,6 +24,7 @@ CHECKED = "October and November 2026"
 AREAS = [
     ("maasai-mara", "Maasai Mara"),
     ("amboseli", "Amboseli"),
+    ("tsavo", "Tsavo"),
     ("nakuru-naivasha", "Lake Nakuru & Lake Naivasha"),
     ("samburu", "Samburu"),
     ("mount-kenya-laikipia", "Mount Kenya, Laikipia & the Aberdares"),
@@ -33,6 +35,388 @@ AREAS = [
     ("bed-and-breakfast", "Bed & breakfast and guest houses"),
 ]
 AREA_LABELS = dict(AREAS)
+
+
+# The rest of the five-star list the office sent in December 2026. Only the name,
+# the area and what the place is are written here: a phone number or an inbox
+# nobody has checked is worse than a blank, because the desk would dial it. The
+# details are filled in when the first visit is arranged.
+FIVE_STAR_LIST = [
+    # ------------------------------------------------------------- Nairobi
+    ("nairobi", "Villa Rosa Kempinski", "Hotel"),
+    ("nairobi", "Sankara Nairobi, Autograph Collection", "Hotel"),
+    ("nairobi", "The Sarova Stanley", "Hotel"),
+    ("nairobi", "Radisson Blu Hotel, Nairobi Upper Hill", "Hotel"),
+    ("nairobi", "dusitD2 Nairobi", "Hotel"),
+    ("nairobi", "JW Marriott Hotel Nairobi", "Hotel"),
+    ("nairobi", "Nairobi Serena Hotel", "Hotel"),
+    ("nairobi", "Hyatt Regency Nairobi Westlands", "Hotel"),
+    ("nairobi", "Kwetu Nairobi, Curio Collection by Hilton", "Hotel"),
+    ("nairobi", "Mövenpick Hotel & Residences Nairobi", "Hotel"),
+    ("nairobi", "Radisson Blu Hotel & Residence, Nairobi Arboretum", "Hotel"),
+    ("nairobi", "Gem Forest Hotel Nairobi - MGallery Collection", "Hotel"),
+    ("nairobi", "Glee Nairobi", "Hotel"),
+    ("nairobi", "Emara Ole-Sereni", "Hotel"),
+    ("nairobi", "Crowne Plaza Nairobi Airport", "Hotel"),
+    ("nairobi", "Argyle Grand Hotel Nairobi Airport", "Hotel"),
+    ("nairobi", "Giraffe Manor", "Hotel"),
+    ("nairobi", "Palacina The Residence & The Suites", "Hotel"),
+    ("nairobi", "The Social House Nairobi", "Hotel"),
+    ("nairobi", "The Boma Nairobi", "Hotel"),
+    ("nairobi", "Fairview Hotel Nairobi, Vignette Collection", "Hotel"),
+    ("nairobi", "Pullman Nairobi Upper Hill", "Hotel"),
+    ("nairobi", "Novotel Nairobi Westlands", "Hotel"),
+    # ------------------------------------------------------ Diani & Mombasa
+    ("diani-mombasa", "Swahili Beach Resort", "Resort"),
+    ("diani-mombasa", "Medina Palms", "Resort"),
+    ("diani-mombasa", "The Sands at Nomad", "Resort"),
+    ("diani-mombasa", "Nomad Beach Resort", "Resort"),
+    ("diani-mombasa", "Diamonds Leisure Beach & Golf Resort", "Resort"),
+    ("diani-mombasa", "Serena Beach Resort & Spa", "Resort"),
+    ("diani-mombasa", "PrideInn Paradise Beach Resort & Spa", "Resort"),
+    ("diani-mombasa", "Hemingways Watamu", "Hotel"),
+    ("diani-mombasa", "Diamonds Dream of Africa", "Resort"),
+    ("diani-mombasa", "Lion in the Sand", "Resort"),
+    ("diani-mombasa", "Kilili Baharini Resort & Spa", "Resort"),
+    ("diani-mombasa", "Ocean Beach Resort & Spa", "Resort"),
+    # ------------------------------------------------------------ Maasai Mara
+    ("maasai-mara", "Olare Mara Kempinski", "Camp"),
+    ("maasai-mara", "JW Marriott Masai Mara Lodge", "Lodge"),
+    ("maasai-mara", "The Ritz-Carlton, Masai Mara Safari Camp", "Camp"),
+    ("maasai-mara", "Angama Mara", "Lodge"),
+    ("maasai-mara", "Mahali Mzuri", "Camp"),
+    ("maasai-mara", "Fairmont Mara Safari Club", "Camp"),
+    ("maasai-mara", "Mara Bushtops", "Camp"),
+    ("maasai-mara", "Mara Explorer", "Camp"),
+    ("nakuru-naivasha", "Lake Elmenteita Serena Camp", "Camp"),
+    # ------------------------------------------ Mount Kenya, Laikipia & Meru
+    ("mount-kenya-laikipia", "Segera Retreat", "Lodge"),
+    ("mount-kenya-laikipia", "JW Marriott Mount Kenya Rhino Reserve Safari Camp", "Camp"),
+    ("mount-kenya-laikipia", "Ol Jogi Home", "Lodge"),
+    ("mount-kenya-laikipia", "Lewa Safari Camp", "Camp"),
+    ("mount-kenya-laikipia", "Lewa House", "Lodge"),
+    ("mount-kenya-laikipia", "Sanctuary Ol Lentille", "Lodge"),
+    ("mount-kenya-laikipia", "Elsa's Kopje", "Lodge"),
+    ("mount-kenya-laikipia", "Sarara Treehouses", "Lodge"),
+    ("samburu", "Elephant Watch Camp", "Camp"),
+    # ------------------------------------------------------ Amboseli & Tsavo
+    ("amboseli", "Kilima Safari Camp", "Camp"),
+    ("tsavo", "Finch Hattons Luxury Tented Camp", "Camp"),
+    ("tsavo", "Taita Hills Safari Resort & Spa", "Resort"),
+]
+
+FIVE_STAR_NOTE = (
+    "On the five-star list from the office. Phone, email and website not checked "
+    "yet — fill them in before the first call."
+)
+
+# The Nairobi places on that list, with the details taken from each hotel's own
+# page or its group's page in December 2026. The note says what the page calls
+# the contact, because a group reservations inbox and a front desk are not the
+# same thing when a rate has to be agreed. Name: (phone, email, website, note).
+FIVE_STAR_DETAILS = {
+    "Villa Rosa Kempinski": (
+        "+254 703 049 000", "reservations.nairobi@kempinski.com",
+        "https://www.kempinski.com/en/hotel-villa-rosa",
+        "Hotel reservations inbox, from the Kempinski page.",
+    ),
+    "Sankara Nairobi, Autograph Collection": (
+        "+254 20 420 8000", "stay@sankara.com", "https://sankara.com/",
+        "The hotel's own reservations address, printed in its booking terms.",
+    ),
+    "The Sarova Stanley": (
+        "+254 709 111 000", "centralreservations@sarovahotels.com",
+        "https://www.sarovahotels.com/stanley-nairobi",
+        "Sarova's central reservations inbox, not the hotel's own desk.",
+    ),
+    "Radisson Blu Hotel, Nairobi Upper Hill": (
+        "+254 709 810 000", "reservations.nairobi@radissonblu.com",
+        "https://www.radissonhotels.com/en-us/hotels/radisson-blu-nairobi-upper-hill/contact",
+        "The phone is the hotel's general line; the email is labelled Reservations.",
+    ),
+    "dusitD2 Nairobi": (
+        "", "customerservice@dusit.com", "https://www.dusit.com/dusitd2-nairobi/",
+        "Dusit publishes only this central address and a contact form — no "
+        "Nairobi number or inbox. Ask for the lodge's own line on the first call.",
+    ),
+    "JW Marriott Hotel Nairobi": (
+        "+254 719 010 888", "",
+        "https://www.marriott.com/en-us/hotels/nbojw-jw-marriott-hotel-nairobi/overview",
+        "Marriott prints the hotel's phone; no reservations email is published.",
+    ),
+    "Nairobi Serena Hotel": (
+        "+254 732 124 000", "nairobi@serenahotels.com",
+        "https://www.serenahotels.com/nairobi/location-contact",
+        "The hotel's own contact page; its second line is +254 727 282 200.",
+    ),
+    "Hyatt Regency Nairobi Westlands": (
+        "+254 20 363 1234", "nairobi.regency@hyatt.com",
+        "https://www.hyatt.com/hyatt-regency/en-US/nborn-hyatt-regency-nairobi-westlands",
+        "Hyatt prints this address under Catering and Contact Us, not as a "
+        "reservations line — ask for reservations when you write.",
+    ),
+    "Kwetu Nairobi, Curio Collection by Hilton": (
+        "+254 709 588 000", "NBOKN_RES@hilton.com",
+        "https://www.hilton.com/en/hotels/nboknqq-kwetu-nairobi",
+        "Hilton's reservations inbox for this hotel.",
+    ),
+    "Mövenpick Hotel & Residences Nairobi": (
+        "+254 709 548 000", "hotel.nairobi@movenpick.com",
+        "https://www.movenpick.com/en/africa/kenya/nairobi/hotel-residences-nairobi.html",
+        "The hotel's own reservations inbox.",
+    ),
+    "Radisson Blu Hotel & Residence, Nairobi Arboretum": (
+        "+254 709 031 000", "info.residence.nairobi@radissonblu.com",
+        "https://www.radissonhotels.com/en-us/hotels/radisson-blu-nairobi-arboretum/contact",
+        "General contact, not labelled reservations.",
+    ),
+    "Gem Forest Hotel Nairobi - MGallery Collection": (
+        "+254 111 003 900", "gemforest.reservations@accor.com",
+        "https://all.accor.com/hotel/B5W9/index.en.shtml",
+        "Hotel reservations inbox on Accor's page.",
+    ),
+    "Glee Nairobi": (
+        "+254 709 785 100", "reservations@gleenairobi.com",
+        "https://www.gleenairobi.com/contact",
+        "The hotel's own reservations inbox, checked on its contact page.",
+    ),
+    "Emara Ole-Sereni": (
+        "+254 732 191 000", "info@ole-serenihotel.com",
+        "https://emara.ole-sereni.com/contact/",
+        "General hotel inbox, not labelled reservations.",
+    ),
+    "Crowne Plaza Nairobi Airport": (
+        "+254 719 017 000", "info@crowneplazanairobiairport.com",
+        "https://www.ihg.com/crowneplaza/hotels/gb/en/nairobi/nboir/hoteldetail",
+        "Front desk. IHG's reservations line is 1 800 227 6963, printed without "
+        "a country code.",
+    ),
+    "Argyle Grand Hotel Nairobi Airport": (
+        "+254 797 555 888", "reservations@argylehotelkenya.ke",
+        "https://argylehotelkenya.ke/contact/",
+        "The hotel's own reservations inbox; it also lists sales@ and a WhatsApp "
+        "line on +254 799 613 929.",
+    ),
+    "Giraffe Manor": (
+        "+254 111 033 900", "stay@thesafaricollection.com",
+        "https://thesafaricollection.com/contact/",
+        "The Safari Collection's reservations inbox; the group also lists "
+        "+254 725 675 830.",
+    ),
+    "Palacina The Residence & The Suites": (
+        "+254 733 777 173", "info@palacina.com",
+        "https://www.palacina.com/contact-us",
+        "The hotel's own inbox, not labelled reservations.",
+    ),
+    "The Social House Nairobi": (
+        "+254 709 216 000", "reservations@thesocialhouse.ke",
+        "https://thesocialhouse.ke/getting-to-the-house",
+        "The hotel's own reservations inbox.",
+    ),
+    "The Boma Nairobi": (
+        "+254 719 050 000", "reservations@theboma.co.ke",
+        "https://www.theboma.co.ke/the-boma-nairobi/contact-us/contact-us.html",
+        "The hotel's own reservations inbox.",
+    ),
+    "Fairview Hotel Nairobi, Vignette Collection": (
+        "+254 20 288 1419", "reservations@fairviewkenya.com",
+        "https://www.ihg.com/vignettecollection/hotels/us/en/nairobi/nbofn/hoteldetail",
+        "Front desk number; the email is the hotel's reservations inbox.",
+    ),
+    "Pullman Nairobi Upper Hill": (
+        "+254 719 096 000", "pullman.nairobi@accor.com",
+        "https://pullman.accor.com/en/hotels/nairobi/C0D4.html",
+        "The hotel's own reservations inbox.",
+    ),
+    "Novotel Nairobi Westlands": (
+        "+254 709 027 100", "novotelnairobi.reservations@accor.com",
+        "https://all.accor.com/hotel/9332/index.en.shtml",
+        "The hotel's own reservations inbox.",
+    ),
+    # ----------------------------------------------------- Diani and the coast
+    "Swahili Beach Resort": (
+        "+254 111 050 140", "stay@swahilibeach.com",
+        "https://swahilibeach.com/contact-us",
+        "The hotel's own contact, checked on its page.",
+    ),
+    "Medina Palms": (
+        "+254 710 571 515", "reservations@medinapalms.com",
+        "https://www.medinapalms.com/about-us",
+        "Labelled reservations; the hotel also lists +254 718 152 999.",
+    ),
+    "The Sands at Nomad": (
+        "+254 709 538 888", "reservation-nomad@thesandskenya.com",
+        "https://www.nomad-beach-resort.com/contact",
+        "The Sands group's reservations desk. Nomad Beach Resort next door "
+        "uses the same line and inbox.",
+    ),
+    "Nomad Beach Resort": (
+        "+254 709 538 888", "reservation-nomad@thesandskenya.com",
+        "https://www.nomad-beach-resort.com/contact",
+        "Same desk as The Sands at Nomad — one line and one inbox for both.",
+    ),
+    "Diamonds Leisure Beach & Golf Resort": (
+        "+254 716 430 670", "info.diamondsleisure@planhotel.com",
+        "https://leisurebeachgolfresort.diamondsresorts.com/contact-us",
+        "General hotel inbox on the group's contact page.",
+    ),
+    "Serena Beach Resort & Spa": (
+        "+254 732 125 000", "mombasa@serenahotels.com",
+        "https://www.serenahotels.com/serena-beach",
+        "Serena's Mombasa inbox; two more lines are +254 733 584 500 and "
+        "+254 733 584 501.",
+    ),
+    "PrideInn Paradise Beach Resort & Spa": (
+        "+254 709 532 000", "website@prideinn.co.ke",
+        "https://www.prideinnhotels.com/hotels-in-mombasa/prideinn-paradise/contact-us",
+        "PrideInn's central inbox for the group, not the hotel's own desk.",
+    ),
+    "Hemingways Watamu": (
+        "+254 20 500 6203", "reservations.watamu@hemingways.co",
+        "https://www.hemingways-collection.com/watamu/contact-us",
+        "Labelled reservations on the hotel's own page.",
+    ),
+    "Diamonds Dream of Africa": (
+        "+254 720 607 075", "info.doa@diamonds-resorts.com",
+        "https://www.diamonds-resorts.com/",
+        "From the group's Malindi brochure; a second line is +254 735 955 666.",
+    ),
+    "Lion in the Sand": (
+        "+254 705 437 307", "",
+        "https://www.lioninthesunmalindi.com/",
+        "The Malindi hotel of that name is Lion in the Sun. Its site gives a "
+        "WhatsApp line and a booking form — no email and no landline.",
+    ),
+    "Kilili Baharini Resort & Spa": (
+        "+254 702 999 566", "sales@kililibaharini.com",
+        "https://kililibaharini.com/contact",
+        "Sales inbox on the hotel's own contact page.",
+    ),
+    "Ocean Beach Resort & Spa": (
+        "+254 705 204 590", "booking@oceanbeachkenya.com",
+        "https://www.oceanbeachkenya.com/contact",
+        "Reservations inbox; info@oceanbeachkenya.com is for other enquiries.",
+    ),
+    # ---------------------------------------- the Mara, Mount Kenya and Amboseli
+    "Olare Mara Kempinski": (
+        "+254 703 049 000", "reservations.olare@kempinski.com",
+        "https://www.kempinski.com/en/olare-mara/overview/hotel-information/location",
+        "Labelled reservations on the Kempinski page. The number is the same as "
+        "Villa Rosa's, so ask for Olare Mara when you call.",
+    ),
+    "JW Marriott Masai Mara Lodge": (
+        "+254 797 222 999", "reservations@jwmarriottmasaimara.com",
+        "https://www.marriott.com/en-us/hotels/nbomj-jw-marriott-masai-mara-lodge/overview",
+        "Marriott lists the lodge's own reservations line and inbox.",
+    ),
+    "The Ritz-Carlton, Masai Mara Safari Camp": (
+        "+254 758 555 999", "reservations@ritzcarltonsafaricamp.com",
+        "https://www.ritzcarlton.com/en/hotels/nbomr-the-ritz-carlton-masai-mara-safari-camp/overview",
+        "Labelled reservations on the camp's own page.",
+    ),
+    "Angama Mara": (
+        "+254 730 630 000", "reservations@angama.com",
+        "https://partners.angama.com/",
+        "Reservations contacts, from Angama's partner rates document.",
+    ),
+    "Mahali Mzuri": (
+        "+254 20 500 2213", "mahalimzurireservations@virginlimitededition.com",
+        "https://www.virginlimitededition.com/mahali-mzuri/contact-us",
+        "The Kenya office of Virgin Limited Edition, which runs the camp.",
+    ),
+    "Fairmont Mara Safari Club": (
+        "+254 20 226 5555", "mara.reservations@fairmont.com",
+        "https://www.fairmont.com/en/hotels/masai-mara/fairmont-mara-safari-club/location-contact.html",
+        "The hotel's own number and inbox; Fairmont also lists a US toll-free "
+        "line, +1 800 257 7544.",
+    ),
+    "Mara Bushtops": (
+        "+254 728 593 901", "sales@bushtops.com",
+        "https://bushtopscamps.com/contact",
+        "Bushtops head office, not the camp's own desk — the office is in "
+        "Nairobi and handles the bookings. A second line is +254 727 695 452.",
+    ),
+    "Mara Explorer": (
+        "+254 732 411 105", "ecommerce@heritagehotels.co.ke",
+        "https://www.heritage-eastafrica.com/maraexplorer/hotel-contacts.html",
+        "Heritage Hotels' reservations line. The inbox is the group's online "
+        "booking address, not a camp desk.",
+    ),
+    "Lake Elmenteita Serena Camp": (
+        "+254 732 123 400", "elmenteita@serenahotels.com",
+        "https://www.serenahotels.com/elmenteita",
+        "The camp's own inbox on Serena's site.",
+    ),
+    "Segera Retreat": (
+        "+254 714 488 579", "welcome@segera.com",
+        "https://www.segera.com/contact",
+        "The phone is labelled reservations; the email is the general inbox.",
+    ),
+    "JW Marriott Mount Kenya Rhino Reserve Safari Camp": (
+        "+254 141 111 999", "",
+        "https://www.marriott.com/en-us/hotels/nborj-jw-marriott-mount-kenya-rhino-reserve-safari-camp/overview/",
+        "Marriott prints the number as +254 0-141111999 and publishes no email. "
+        "Read it back to whoever answers.",
+    ),
+    "Ol Jogi Home": (
+        "+254 722 202 516", "",
+        "https://oljogi.org/contact/tourism",
+        "The tourism office number on Ol Jogi's own page; no email is published.",
+    ),
+    "Lewa Safari Camp": (
+        "+254 730 127 000", "reservations@elewana.com",
+        "https://www.elewanacollection.com/lewa-safari-camp",
+        "Elewana runs the camp: the group's reservations line and inbox.",
+    ),
+    "Lewa House": (
+        "+254 710 791 303", "info@lewahouse.com",
+        "https://lewahouse.com/",
+        "The house's own inbox. It sends bookings and rates through Bush and "
+        "Beyond, so expect that name back.",
+    ),
+    "Sanctuary Ol Lentille": (
+        "+254 795 440 411", "reservations@ol-lentille.com",
+        "https://www.ol-lentille.com/contact",
+        "Labelled for reservations and general enquiries; the number also "
+        "takes WhatsApp.",
+    ),
+    "Elsa's Kopje": (
+        "+254 730 127 000", "reservations@elewana.com",
+        "https://www.elewanacollection.com/elsa-s-kopje-meru",
+        "Elewana runs the lodge: the group's reservations line and inbox.",
+    ),
+    "Sarara Treehouses": (
+        "+254 701 963 335", "safaris@sarara.co",
+        "https://sarara.co/contact",
+        "Labelled for booking enquiries on Sarara's own contact page.",
+    ),
+    "Elephant Watch Camp": (
+        "+254 713 037 886", "info@elephantwatchsafari.com",
+        "https://elephantwatchsafari.com/contact-us",
+        "The camp's booking inbox; the phone is marked for urgent calls.",
+    ),
+    "Kilima Safari Camp": (
+        "+254 722 741 161", "sales@madahotels.com",
+        "https://madahotels.com/Kilima-safari-camp.html",
+        "Mada Hotels runs the camp: the group's sales inbox and number.",
+    ),
+    "Finch Hattons Luxury Tented Camp": (
+        "+254 20 764 0071", "finchhattonsreservations@virginlimitededition.com",
+        "https://www.virginlimitededition.com/finch-hattons/contact-us",
+        "The camp's reservations team at the Kenya office.",
+    ),
+    "Taita Hills Safari Resort & Spa": (
+        "+254 709 002 100", "reservations@taitahillssafariresort.com",
+        "https://taitahillssafariresort.com/contact-us",
+        "The resort's own reservations inbox.",
+    ),
+}
+
+
+def _five(area, name, kind):
+    """A place from the office's five-star list, with its details where known."""
+    phone, email, website, note = FIVE_STAR_DETAILS.get(name, ("", "", "", ""))
+    return _s(area, name, kind, phone, email, website, note or FIVE_STAR_NOTE)
 
 
 def _s(area, name, kind, phone, email, website, note=""):
@@ -343,7 +727,7 @@ SUPPLIERS = [
         "80 rooms on Waiyaki Way with B&B, half-board and full-board rates. "
         "Courses can block the whole house — check dates early.",
     ),
-]
+] + [_five(area, name, kind) for area, name, kind in FIVE_STAR_LIST]
 
 
 def for_package(package_slug, db=None) -> list[dict]:
@@ -399,15 +783,43 @@ FIVE_STAR = (
     "Sarova Whitesands Beach Resort",
     "The Majlis Resort",
     "Governors' Camp",
-)
+) + tuple(name for _, name, _ in FIVE_STAR_LIST)
 FIVE_STAR_COMMISSION = 15.0
 
 COLUMNS = ("area", "name", "kind", "phone", "email", "website", "note")
 
 _SELECT = (
     "SELECT id, area, name, kind, phone, email, website, note, checked_on, "
-    "sort_order, commission_pct FROM supplier"
+    "sort_order, commission_pct, rate_amount, rate_currency, rate_basis, "
+    "photo_url FROM supplier"
 )
+
+RATE_CURRENCIES = ("KES", "USD", "EUR")
+
+
+def _money(amount, currency: str) -> str:
+    """A figure in the currency's own shape, rounded up to a round number.
+
+    Same rounding as the B&B page: the tiny subtraction stops a price that is
+    already round from being pushed up a step by how decimals are stored.
+    """
+    if currency == "KES":
+        return f"KES {math.ceil(amount / 100.0 - 1e-9) * 100:,.0f}"
+    value = math.ceil(amount / 5.0 - 1e-9) * 5
+    symbol = {"USD": "US$", "EUR": "€"}.get(currency, currency + " ")
+    return f"{symbol}{value:,.0f}"
+
+
+def guest_price(amount, currency: str, percent) -> str:
+    """Their rate plus our commission — what the guest is asked to pay."""
+    try:
+        figure = float(amount or 0)
+        pct = float(percent or 0)
+    except (TypeError, ValueError):
+        return ""
+    if figure <= 0:
+        return ""
+    return _money(figure * (1 + pct / 100.0), currency or "KES")
 
 
 def _tidy(value) -> str:
@@ -447,6 +859,21 @@ def _as_row(row) -> dict:
             else ""
         ),
         "sort_order": row["sort_order"] or 0,
+        # What the property charges, and what the guest pays once our commission
+        # is added. Both are worked out here so the page and the templates read
+        # the same two figures.
+        "rate_amount": float(row["rate_amount"] or 0),
+        "rate_currency": row["rate_currency"] or "KES",
+        "rate_basis": row["rate_basis"] or "",
+        "rate_label": (
+            _money(float(row["rate_amount"] or 0), row["rate_currency"] or "KES")
+            if float(row["rate_amount"] or 0) > 0
+            else ""
+        ),
+        "guest_price": guest_price(
+            row["rate_amount"], row["rate_currency"] or "KES", row["commission_pct"]
+        ),
+        "photo_url": row["photo_url"] or "",
         # The commission agreed with this contact, as a percentage, written
         # down at a visit or on the form. Blank when nobody has agreed one.
         "commission": _percent(row.get("commission_pct")),
@@ -490,6 +917,67 @@ def seed(db) -> int:
         )
     _mark_five_star(db)
     return len(SUPPLIERS)
+
+
+def add_missing(db) -> int:
+    """Put any contact from the list that the table does not have yet.
+
+    The list in this file is the seed, but the office also adds contacts by hand
+    and corrects the ones already there. This fills the gap when the list grows:
+    matching is by name, and an existing row is never touched.
+    """
+    rows = db.execute("SELECT name FROM supplier").fetchall()
+    have = {_tidy(row["name"]).lower() for row in rows}
+    added = 0
+    for order, supplier in enumerate(SUPPLIERS):
+        if _tidy(supplier["name"]).lower() in have:
+            continue
+        db.execute(
+            "INSERT INTO supplier (area, name, kind, phone, email, website, note, "
+            "sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                supplier["area"], supplier["name"], supplier["kind"],
+                supplier["phone"], supplier["email"], supplier["website"],
+                supplier["note"], order,
+            ),
+        )
+        added += 1
+    if added:
+        _mark_five_star(db)
+    return added
+
+
+def fill_blanks(db) -> int:
+    """Put a phone, email or website on a contact that has none yet.
+
+    The office may have typed its own details, and those win: only empty fields
+    are filled, and a row is touched only when the list has something to add.
+    """
+    rows = db.execute(
+        "SELECT id::text AS id, name, phone, email, website, note FROM supplier"
+    ).fetchall()
+    by_name = {_tidy(row["name"]).lower(): row for row in rows}
+    changed = 0
+    for supplier in SUPPLIERS:
+        row = by_name.get(_tidy(supplier["name"]).lower())
+        if row is None:
+            continue
+        updates = {}
+        for field in ("phone", "email", "website"):
+            if not (row[field] or "").strip() and (supplier[field] or "").strip():
+                updates[field] = supplier[field]
+        note = (row["note"] or "").strip()
+        if note == FIVE_STAR_NOTE and (supplier["note"] or "").strip() != FIVE_STAR_NOTE:
+            updates["note"] = supplier["note"]
+        if not updates:
+            continue
+        sets = ", ".join(f"{field} = ?" for field in updates)
+        db.execute(
+            f"UPDATE supplier SET {sets} WHERE id = ?::uuid",
+            (*updates.values(), row["id"]),
+        )
+        changed += 1
+    return changed
 
 
 def listing(db, query: str | None = "") -> list[dict]:
@@ -708,6 +1196,49 @@ def log_visit(
         "follow_up_on": follow.isoformat() if follow else "",
         "commission": agreed,
     }
+
+
+def save_rate(db, supplier_id, form) -> None:
+    """Write what the property charges and a picture from its own site.
+
+    The amount is the property's own figure, before our commission. The guest
+    page adds the commission and shows the total, so the two are never confused.
+    """
+    supplier_id = _tidy(supplier_id)
+    if not supplier_id:
+        return
+    try:
+        amount = float(str(form.get("rate_amount") or "0").replace(",", "").strip() or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    currency = (form.get("rate_currency") or "KES").strip().upper()
+    if currency not in RATE_CURRENCIES:
+        currency = "KES"
+    db.execute(
+        "UPDATE supplier SET rate_amount = ?, rate_currency = ?, rate_basis = ?, "
+        "photo_url = ?, updated_at = now() WHERE id = ?::uuid",
+        (
+            max(0.0, amount),
+            currency,
+            _tidy(form.get("rate_basis")),
+            _tidy(form.get("photo_url")),
+            supplier_id,
+        ),
+    )
+
+
+def public_hotels(db) -> list[dict]:
+    """The hotels and camps with a rate, for the guest page.
+
+    Only places that have a figure are listed: a card with no price would make
+    the page look unfinished. Contact details stay on the team page — the guest
+    sees the picture, the rate and what they pay us.
+    """
+    rows = db.execute(
+        _SELECT + " WHERE rate_amount > 0 AND area NOT IN ('flights', "
+        "'bed-and-breakfast') ORDER BY name"
+    ).fetchall()
+    return [_as_row(row) for row in rows]
 
 
 def save_commission(db, supplier_id, value) -> None:

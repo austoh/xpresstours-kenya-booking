@@ -78,10 +78,13 @@ def percentage_for(tier: str, typed) -> float:
 
     The tier labels are the percentage — "Standard 12%", "Premium placement
     15%" — so choosing Premium while the number is still sitting at Standard's
-    12 has to store 15, not 12. A figure that is nobody's default (a negotiated
-    13.5, say) is taken as typed and left alone.
+    12 has to store 15, not 12. Premium is fixed: whatever is in the box, 15 is
+    what is stored, so nobody can put a different figure on a premium hotel.
+    Standard takes a negotiated figure (13.5, say) as typed.
     """
     tier = (tier or "standard").strip().lower()
+    if tier == "premium":
+        return TIER_PERCENT["premium"]
     try:
         pct = float(typed)
     except (TypeError, ValueError):

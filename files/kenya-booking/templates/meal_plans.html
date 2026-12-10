@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% block title %}Meals on the itinerary · XpressTours team{% endblock %}
+{% block content %}
+<style>
+  /* The meal plans, drawn as menu cards: cream paper, a gold rule, the meal
+     name in small caps and the dish in the site's serif. */
+  .mp-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 18px; margin-top: 22px; }
+  .mp-card {
+    display: block; background: var(--white); border: 1px solid var(--line); border-radius: var(--radius);
+    padding: 20px 22px 18px; text-decoration: none; color: inherit; box-shadow: var(--shadow-soft);
+    transition: transform var(--dur-fast) var(--ease-soft), box-shadow var(--dur-fast) var(--ease-soft);
+  }
+  .mp-card:hover { transform: translateY(-2px); box-shadow: var(--shadow); }
+  .mp-card h3 { font-family: var(--font-display); font-size: 1.2rem; margin: 6px 0 4px; font-weight: 600; }
+  .mp-basis {
+    display: inline-block; font-size: 11px; letter-spacing: .09em; text-transform: uppercase;
+    color: var(--green); background: var(--sand); border-radius: 999px; padding: 3px 10px;
+  }
+  .mp-meta { color: var(--ink-soft); font-size: 13.5px; margin: 0 0 12px; }
+  .mp-money { border-top: 1px solid var(--line); padding-top: 10px; font-size: 13.5px; }
+  .mp-money strong { font-family: var(--font-display); font-size: 1.05rem; }
+  .mp-bar { height: 6px; border-radius: 999px; background: var(--sand); overflow: hidden; margin-top: 8px; }
+  .mp-bar span { display: block; height: 100%; background: var(--green); }
+  .mp-bar.over span { background: var(--accent); }
+  .mp-tag { font-size: 12px; color: var(--ink-soft); }
+  .mp-tag.over { color: var(--accent-dark); font-weight: 600; }
+  .mp-new { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+  .mp-new .field { margin: 0; }
+</style>
+
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Meals on the itinerary</h1>
+      <p class="muted">
+        Write what the guest eats, day by day, once. Give the plan to as many trips as
+        need it. The cost and the budget are per adult per day, so the page can tell you
+        straight away whether the menu fits the money.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin', key=key) }}">← Booking requests</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Contacts</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Rates</a>
+      </p>
+    </div>
+
+    {% if notice %}<div class="alert alert-ok"><strong>Saved</strong><p>{{ notice }}</p></div>{% endif %}
+    {% if error %}<div class="alert alert-error"><strong>That didn't work</strong><p>{{ error }}</p></div>{% endif %}
+
+    <div class="card">
+      <h2 class="h3">A new plan</h2>
+      <form class="mp-new" method="post" action="{{ url_for('admin_meal_plans') }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <input type="hidden" name="action" value="create">
+        <div class="field grow">
+          <label for="name">Name</label>
+          <input type="text" id="name" name="name" placeholder="Mara full board, 3 days" required>
+        </div>
+        <div class="field">
+          <label for="basis">Basis</label>
+          <select id="basis" name="basis">
+            {% for slug, label in bases %}<option value="{{ slug }}">{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <button class="btn" type="submit">Create the plan</button>
+      </form>
+      <p class="fineprint">A new plan starts with no days and no cost. Add the days and the dishes on its own page.</p>
+    </div>
+
+    <h2 class="h3">The plans</h2>
+    <div class="mp-grid">
+      {% for plan in plans %}
+      <a class="mp-card" href="{{ url_for('admin_meal_plan', plan_id=plan.id, key=key) }}">
+        <span class="mp-basis">{{ plan.basis_label }}</span>
+        <h3>{{ plan.name }}</h3>
+        <p class="mp-meta">
+          {{ plan.days }} day{{ '' if plan.days == 1 else 's' }}
+          · used on {{ plan.variants|length }} trip{{ '' if plan.variants|length == 1 else 's' }}
+        </p>
+        <div class="mp-money">
+          {% if plan.costed %}
+          <strong>KES {{ '{:,.0f}'.format(plan.adult_day) }}</strong> per adult per day
+          <div class="mp-tag">KES {{ '{:,.0f}'.format(plan.adult_total) }} per adult for the trip</div>
+          {% else %}
+          <strong class="mp-tag">Not costed yet</strong>
+          <div class="mp-tag">Add the cost per day to see the total and the budget.</div>
+          {% endif %}
+          {% if plan.budgeted %}
+          <div class="mp-bar{% if plan.over %} over{% endif %}"><span style="width: {{ 100 if plan.adult_day > plan.budget_day else (plan.adult_day / plan.budget_day * 100)|round(0) }}%"></span></div>
+          <div class="mp-tag{% if plan.over %} over{% endif %}">
+            {% if plan.over %}Over the budget by KES {{ '{:,.0f}'.format(-plan.difference) }} per adult
+            {% else %}Within the budget, KES {{ '{:,.0f}'.format(plan.difference) }} to spare per adult{% endif %}
+          </div>
+          {% endif %}
+        </div>
+      </a>
+      {% else %}
+      <p class="muted">No plans yet. Create the first one above.</p>
+      {% endfor %}
+    </div>
+
+    <p class="fineprint">
+      Changing a plan changes every trip that eats it. That is the point: a price or a dish
+      is corrected in one place. A trip that needs its own menu gets its own plan.
+    </p>
+  </div>
+</section>
+{% endblock %}

@@ -43,6 +43,25 @@
       <ul class="tick tick-no">
         {% for item in not_included %}<li>{{ item }}</li>{% endfor %}
       </ul>
+
+      {% if meal_plan and meal_plan.menu %}
+      <h2 class="h3">What you eat, day by day</h2>
+      <div class="meal-menu">
+        <p class="meal-basis">{{ meal_plan.basis_label }}{% if meal_plan.note %} · {{ meal_plan.note }}{% endif %}</p>
+        {% for day in meal_plan.menu %}
+        {% set meals = [('Breakfast', day.breakfast), ('Lunch', day.lunch), ('Dinner', day.dinner), ('Snack', day.snacks)] %}
+        <div class="meal-day">
+          <p class="meal-day-no">Day {{ day.day_no }}{% if day.where_at %} · {{ day.where_at }}{% endif %}</p>
+          {% if day.title %}<h3>{{ day.title }}</h3>{% endif %}
+          <dl>
+            {% for label, text in meals %}
+            {% if text %}<div><dt>{{ label }}</dt><dd>{{ text }}</dd></div>{% endif %}
+            {% endfor %}
+          </dl>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
     </div>
 
     <aside class="booking-box">

@@ -667,6 +667,14 @@ ALTER TABLE supplier ADD COLUMN IF NOT EXISTS sort_order int NOT NULL DEFAULT 0;
 -- The commission agreed with a contact, written down when somebody visits or
 -- when they sign up, so the partner documents can carry the real figure.
 ALTER TABLE supplier ADD COLUMN IF NOT EXISTS commission_pct numeric(5,1);
+-- What the property charges, and a picture from its own site. `rate_amount` is
+-- in whole units of `rate_currency` — the figure the property publishes, before
+-- our commission — so the guest page can show what they pay once it is added.
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS rate_amount numeric(12,2) NOT NULL DEFAULT 0;
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS rate_currency text NOT NULL DEFAULT 'KES';
+-- What the rate buys: per room a night, per person a night, bed and breakfast.
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS rate_basis text NOT NULL DEFAULT '';
+ALTER TABLE supplier ADD COLUMN IF NOT EXISTS photo_url text NOT NULL DEFAULT '';
 -- The stop after the pickup, as the office writes it: a name, a Maps link or a
 -- pair of coordinates. The live map turns this into the second stop.
 ALTER TABLE booking ADD COLUMN IF NOT EXISTS trip_next_stop text NOT NULL DEFAULT '';

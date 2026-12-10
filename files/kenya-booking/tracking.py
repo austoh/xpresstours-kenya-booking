@@ -165,6 +165,18 @@ def start(db, booking, by: str = "") -> dict:
     }
 
 
+def ensure(db, booking, by: str = "") -> dict:
+    """The trip's links, opening the map only when it is not open yet.
+
+    Unlike ``start`` this never clears a running trip: it is what the briefing
+    email uses, so sending the driver their link cannot wipe today's positions.
+    """
+    found = for_booking(db, booking["id"])
+    if found is not None:
+        return found
+    return start(db, booking, by=by)
+
+
 def for_booking(db, booking_id) -> dict | None:
     """The links for this trip, or nothing when nobody has opened the map yet."""
     if not booking_id:

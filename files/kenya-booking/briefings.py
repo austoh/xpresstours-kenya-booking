@@ -131,6 +131,26 @@ def _text(title, sections) -> str:
     return "\n".join(lines)
 
 
+def _live_map_row(map_url) -> list:
+    """The driver's own live map, when the office has opened one for the trip.
+
+    The link is the driver's alone: it carries the confirm button, so it is not
+    the link the guest is given.
+    """
+    url = _clean(map_url)
+    if not url:
+        return []
+    return [
+        ("Your live map", url),
+        (
+            "How it works",
+            "Open it on the day and tap Share my location. You will see the guest "
+            "and how far away they are. When they are in the car, tap the confirm "
+            "button and the map turns to the next stop.",
+        ),
+    ]
+
+
 def _map_rows(booking, sheet) -> list:
     """Where to meet and where the trip goes, each with a tap-to-open link.
 
@@ -151,7 +171,7 @@ def _map_rows(booking, sheet) -> list:
     return rows
 
 
-def driver_briefing(booking, driver_name, sheet) -> tuple[str, str, list]:
+def driver_briefing(booking, driver_name, sheet, map_url="") -> tuple[str, str, list]:
     """The driver's day: when, where, who, and the road to take."""
     reference = _clean(booking.get("reference"))
     sections = [
@@ -171,7 +191,7 @@ def driver_briefing(booking, driver_name, sheet) -> tuple[str, str, list]:
                 ("Travellers", _party(booking)),
             ],
         ),
-        ("Maps and locations", _map_rows(booking, sheet)),
+        ("Maps and locations", _map_rows(booking, sheet) + _live_map_row(map_url)),
         (
             # The crew on the road ring the guest; they are never sent the
             # guest's email address. The office line is there if they need more.

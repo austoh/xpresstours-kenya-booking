@@ -1,0 +1,244 @@
+{% extends "base.html" %}
+{% block title %}{{ plan.name }} · Meals · XpressTours team{% endblock %}
+{% block content %}
+<style>
+  /* The menu, set like a printed card: a warm panel, a gold rule under the
+     heading, and the meals in small caps beside the dish. */
+  .mp-layout { display: grid; grid-template-columns: minmax(0, 1.9fr) minmax(260px, 1fr); gap: 22px; align-items: start; }
+  @media (max-width: 900px) { .mp-layout { grid-template-columns: 1fr; } }
+  .mp-menu { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow-soft); overflow: hidden; }
+  .mp-menu-head { padding: 26px 26px 18px; background: linear-gradient(180deg, #fffdf8, var(--white)); border-bottom: 2px solid var(--gold); }
+  .mp-kicker { margin: 0 0 6px; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--accent); }
+  .mp-menu-head h2 { font-family: var(--font-display); font-weight: 600; font-size: 1.55rem; margin: 0 0 6px; }
+  .mp-menu-head p.mp-sub { margin: 0; color: var(--ink-soft); font-size: 14px; }
+  .mp-sub .mp-basis { display: inline-block; font-size: 11px; letter-spacing: .09em; text-transform: uppercase; color: var(--green); background: var(--sand); border-radius: 999px; padding: 3px 10px; margin-right: 6px; }
+  .mp-day { display: grid; grid-template-columns: 74px 1fr; gap: 16px; padding: 22px 26px; border-top: 1px solid var(--line); }
+  .mp-day:first-of-type { border-top: 0; }
+  .mp-day-no { font-size: 10.5px; letter-spacing: .14em; text-transform: uppercase; color: var(--ink-soft); text-align: center; }
+  .mp-day-no span { display: block; font-family: var(--font-display); font-size: 2rem; line-height: 1.1; color: var(--accent); }
+  .mp-day-body h3 { font-family: var(--font-display); font-size: 1.15rem; margin: 0 0 2px; font-weight: 600; }
+  .mp-where { margin: 0 0 12px; font-size: 12.5px; color: var(--ink-soft); letter-spacing: .02em; }
+  .mp-meals { margin: 0; display: grid; gap: 10px; }
+  .mp-meals > div { display: grid; grid-template-columns: 92px 1fr; gap: 12px; align-items: baseline; }
+  .mp-meals dt { font-size: 10.5px; letter-spacing: .13em; text-transform: uppercase; color: var(--gold); font-weight: 600; }
+  .mp-meals dd { margin: 0; font-size: 14.6px; line-height: 1.55; }
+  @media (max-width: 560px) {
+    .mp-day { grid-template-columns: 1fr; gap: 6px; padding: 18px; }
+    .mp-day-no { text-align: left; }
+    .mp-day-no span { display: inline; font-size: 1.4rem; margin-right: 4px; }
+    .mp-meals > div { grid-template-columns: 1fr; gap: 2px; }
+  }
+  .mp-side { position: sticky; top: 18px; display: grid; gap: 16px; }
+  .mp-panel { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px 20px; box-shadow: var(--shadow-soft); }
+  .mp-panel h3 { margin: 0 0 10px; font-size: 12px; letter-spacing: .13em; text-transform: uppercase; color: var(--ink-soft); }
+  .mp-figure { font-family: var(--font-display); font-size: 1.7rem; line-height: 1.1; }
+  .mp-row { display: flex; justify-content: space-between; gap: 10px; font-size: 13.6px; padding: 5px 0; border-bottom: 1px dashed var(--line); }
+  .mp-row:last-of-type { border-bottom: 0; }
+  .mp-row span:last-child { font-variant-numeric: tabular-nums; }
+  .mp-bar { height: 8px; border-radius: 999px; background: var(--sand); overflow: hidden; margin: 10px 0 6px; }
+  .mp-bar span { display: block; height: 100%; background: var(--green); }
+  .mp-bar.over span { background: var(--accent); }
+  .mp-verdict { font-size: 13px; margin: 0; }
+  .mp-verdict.ok { color: var(--green); font-weight: 600; }
+  .mp-verdict.over { color: var(--accent-dark); font-weight: 600; }
+  .mp-edit { display: grid; gap: 10px; }
+  .mp-edit details { background: var(--white); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .mp-edit summary { cursor: pointer; font-weight: 600; font-size: 14px; }
+  .mp-edit .field { margin-top: 10px; }
+  .mp-trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 16px; }
+  .mp-trips label { font-size: 14px; display: flex; gap: 8px; align-items: baseline; }
+  @media print {
+    .site-header, .site-footer, .mp-side, .mp-edit, no-print { display: none !important; }
+    .mp-menu { border: 0; box-shadow: none; }
+  }
+</style>
+
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Meal plan</p>
+      <h1 class="h2">{{ plan.name }}</h1>
+      <p class="muted">
+        {{ plan.basis_label }} · {{ plan.days }} day{{ '' if plan.days == 1 else 's' }} ·
+        used on {{ plan.variants|length }} trip{{ '' if plan.variants|length == 1 else 's' }}
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_meal_plans', key=key) }}">← All meal plans</a>
+        <a class="btn btn-small btn-ghost" href="#" onclick="window.print();return false;">Print or save as PDF</a>
+      </p>
+    </div>
+
+    {% if notice %}<div class="alert alert-ok"><strong>Saved</strong><p>{{ notice }}</p></div>{% endif %}
+    {% if error %}<div class="alert alert-error"><strong>That didn't work</strong><p>{{ error }}</p></div>{% endif %}
+
+    <div class="mp-layout">
+      <div class="mp-menu">
+        <header class="mp-menu-head">
+          <p class="mp-kicker">Meals, day by day</p>
+          <h2>{{ plan.name }}</h2>
+          <p class="mp-sub">
+            <span class="mp-basis">{{ plan.basis_label }}</span>
+            {{ plan.days }} day{{ '' if plan.days == 1 else 's' }}{% if plan.note %} · {{ plan.note }}{% endif %}
+          </p>
+        </header>
+
+        {% for day in plan.menu %}
+        {% set meals = [('Breakfast', day.breakfast), ('Lunch', day.lunch), ('Dinner', day.dinner), ('Snack', day.snacks)] %}
+        <article class="mp-day">
+          <div class="mp-day-no">Day<span>{{ day.day_no }}</span></div>
+          <div class="mp-day-body">
+            <h3>{{ day.title or 'Day ' ~ day.day_no }}</h3>
+            {% if day.where_at %}<p class="mp-where">{{ day.where_at }}</p>{% endif %}
+            <dl class="mp-meals">
+              {% for label, text in meals %}
+              {% if text %}<div><dt>{{ label }}</dt><dd>{{ text }}</dd></div>{% endif %}
+              {% endfor %}
+            </dl>
+            {% if not (day.breakfast or day.lunch or day.dinner or day.snacks) %}
+            <p class="muted" style="margin:0;font-size:14px">No dishes written yet — add them below.</p>
+            {% endif %}
+          </div>
+        </article>
+        {% else %}
+        <article class="mp-day"><div class="mp-day-no">—</div>
+          <div class="mp-day-body"><p class="muted" style="margin:0">This plan has no days yet. Add the first one below.</p></div>
+        </article>
+        {% endfor %}
+      </div>
+
+      <aside class="mp-side">
+        <div class="mp-panel">
+          <h3>What it costs</h3>
+          {% if plan.costed %}
+          <p class="mp-figure">KES {{ '{:,.0f}'.format(plan.adult_total) }}</p>
+          <p class="fineprint" style="margin-top:2px">per adult for the {{ plan.days }} days · KES {{ '{:,.0f}'.format(plan.adult_day) }} a day</p>
+          {% if plan.child_day %}<p class="fineprint">A child: KES {{ '{:,.0f}'.format(plan.child_total) }} for the trip.</p>{% endif %}
+          {% else %}
+          <p class="mp-figure">No cost yet</p>
+          <p class="fineprint">Put the cost per adult per day in the terms below. Until then this plan shows no total, so nothing reads as a price it is not.</p>
+          {% endif %}
+          {% if plan.budgeted %}
+          <div class="mp-bar{% if plan.over %} over{% endif %}">
+            <span style="width: {{ 100 if plan.over else (plan.adult_total / plan.budget_total * 100)|round(0) }}%"></span>
+          </div>
+          <p class="mp-verdict {% if plan.over %}over{% else %}ok{% endif %}">
+            {% if plan.over %}
+            Over the budget by KES {{ '{:,.0f}'.format(-plan.difference) }} per adult.
+            {% else %}
+            Within the budget — KES {{ '{:,.0f}'.format(plan.difference) }} to spare per adult.
+            {% endif %}
+          </p>
+          <div class="mp-row"><span>Budget a day</span><span>KES {{ '{:,.0f}'.format(plan.budget_day) }}</span></div>
+          <div class="mp-row"><span>Budget for the trip</span><span>KES {{ '{:,.0f}'.format(plan.budget_total) }}</span></div>
+          {% else %}
+          <p class="fineprint">No budget set. Add one per adult per day and this panel turns into a check.</p>
+          {% endif %}
+        </div>
+
+        <div class="mp-panel">
+          <h3>The whole party</h3>
+          <form method="get" action="{{ url_for('admin_meal_plan', plan_id=plan.id) }}">
+            <input type="hidden" name="key" value="{{ key }}">
+            <div class="field"><label for="adults">Adults</label>
+              <input type="number" id="adults" name="adults" min="0" max="60" value="{{ plan.adults }}"></div>
+            <div class="field"><label for="children">Children</label>
+              <input type="number" id="children" name="children" min="0" max="60" value="{{ plan.children }}"></div>
+            <button class="btn btn-small" type="submit">Work it out</button>
+          </form>
+          {% if plan.costed %}
+          <div class="mp-row" style="margin-top:10px"><span>{{ plan.adults }} adult{{ '' if plan.adults == 1 else 's' }}</span><span>KES {{ '{:,.0f}'.format(plan.adult_total * plan.adults) }}</span></div>
+          {% if plan.children %}
+          <div class="mp-row"><span>{{ plan.children }} child{{ '' if plan.children == 1 else 'ren' }}</span><span>KES {{ '{:,.0f}'.format(plan.child_total * plan.children) }}</span></div>
+          {% endif %}
+          <div class="mp-row"><strong>Meals for the group</strong><span><strong>KES {{ '{:,.0f}'.format(plan.group_total) }}</strong></span></div>
+          <p class="fineprint">This is the food cost only. The room, the vehicle and the entries are priced on the trip.</p>
+          {% endif %}
+        </div>
+      </aside>
+    </div>
+
+    <h2 class="h3">The terms and the money</h2>
+    <form method="post" action="{{ url_for('admin_meal_plan', plan_id=plan.id) }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <input type="hidden" name="action" value="save">
+      <div class="admin-filters">
+        <div class="field grow"><label for="name">Name</label><input type="text" id="name" name="name" value="{{ plan.name }}"></div>
+        <div class="field"><label for="basis">Basis</label>
+          <select id="basis" name="basis">
+            {% for slug, label in bases %}<option value="{{ slug }}"{% if slug == plan.basis %} selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+        </div>
+        <div class="field"><label for="adult_day_kes">Cost per adult, a day (KES)</label>
+          <input type="number" id="adult_day_kes" name="adult_day_kes" min="0" step="50" value="{{ plan.adult_day }}"></div>
+        <div class="field"><label for="child_day_kes">Cost per child, a day (KES)</label>
+          <input type="number" id="child_day_kes" name="child_day_kes" min="0" step="50" value="{{ plan.child_day }}"></div>
+        <div class="field"><label for="budget_adult_kes">Budget per adult, a day (KES)</label>
+          <input type="number" id="budget_adult_kes" name="budget_adult_kes" min="0" step="50" value="{{ plan.budget_day }}"></div>
+      </div>
+      <div class="field"><label for="note">A note for the guest</label>
+        <input type="text" id="note" name="note" value="{{ plan.note }}" placeholder="Drinks are extra. Tell the camp about allergies before arrival."></div>
+      <button class="btn" type="submit">Save the terms</button>
+    </form>
+    <p class="fineprint">Leave the cost at zero and the plan shows no total. That is better than a figure nobody checked.</p>
+
+    <h2 class="h3">The days</h2>
+    <div class="mp-edit">
+      {% for day in plan.menu %}
+      <details{% if not (day.breakfast or day.lunch or day.dinner or day.snacks) %} open{% endif %}>
+        <summary>Day {{ day.day_no }}{% if day.title %} — {{ day.title }}{% endif %}</summary>
+        <form method="post" action="{{ url_for('admin_meal_plan', plan_id=plan.id) }}">
+          <input type="hidden" name="key" value="{{ key }}">
+          <input type="hidden" name="action" value="save_day">
+          <input type="hidden" name="day_id" value="{{ day.id }}">
+          <div class="field"><label>What the day is</label><input type="text" name="title" value="{{ day.title }}" placeholder="Arrival day, full day in the reserve…"></div>
+          <div class="field"><label>Where they eat</label><input type="text" name="where_at" value="{{ day.where_at }}" placeholder="The camp, on the road, the hotel"></div>
+          <div class="field"><label>Breakfast</label><input type="text" name="breakfast" value="{{ day.breakfast }}"></div>
+          <div class="field"><label>Lunch</label><input type="text" name="lunch" value="{{ day.lunch }}"></div>
+          <div class="field"><label>Dinner</label><input type="text" name="dinner" value="{{ day.dinner }}"></div>
+          <div class="field"><label>Snack or drink</label><input type="text" name="snacks" value="{{ day.snacks }}"></div>
+          <button class="btn btn-small" type="submit">Save day {{ day.day_no }}</button>
+          <button class="btn btn-small btn-ghost" type="submit" name="action" value="delete_day"
+                  onclick="return confirm('Remove day {{ day.day_no }} from this plan?');">Remove this day</button>
+        </form>
+      </details>
+      {% endfor %}
+      <form method="post" action="{{ url_for('admin_meal_plan', plan_id=plan.id) }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <input type="hidden" name="action" value="add_day">
+        <button class="btn btn-small btn-ghost" type="submit">+ Add a day</button>
+      </form>
+    </div>
+
+    <h2 class="h3">Trips that eat this plan</h2>
+    <form method="post" action="{{ url_for('admin_meal_plan', plan_id=plan.id) }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <input type="hidden" name="action" value="assign">
+      <div class="card">
+        <div class="mp-trips">
+          {% for trip in all_trips %}
+          <label>
+            <input type="checkbox" name="variants" value="{{ trip.variant }}"{% if trip.variant in plan.variants %} checked{% endif %}>
+            {{ trip.name }} <span class="muted">({{ trip.duration }})</span>
+          </label>
+          {% endfor %}
+        </div>
+      </div>
+      <button class="btn btn-small" type="submit">Save the trips</button>
+    </form>
+    <p class="fineprint">
+      A trip takes one plan. Ticking this plan on a trip that already eats another moves the trip
+      here, and the guest page shows the new menu at once.
+    </p>
+
+    <h2 class="h3">If this plan is not needed</h2>
+    <form method="post" action="{{ url_for('admin_meal_plan', plan_id=plan.id) }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <input type="hidden" name="action" value="delete">
+      <button class="btn btn-small btn-ghost" type="submit"
+              onclick="return confirm('Delete “{{ plan.name }}”? The trips that use it lose their meal plan.');">
+        Delete this plan
+      </button>
+    </form>
+  </div>
+</section>
+{% endblock %}
