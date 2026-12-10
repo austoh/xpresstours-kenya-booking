@@ -709,6 +709,27 @@ ALTER TABLE supplier DROP CONSTRAINT IF EXISTS supplier_kind_check;
 
 CREATE INDEX IF NOT EXISTS supplier_order_idx ON supplier (sort_order, name);
 
+-- The rooms a property sells, and what each one costs. `rate_amount` is the
+-- figure the property publishes for that room, before our commission. The guest
+-- page adds the commission on the contact and shows what the guest pays. Kept
+-- one row per room so a double and a suite can be quoted apart.
+CREATE TABLE IF NOT EXISTS supplier_room (
+    id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    supplier_id    uuid NOT NULL REFERENCES supplier(id) ON DELETE CASCADE,
+    name           text NOT NULL DEFAULT '',
+    sleeps         int NOT NULL DEFAULT 2,
+    rate_amount    numeric(12,2) NOT NULL DEFAULT 0,
+    rate_currency  text NOT NULL DEFAULT 'KES',
+    rate_basis     text NOT NULL DEFAULT '',
+    source_url     text NOT NULL DEFAULT '',
+    checked_on     date,
+    sort_order     int NOT NULL DEFAULT 0,
+    created_at     timestamptz NOT NULL DEFAULT now(),
+    updated_at     timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS supplier_room_hotel_idx
+    ON supplier_room (supplier_id, sort_order, name);
+
 -- A visit to a property, and what was promised on the way out. The follow-up
 -- date is what the page chases: no follow-up, no date. The row goes when its
 -- contact goes, so a contact removed from the list takes its history with it.

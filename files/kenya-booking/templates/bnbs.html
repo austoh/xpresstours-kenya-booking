@@ -53,7 +53,7 @@
             · checked {{ row.checked }}
           </p>
           <div class="card-actions">
-            <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book it</a>
+            <a class="btn btn-small" href="{{ url_for('book', service='custom', hotel=row.name, place=row.place) }}">Ask us to book it</a>
             {% if row.phone %}
             <a class="btn btn-small btn-ghost" href="tel:{{ row.phone|replace(' ', '') }}">Call them</a>
             {% endif %}

@@ -221,6 +221,13 @@
     </details>
     {% endif %}
 
+    {% if no_photo %}
+    <p class="muted">
+      {{ no_photo }} propert{{ 'y' if no_photo == 1 else 'ies' }} still {{ 'has' if no_photo == 1 else 'have' }} no picture.
+      Open one and use <strong>Add a picture</strong> to paste the address of a picture from its own site.
+    </p>
+    {% endif %}
+
     {% for label, rows in groups %}
     <h2 class="h3">{{ label }}</h2>
     <div class="table-wrap">
@@ -245,6 +252,14 @@
               <a class="visit-toggle" href="#visit-{{ supplier.id }}" data-visit-toggle="visit-{{ supplier.id }}" aria-expanded="false" aria-controls="visit-{{ supplier.id }}">
                 <span class="visit-caret" aria-hidden="true">▸</span>
                 {% if supplier.visits %}Visits ({{ supplier.visits|length }}){% if supplier.due_count %} · {{ supplier.due_count }} due this week{% endif %}{% else %}Log a visit{% endif %}
+              </a>
+              <a class="visit-toggle" href="#rooms-{{ supplier.id }}" data-visit-toggle="rooms-{{ supplier.id }}" aria-expanded="false" aria-controls="rooms-{{ supplier.id }}">
+                <span class="visit-caret" aria-hidden="true">▸</span>
+                {% if supplier.rooms %}Rooms ({{ supplier.rooms|length }}){% else %}Room prices{% endif %}
+              </a>
+              <a class="visit-toggle" href="#photo-{{ supplier.id }}" data-visit-toggle="photo-{{ supplier.id }}" aria-expanded="false" aria-controls="photo-{{ supplier.id }}">
+                <span class="visit-caret" aria-hidden="true">▸</span>
+                {% if supplier.photo_url %}Picture{% else %}Add a picture{% endif %}
               </a>
               {% endif %}
             </td>
@@ -314,6 +329,114 @@
                   </div>
                   <div class="span-2">
                     <button class="btn btn-small" type="submit">Log this visit</button>
+                  </div>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endif %}
+          {% if editable %}
+          <tr class="visit-row" id="rooms-{{ supplier.id }}" hidden>
+            <td colspan="{{ 5 if can_edit else 4 }}">
+              <div class="visit-panel">
+                <div class="visit-history">
+                  <p class="visit-heading">Rooms and prices at {{ supplier.name }}</p>
+                  {% if supplier.rooms %}
+                  <ul class="visit-list">
+                    {% for room in supplier.rooms %}
+                    <li>
+                      <strong>{{ room.name }}</strong>{% if room.sleeps %} · sleeps {{ room.sleeps }}{% endif %}
+                      — their rate {{ room.rate_label or 'not entered' }}{% if room.rate_basis %} {{ room.rate_basis }}{% endif %}
+                      {% if room.our_price %}<span class="visit-note">guest pays {{ room.our_price }}</span>{% endif %}
+                      {% if room.commission %}<small>includes our {{ room.commission }}%</small>{% endif %}
+                      {% if room.source_url %}<small><a href="{{ room.source_url }}" target="_blank" rel="noopener">their page</a></small>{% endif %}
+                      {% if can_edit %}
+                      <form method="post" action="{{ url_for('admin_suppliers') }}" style="display:inline">
+                        <input type="hidden" name="key" value="{{ key }}">
+                        <input type="hidden" name="action" value="room-delete">
+                        <input type="hidden" name="supplier_id" value="{{ supplier.id }}">
+                        <input type="hidden" name="room_id" value="{{ room.id }}">
+                        <button class="btn btn-small btn-ghost" type="submit">Remove</button>
+                      </form>
+                      {% endif %}
+                    </li>
+                    {% endfor %}
+                  </ul>
+                  {% else %}
+                  <p class="fineprint">No rooms entered yet. Add one here and the guest page shows that room at the price the property charges, with our commission already added.</p>
+                  {% endif %}
+                </div>
+                {% if can_edit %}
+                <form class="visit-form" method="post" action="{{ url_for('admin_suppliers') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="action" value="room-add">
+                  <input type="hidden" name="supplier_id" value="{{ supplier.id }}">
+                  <div class="field">
+                    <label for="room-name-{{ supplier.id }}">Room</label>
+                    <input type="text" id="room-name-{{ supplier.id }}" name="name" placeholder="Double room, garden view" required>
+                  </div>
+                  <div class="field">
+                    <label for="room-sleeps-{{ supplier.id }}">Sleeps</label>
+                    <input type="number" id="room-sleeps-{{ supplier.id }}" name="sleeps" min="1" max="12" value="2">
+                  </div>
+                  <div class="field">
+                    <label for="room-rate-{{ supplier.id }}">Their price for this room</label>
+                    <input type="number" id="room-rate-{{ supplier.id }}" name="rate_amount" step="0.01" min="0" placeholder="12500">
+                    <p class="fineprint">The figure on their own page, before our commission.</p>
+                  </div>
+                  <div class="field">
+                    <label for="room-currency-{{ supplier.id }}">Currency</label>
+                    <select id="room-currency-{{ supplier.id }}" name="rate_currency">
+                      {% for code in room_currencies %}
+                      <option value="{{ code }}">{{ code }}</option>
+                      {% endfor %}
+                    </select>
+                  </div>
+                  <div class="field">
+                    <label for="room-basis-{{ supplier.id }}">What the price is for</label>
+                    <input type="text" id="room-basis-{{ supplier.id }}" name="rate_basis" placeholder="a night, breakfast included">
+                  </div>
+                  <div class="field">
+                    <label for="room-source-{{ supplier.id }}">Where you read it</label>
+                    <input type="url" id="room-source-{{ supplier.id }}" name="source_url" placeholder="https://their-site.com/rooms">
+                  </div>
+                  <div class="span-2">
+                    <button class="btn btn-small" type="submit">Save this room</button>
+                    <span class="fineprint">The guest page adds this contact's commission to the figure you type.</span>
+                  </div>
+                </form>
+                {% endif %}
+              </div>
+            </td>
+          </tr>
+          {% endif %}
+          {% if editable %}
+          <tr class="visit-row" id="photo-{{ supplier.id }}" hidden>
+            <td colspan="{{ 5 if can_edit else 4 }}">
+              <div class="visit-panel">
+                <div class="visit-history">
+                  <p class="visit-heading">Picture for {{ supplier.name }}</p>
+                  {% if supplier.photo_url %}
+                  <img src="{{ supplier.photo_url }}" alt="{{ supplier.name }}" loading="lazy"
+                       referrerpolicy="no-referrer" style="max-width:340px;width:100%;border-radius:10px;display:block">
+                  <p class="fineprint">This is the picture the guest card shows, credited to the property.</p>
+                  {% else %}
+                  <p class="fineprint">No picture yet. Open the property's own website, right-click the big picture, choose “Copy image address”, and paste it below.</p>
+                  {% endif %}
+                </div>
+                {% if can_edit %}
+                <form class="visit-form" method="post" action="{{ url_for('admin_suppliers') }}">
+                  <input type="hidden" name="key" value="{{ key }}">
+                  <input type="hidden" name="action" value="photo-save">
+                  <input type="hidden" name="supplier_id" value="{{ supplier.id }}">
+                  <div class="field span-2">
+                    <label for="photo-url-{{ supplier.id }}">Picture address</label>
+                    <input type="url" id="photo-url-{{ supplier.id }}" name="photo_url" value="{{ supplier.photo_url }}" placeholder="https://their-site.com/photo.jpg">
+                    <p class="fineprint">One picture, from the property's own site. Leave it empty and save to take the picture off.</p>
+                  </div>
+                  <div class="span-2">
+                    <button class="btn btn-small" type="submit">Save the picture</button>
                   </div>
                 </form>
                 {% endif %}

@@ -16,8 +16,8 @@
 
     {% if hotels %}
     <h2 class="h3" style="margin-top:28px">Hotels, camps and lodges we book</h2>
-    <p class="muted">The rate on each card is what the property charges. The price underneath is what you pay:
-      that rate plus our booking service, already added, with nothing more at the end.</p>
+    <p class="muted">Each card shows one price: what you pay us, per room a night, with our booking
+      service already in it. Nothing is added at the end.</p>
     <div class="grid cards">
       {% for hotel in hotels %}
       <article class="card">
@@ -35,15 +35,11 @@
           {% if hotel.guest_price %}
           <div class="price-row">
             <div>
-              <span class="price-label">Their rate{% if hotel.rate_basis %} · {{ hotel.rate_basis }}{% endif %}</span>
-              <span class="price">{{ hotel.rate_label }}</span>
-            </div>
-            <div>
-              <span class="price-label">You pay us</span>
+              <span class="price-label">You pay us{% if hotel.rate_basis %} · {{ hotel.rate_basis }}{% endif %}</span>
               <span class="price">{{ hotel.guest_price }}</span>
             </div>
           </div>
-          <p class="fineprint">Includes our {{ hotel.commission }}% booking service.</p>
+          <p class="fineprint">Our price, with our booking service already in it. Nothing is added at the end.</p>
           {% else %}
           <div class="price-row">
             <div>
@@ -53,8 +49,24 @@
           </div>
           <p class="fineprint">We confirm the rate for your dates in writing before you pay anything.</p>
           {% endif %}
+          {% if hotel.rooms %}
+          <div class="room-list">
+            <p class="price-label">Rooms, with our booking service already added</p>
+            <ul>
+              {% for room in hotel.rooms %}
+              <li>
+                <a href="{{ url_for('book', service='custom', hotel=hotel.name, room=room.name, place=hotel.area_label) }}">{{ room.name }}{% if room.sleeps %} · sleeps {{ room.sleeps }}{% endif %}</a>
+                <span class="price">{{ room.our_price or 'On request' }}</span>
+                {% if room.rate_basis %}
+                <span class="fineprint">{{ room.rate_basis }}</span>
+                {% endif %}
+              </li>
+              {% endfor %}
+            </ul>
+          </div>
+          {% endif %}
           <div class="card-actions">
-            <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book it</a>
+            <a class="btn btn-small" href="{{ url_for('book', service='custom', hotel=hotel.name, room=(hotel.rooms[0].name if hotel.rooms else ''), place=hotel.area_label) }}">Ask us to book it</a>
           </div>
         </div>
       </article>
@@ -85,7 +97,7 @@
             </div>
           </div>
           <div class="card-actions">
-            <a class="btn btn-small" href="{{ url_for('book') }}">Ask us to book it</a>
+            <a class="btn btn-small" href="{{ url_for('book', service='custom', hotel=offer.hotel_name, room=offer.room_type or '', place=offer.hotel_area or '') }}">Ask us to book it</a>
           </div>
         </div>
       </article>

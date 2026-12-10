@@ -45,9 +45,11 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import agreement_docs
 import agreement_pdf
+import data
 import leave
 import meal_plans
 import search_hints
+import trip_price
 import audit
 import countries
 import backup
@@ -466,6 +468,17 @@ def init_db():
         app.logger.error("Live map tables not added — %s", exc)
     finally:
         db.close()
+    # A price the office set for a trip is put on the package list here, so the
+    # guest pages, the quote and the booking form all read the same figure.
+    try:
+        db = site_db.connect()
+        try:
+            trip_price.apply(db)
+            db.commit()
+        finally:
+            db.close()
+    except Exception as exc:  # noqa: BLE001 - the list in code is the fallback
+        app.logger.error("Office trip prices not applied — %s", exc)
 
 
 init_db()
@@ -2273,6 +2286,29 @@ def ticket_panel(values):
     return panel
 
 
+# The words a property uses for its rooms, and the choice on the form that
+# matches each one. A hotel writes "Double room, garden view"; the form offers
+# "Double — one big bed", so the guest's pick is carried across and can then be
+# changed to single, twin or anything else.
+ROOM_WORDS = (
+    ("suite", "Suite"),
+    ("family", "Family room (2 adults + children)"),
+    ("triple", "Triple room"),
+    ("twin", "Twin — two beds"),
+    ("double", "Double — one big bed"),
+    ("single", "Single room"),
+)
+
+
+def room_type_for(name: str) -> str:
+    """The form's room choice that matches the room a property named."""
+    text = (name or "").lower()
+    for word, label in ROOM_WORDS:
+        if word in text:
+            return label
+    return ""
+
+
 def validate(data):
     """Return (values, errors)."""
     errors = {}
@@ -2390,10 +2426,14 @@ def validate(data):
     # flight or train list, so no room is recorded rather than a fake
     # "No preference" being carried into the briefings and the paperwork.
     room_type = data.get("room_type", "").strip()
-    if service != "package":
+    if service not in ("package", "custom"):
         room_type = ""
     elif room_type not in ROOM_TYPES:
         room_type = "No preference"
+
+    # Where the guest is going. A stay booked from a hotel card arrives with the
+    # property's own area filled in, and the guest can change it.
+    place = " ".join(str(data.get("place") or "").split())[:120]
 
     # How to reach them. Anything unrecognised is left blank rather than guessed,
     # so the desk never reads "WhatsApp" off a form the guest never answered.
@@ -2443,8 +2483,13 @@ def validate(data):
         "origin": origin,
         "destination": destination,
         "ticket": ticket,
+        "place": place,
         "notes": data.get("notes", ""),
     }
+    if place and place.lower() not in values["notes"].lower():
+        values["notes"] = (
+            f"{values['notes']} · Going to: {place}" if values["notes"] else f"Going to: {place}"
+        )
 
     # The chosen seat goes to the desk, priced, so it reads the airline, the fare
     # and our fee instead of a note saying "flight please". It is a team note,
@@ -3415,7 +3460,25 @@ def book():
         "destination": request.args.get("destination", ""),
         "ticket": request.args.get("ticket", ""),
         "notes": request.args.get("notes", ""),
+        # A guest who pressed "Ask us to book it" on a hotel card arrives with
+        # the property and the room already named, so the desk is not left to
+        # guess which one the guest meant.
+        "hotel": request.args.get("hotel", "").strip()[:120],
+        "room": request.args.get("room", "").strip()[:120],
+        "place": request.args.get("place", "").strip()[:120],
     }
+    # The room the guest picked on the hotel card becomes the room on this form,
+    # matched to the list the form offers so it can be changed to single, double,
+    # twin or anything else without retyping.
+    if values["room"]:
+        matched = room_type_for(values["room"])
+        if matched:
+            values["room_type"] = matched
+    if values["hotel"] and not values["notes"]:
+        where = values["hotel"] + (f", {values['place']}" if values["place"] else "")
+        values["notes"] = (
+            f"Room: {values['room']} at {where}" if values["room"] else f"Stay at {where}"
+        )
     selected = PACKAGE_BY_SLUG.get(package_slug)
     try:
         adults = max(int(values["adults"]), 1)
@@ -6868,6 +6931,133 @@ def admin_rates():
     )
 
 
+@app.route("/admin/trip-prices", methods=["GET", "POST"])
+def admin_trip_prices():
+    """What each trip costs us, and whether its price covers that.
+
+    Food comes from the meal plan the trip eats, transport from our own rate
+    list. Our margin goes on top of the two, and the resulting figure can be
+    saved as the trip's price — one place to change it, and the guest pages,
+    the quote and the booking form all follow.
+    """
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    error = ""
+    saved = ""
+    db = get_db()
+
+    def _party(raw, low):
+        try:
+            return max(low, int(raw))
+        except (TypeError, ValueError):
+            return low
+
+    adults = _party(request.values.get("adults", 2), 1)
+    children = _party(request.values.get("children", 0), 0)
+    margin = trip_price._margin(request.values.get("margin"))
+    chosen_variant = (request.values.get("variant") or "").strip()
+
+    if request.method == "POST":
+        if not can("bookings.update"):
+            abort(403)
+        action = (request.form.get("action") or "").strip()
+        variant = (request.form.get("variant") or "").strip()
+        try:
+            if action == "save-price":
+                trip_price.save(
+                    db,
+                    variant,
+                    request.form.get("kes"),
+                    request.form.get("usd"),
+                    request.form.get("note", ""),
+                )
+                db.commit()
+                saved = "Price saved. The guest pages show it from now on."
+            elif action == "clear-price":
+                db.execute("DELETE FROM package_price WHERE variant = ?", (variant,))
+                db.commit()
+                saved = (
+                    "That price is gone. The trip is back to the figure in the "
+                    "package list until a new one is saved."
+                )
+        except Exception:  # noqa: BLE001 - a failed save must not lose the page
+            db.rollback()
+            app.logger.exception("Trip price save failed")
+            error = "That price could not be saved just now. Try again in a moment."
+
+    priced = trip_price.overrides(db)
+    options = trip_price.transport_options()
+    names = [option["name"] for option in options]
+    ride_name = (request.values.get("ride") or "").strip()
+    if ride_name and ride_name not in names:
+        ride_name = ""
+
+    rows = []
+    for package in data.PACKAGES:
+        variant = package.get("variant") or ""
+        plan = None
+        try:
+            plan = meal_plans.for_trip(db, variant) if variant else None
+        except Exception:  # noqa: BLE001
+            plan = None
+        food = 0
+        if plan and plan.get("costed"):
+            days = int(plan.get("days") or 0)
+            food = (
+                int(plan.get("adult_day") or 0) * adults * days
+                + int(plan.get("child_day") or 0) * children * days
+            )
+        price = priced.get(variant, {}).get("kes") or package.get("kes") or 0
+        rows.append(
+            {
+                "variant": variant,
+                "slug": package.get("slug"),
+                "name": package.get("name"),
+                "duration": package.get("duration"),
+                "price": price,
+                "usd": priced.get(variant, {}).get("usd") or package.get("usd") or 0,
+                "set_by_office": variant in priced,
+                "plan": plan.get("name") if plan else "",
+                "food": food,
+                "food_costed": bool(plan and plan.get("costed")),
+                "short": bool(price and food and food > price * adults),
+            }
+        )
+
+    built = None
+    package = package_by_variant = None
+    for entry in data.PACKAGES:
+        if entry.get("variant") == chosen_variant:
+            package = entry
+            break
+    if package is not None:
+        plan = meal_plans.for_trip(db, chosen_variant)
+        built = trip_price.parts(package, plan, adults, children, ride_name, margin)
+        built["check"] = trip_price.check(package.get("kes"), built)
+        built["package"] = package
+        built["plan"] = plan
+        built["saved_price"] = priced.get(chosen_variant, {})
+    db.commit()
+
+    return render_template(
+        "admin_trip_prices.html",
+        rows=rows,
+        built=built,
+        chosen=chosen_variant,
+        adults=adults,
+        children=children,
+        margin=margin,
+        ride=ride_name,
+        options=options,
+        error=error,
+        saved=saved,
+        key=key,
+        can_edit=can("bookings.update"),
+    )
+
+
 @app.route("/admin/meal-plans", methods=["GET", "POST"])
 def admin_meal_plans():
     """The meal plans, and where a new one is started.
@@ -7018,6 +7208,33 @@ def admin_suppliers():
                 saved_name = (
                     "Visit logged. Its follow-up now sits on that contact."
                 )
+            elif action == "photo-save":
+                # A picture address the office pasted from the property's own
+                # site. The guest card shows it, credited to the property.
+                contact_id = (request.form.get("supplier_id") or "").strip()
+                problem = suppliers.save_photo(
+                    db, contact_id, request.form.get("photo_url")
+                )
+                if problem:
+                    raise ValueError(problem)
+                saved_name = (
+                    "Picture saved. The guest card shows it."
+                    if (request.form.get("photo_url") or "").strip()
+                    else "Picture taken off that contact."
+                )
+            elif action in ("room-add", "room-delete"):
+                # A room and what the property charges for it. Kept apart from
+                # the contact's own single rate, so a double and a suite can be
+                # quoted at their own prices.
+                contact_id = (request.form.get("supplier_id") or "").strip()
+                if not contact_id:
+                    raise ValueError("Pick the contact before saving a room.")
+                if action == "room-add":
+                    suppliers.save_room(db, contact_id, request.form)
+                    saved_name = "Room price saved. The guest page shows it with our commission added."
+                else:
+                    suppliers.delete_room(db, contact_id, request.form.get("room_id"))
+                    saved_name = "Room removed from that contact."
             elif action == "add":
                 new_contact = suppliers.add(db, **fields)
                 if "bnb_area" in request.form:
@@ -7065,19 +7282,35 @@ def admin_suppliers():
             )
 
     due_this_week = []
+    no_photo = 0
+    room_prices = {}
     if db is not None:
         # Read every contact first, so the follow-ups due this week are the
         # whole list's, not just whatever the search box happens to be showing.
         everyone = suppliers.listing(db)
         visits = suppliers.visits_for(db, [row["id"] for row in everyone])
         guests = bnbs.details_for(db, [row["id"] for row in everyone])
+        try:
+            room_prices = suppliers.rooms_by_hotel(db)
+        except Exception:  # noqa: BLE001 - a page without room prices still opens
+            app.logger.exception("Room prices could not be read")
         for row in everyone:
             row["visits"] = visits.get(row["id"], [])
             row["bnb"] = guests.get(row["id"], {})
+            row["rooms"] = room_prices.get(row["id"], [])
             row["due_count"] = sum(
                 1 for visit in row["visits"] if visit["due_this_week"]
             )
         due_this_week = suppliers.follow_ups_due(everyone, visits)
+        # How many properties still have no picture, so the desk can see the job
+        # that is left without opening every contact.
+        no_photo = sum(
+            1
+            for row in everyone
+            if row["website"]
+            and not row["photo_url"]
+            and row["area"] not in ("flights", "bed-and-breakfast")
+        )
         rows = everyone
         if query:
             matched = {row["id"] for row in suppliers.listing(db, query)}
@@ -7111,6 +7344,8 @@ def admin_suppliers():
         checked=suppliers.CHECKED,
         areas=suppliers.AREAS,
         bnb_areas=bnbs.AREAS,
+        no_photo=no_photo,
+        room_currencies=suppliers.ROOM_CURRENCIES,
         editable=db is not None,
         can_edit=can("bookings.update"),
         error=error,

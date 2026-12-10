@@ -1,0 +1,222 @@
+{% extends "base.html" %}
+{% block title %}Trip prices · XpressTours team{% endblock %}
+{% block content %}
+<style>
+  /* What a trip costs us, and what we charge for it. One column of figures on
+     the left, the working on the right, the price box underneath. */
+  .tp-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 18px 0 22px; }
+  .tp-bar .field { margin: 0; min-width: 130px; }
+  .tp-grid { display: grid; grid-template-columns: 1.15fr 1fr; gap: 22px; align-items: start; }
+  .tp-card { background: var(--white); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px; box-shadow: var(--shadow-soft); }
+  .tp-line { display: grid; grid-template-columns: 1fr auto; gap: 2px 14px; padding: 9px 0; border-bottom: 1px dashed var(--line); }
+  .tp-line:last-of-type { border-bottom: 0; }
+  .tp-line strong { font-size: 14.5px; }
+  .tp-line .tp-amount { font-family: var(--font-display); font-size: 1.02rem; text-align: right; }
+  .tp-line small { grid-column: 1 / -1; color: var(--ink-soft); font-size: 12.5px; }
+  .tp-total { display: flex; justify-content: space-between; gap: 14px; border-top: 2px solid var(--ink); margin-top: 12px; padding-top: 10px; font-weight: 600; }
+  .tp-total .tp-amount { font-family: var(--font-display); font-size: 1.2rem; }
+  .tp-verdict { margin: 14px 0 0; padding: 12px 14px; border-radius: 10px; background: var(--sand); font-size: 14px; }
+  .tp-verdict.bad { background: #fbe9e4; color: var(--accent-dark); }
+  .tp-table { width: 100%; border-collapse: collapse; font-size: 13.6px; }
+  .tp-table th, .tp-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); }
+  .tp-table th { font-size: 11.5px; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-soft); }
+  .tp-table td.num { text-align: right; white-space: nowrap; }
+  .tp-flag { color: var(--accent-dark); font-weight: 600; }
+  .tp-mine { font-size: 11.5px; color: var(--green); }
+  @media (max-width: 860px) { .tp-grid { grid-template-columns: 1fr; } }
+</style>
+
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Trip prices</h1>
+      <p class="muted">
+        A trip is sold at one price per person. This page adds up what that trip
+        costs us — the food from its meal plan and the vehicle from our own rates —
+        puts our margin on top, and says whether the price on the trip covers it.
+        Save the new figure and the guest pages, the quote and the booking form all
+        show it.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_meal_plans', key=key) }}">Meals on the itinerary</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Rates</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Contacts</a>
+      </p>
+    </div>
+
+    {% if saved %}<p class="flash">{{ saved }}</p>{% endif %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <form class="tp-bar" method="get" action="{{ url_for('admin_trip_prices') }}">
+      <input type="hidden" name="key" value="{{ key }}">
+      <div class="field">
+        <label for="tp-variant">Trip</label>
+        <select id="tp-variant" name="variant">
+          <option value="">Choose a trip…</option>
+          {% for row in rows %}
+          <option value="{{ row.variant }}" {% if chosen == row.variant %}selected{% endif %}>{{ row.name }} · {{ row.duration }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="tp-adults">Adults</label>
+        <input type="number" id="tp-adults" name="adults" min="1" max="20" value="{{ adults }}">
+      </div>
+      <div class="field">
+        <label for="tp-children">Children</label>
+        <input type="number" id="tp-children" name="children" min="0" max="10" value="{{ children }}">
+      </div>
+      <div class="field">
+        <label for="tp-ride">Vehicle</label>
+        <select id="tp-ride" name="ride">
+          <option value="">No vehicle added</option>
+          {% for option in options %}
+          <option value="{{ option.name }}" {% if ride == option.name %}selected{% endif %}>{{ option.name }} — {{ '{:,}'.format(option.cost) }} {{ option.unit }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="field">
+        <label for="tp-margin">Our margin (%)</label>
+        <input type="number" id="tp-margin" name="margin" min="0" max="60" step="1" value="{{ margin }}">
+      </div>
+      <div class="field">
+        <button class="btn btn-small" type="submit">Work it out</button>
+      </div>
+    </form>
+
+    {% if built %}
+    <div class="tp-grid">
+      <div class="tp-card">
+        <h2 class="h3" style="margin-top:0">{{ built.package.name }}</h2>
+        <p class="muted" style="margin-top:0">{{ built.package.duration }} · {{ adults }} adult(s){% if children %} and {{ children }} child(ren){% endif %}</p>
+
+        {% for line in built.lines %}
+        <div class="tp-line">
+          <strong>{{ line.label }}</strong>
+          <span class="tp-amount">KES {{ '{:,}'.format(line.amount) }}</span>
+          <small>{{ line.detail }}</small>
+        </div>
+        {% endfor %}
+        {% if not built.lines %}
+        <p class="muted">Nothing to add up yet. Give this trip a costed meal plan, or choose a vehicle.</p>
+        {% endif %}
+
+        <div class="tp-total">
+          <span>What the trip costs us</span>
+          <span class="tp-amount">KES {{ '{:,}'.format(built.cost) }}</span>
+        </div>
+        <div class="tp-line">
+          <strong>Our {{ built.margin }}% margin</strong>
+          <span class="tp-amount">KES {{ '{:,}'.format(built.keep) }}</span>
+          <small>What the company keeps before the lodge, the parks and anything else on the trip.</small>
+        </div>
+        <div class="tp-total">
+          <span>Price the party should pay</span>
+          <span class="tp-amount">KES {{ '{:,}'.format(built.charge) }}</span>
+        </div>
+        <p class="fineprint">About KES {{ '{:,}'.format(built.per_adult) }} per adult for this part of the trip.</p>
+
+        {% if built.check.paid %}
+          {% if built.check.covers %}
+          <p class="tp-verdict">The trip price covers this, with KES {{ '{:,}'.format(built.check.gap) }} to spare for the rest of the trip.</p>
+          {% else %}
+          <p class="tp-verdict bad">The trip price is KES {{ '{:,}'.format(-built.check.gap) }} short of what these two cost us. Raise the price, or take something out.</p>
+          {% endif %}
+        {% else %}
+        <p class="tp-verdict">This trip has no price yet, so there is nothing to compare.</p>
+        {% endif %}
+
+        {% if built.missing %}
+        <p class="fineprint">Not counted: {{ built.missing|join('; ') }}.</p>
+        {% endif %}
+      </div>
+
+      <div class="tp-card">
+        <h2 class="h3" style="margin-top:0">Put the price on the trip</h2>
+        <p class="muted" style="margin-top:0">
+          Type the price per person sharing. The kids' share stays at 75%, as on the
+          rest of the site.
+        </p>
+        {% if can_edit %}
+        <form method="post" action="{{ url_for('admin_trip_prices') }}" class="supplier-form">
+          <input type="hidden" name="key" value="{{ key }}">
+          <input type="hidden" name="action" value="save-price">
+          <input type="hidden" name="variant" value="{{ built.package.variant }}">
+          <div class="field">
+            <label for="tp-kes">Price per person, KES</label>
+            <input type="number" id="tp-kes" name="kes" min="0" step="100" value="{{ built.saved_price.kes or built.package.kes or '' }}" placeholder="Leave empty to keep the price as it is">
+            {% if built.per_adult %}
+            <p class="fineprint">
+              <a href="#tp-kes" id="tp-use" data-price="{{ built.per_adult }}">Put {{ '{:,}'.format(built.per_adult) }} here — food and vehicle with our margin</a>
+            </p>
+            {% endif %}
+          </div>
+          <div class="field">
+            <label for="tp-usd">Price per person, USD</label>
+            <input type="number" id="tp-usd" name="usd" min="0" step="5" value="{{ built.saved_price.usd or built.package.usd or '' }}" placeholder="Leave empty to keep it as it is">
+            <p class="fineprint">Set this yourself. We do not convert one currency into the other for a published price.</p>
+          </div>
+          <div class="field">
+            <label for="tp-note">Why the price changed</label>
+            <input type="text" id="tp-note" name="note" maxlength="300" placeholder="Food and the 4x4 added for 2027">
+          </div>
+          <button class="btn btn-small" type="submit">Save this price</button>
+        </form>
+        {% if built.saved_price %}
+        <form method="post" action="{{ url_for('admin_trip_prices') }}" style="margin-top:12px">
+          <input type="hidden" name="key" value="{{ key }}">
+          <input type="hidden" name="action" value="clear-price">
+          <input type="hidden" name="variant" value="{{ built.package.variant }}">
+          <button class="btn btn-small btn-ghost" type="submit">Take this price off</button>
+        </form>
+        {% endif %}
+        {% else %}
+        <p class="muted">Only a team member with the bookings permission can change a price.</p>
+        {% endif %}
+      </div>
+    </div>
+    {% endif %}
+
+    <h2 class="h3" style="margin-top:34px">Every trip at a glance</h2>
+    <p class="muted">Food is the meal plan's cost for {{ adults }} adult(s){% if children %} and {{ children }} child(ren){% endif %} across the trip. A trip whose price is under its food bill is marked.</p>
+    <table class="tp-table">
+      <thead>
+        <tr>
+          <th>Trip</th>
+          <th>Meal plan</th>
+          <th class="num">Food costs us</th>
+          <th class="num">Price today</th>
+          <th>Price from</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+        <tr>
+          <td><strong>{{ row.name }}</strong><br><small>{{ row.duration }}</small></td>
+          <td>{% if row.food_costed %}{{ row.plan }}{% elif row.plan %}<span class="tp-flag">{{ row.plan }} — not costed yet</span>{% else %}<span class="muted">none</span>{% endif %}</td>
+          <td class="num">{% if row.food %}KES {{ '{:,}'.format(row.food) }}{% else %}—{% endif %}</td>
+          <td class="num">{% if row.price %}KES {{ '{:,}'.format(row.price) }}{% else %}—{% endif %}</td>
+          <td>{% if row.set_by_office %}<span class="tp-mine">set here</span>{% else %}<span class="muted">package list</span>{% endif %}</td>
+          <td>{% if row.short %}<span class="tp-flag">Food alone is above the price</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+<script>
+  // One click puts the covering figure in the box. The desk still presses Save,
+  // so a price never changes without somebody deciding it should.
+  (function () {
+    var use = document.getElementById('tp-use');
+    if (!use) return;
+    use.addEventListener('click', function (event) {
+      event.preventDefault();
+      var box = document.getElementById('tp-kes');
+      if (box) { box.value = use.getAttribute('data-price'); box.focus(); }
+    });
+  })();
+</script>
+{% endblock %}

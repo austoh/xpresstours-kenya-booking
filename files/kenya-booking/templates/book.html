@@ -16,6 +16,13 @@
 
       {% if errors._form %}<p class="error">{{ errors._form }}</p>{% endif %}
 
+      {% if values.hotel %}
+      <div class="note">
+        <strong>You are asking about</strong>
+        <p>{% if values.room %}<strong>{{ values.room }}</strong> at {% endif %}<strong>{{ values.hotel }}</strong>{% if values.place %} in <strong>{{ values.place }}</strong>{% endif %}. The room and the place are filled in below — change either one. Send this form and we reply with the price for your dates, in writing, before anything is paid.</p>
+      </div>
+      {% endif %}
+
       <fieldset>
         <legend>What can we book for you?</legend>
         <div class="choice-grid">
@@ -245,7 +252,13 @@
         </div>
       </div>
 
-      <div class="row-2" id="stay-row">
+      <div class="row-3" id="stay-row">
+        <div class="field">
+          <label for="place">Where you're going</label>
+          <input type="text" id="place" name="place" value="{{ values.place or '' }}" maxlength="120"
+                 placeholder="Diani, Maasai Mara, Naivasha…">
+          <span class="fineprint">Filled in from the place you picked. Change it if you are going somewhere else.</span>
+        </div>
         <div class="field">
           <label for="pickup_point">Pickup point</label>
           <select id="pickup_point" name="pickup_point">
@@ -396,8 +409,11 @@
       // chosen in the ticket list, so the room question only belongs to a stay.
       var roomField = document.getElementById('room-field');
       var stayRow = document.getElementById('stay-row');
-      if (roomField) roomField.style.display = service === 'package' ? '' : 'none';
-      if (stayRow) stayRow.classList.toggle('one-up', service !== 'package');
+      // A room is asked for on a trip and on a stay booked from a hotel card.
+      // A flight or a train seat is chosen by class instead.
+      var wantsRoom = service === 'package' || service === 'custom';
+      if (roomField) roomField.style.display = wantsRoom ? '' : 'none';
+      if (stayRow) stayRow.classList.toggle('one-up', !wantsRoom);
       var ticketing = service === 'flight' || service === 'sgr';
       ticketBlock.hidden = !ticketing;
       var destField = document.getElementById('destination-field');

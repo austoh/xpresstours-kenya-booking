@@ -14,6 +14,7 @@ renovation, or a hotel that sits outside the park it is sold under.
 from __future__ import annotations
 
 import math
+import re
 from datetime import date, timedelta
 
 # Checked: October 2026 for the airlines, November 2026 for the properties,
@@ -416,17 +417,17 @@ FIVE_STAR_DETAILS = {
 # 2026 — the picture its own page shows when the link is shared. The guest page
 # credits the property under it, and drops it quietly if the link stops working.
 PHOTOS = {
-    'Amboseli Serena Safari Lodge': 'https://image-tc.galaxy.tf/wijpeg-e1gzfu9rnplzz4ool9s1qf5o5/16-amboseli-elephants.jpg?rotate=0&crop=78%2C195%2C1203%2C802&width=2560',
+    'Amboseli Serena Safari Lodge': 'https://image-tc.galaxy.tf/wijpeg-2p60qwqxnfs2zj760u7yxmpso/5-suite-lounge.jpg?rotate=0&crop=189%2C228%2C1203%2C914&width=2560',
     'Ashnil Mara Camp': 'https://ashnilhotels.com/uploads/gallery/DSC00017.jpg',
     'Ashnil Samburu Camp': 'https://ashnilhotels.com/uploads/gallery/distination2.jpg',
     'Baobab Beach Resort & Spa': 'https://www.baobabbeachresort.com/assets/images/photos/updated/resort-reception.webp',
     'Diamonds Dream of Africa': 'https://d1vp8nomjxwyf1.cloudfront.net/wp-content/uploads/sites/108/2017/03/12134024/hotel_diamonds_thudufushi.jpg',
-    'Diamonds Leisure Beach & Golf Resort': 'https://d1vp8nomjxwyf1.cloudfront.net/wp-content/uploads/sites/544/2025/05/13093151/DSC05743.jpg',
+    'Diamonds Leisure Beach & Golf Resort': 'https://d1vp8nomjxwyf1.cloudfront.net/wp-content/uploads/sites/544/2022/11/13093438/untitled-1-5.jpg',
     'Elephant Bedroom Camp': 'https://framerusercontent.com/images/Dd0symAngAsFJp1aUXON8FIp3as.webp?width=2653&height=1770',
     'Elephant Watch Camp': 'https://cdn.prod.website-files.com/696dab655df4787f9f18c87a/69cf4456e171f31a0c0ef712_%20NEW%2017%20%20HERO%20-%20%20CONTACT%20US.jpg',
     'Elewana Tortilis Camp': 'https://www.elewanacollection.com/api/media/file/147a6b8a8eb28b8a8fdf.webp/',
     "Elsa's Kopje": 'https://www.elewanacollection.com/api/media/file/df03066ea82e51b32b48.webp/',
-    'Emara Ole-Sereni': 'https://emara.ole-sereni.com/wp-content/uploads/2023/01/pexels-august-de-richelieu-4427956.jpg',
+    'Emara Ole-Sereni': 'https://emara.ole-sereni.com/wp-content/uploads/2026/04/deluxeroom.webp',
     'Gem Forest Hotel Nairobi - MGallery Collection': 'https://m.ahstatic.com/is/image/accorhotels/HCM_P_8768842:4by3?$1024_768$',
     'Glee Nairobi': 'https://r.profitroom.pl/thegleehotel/images/202403261116050.17047917620938_gleehotelmainlobbyarea.jpg',
     "Governors' Camp": 'https://governorscamp.com/wp-content/uploads/2026/10/banner.jpg',
@@ -438,19 +439,19 @@ PHOTOS = {
     'Lewa House': 'https://lewahouse.com/wp-content/uploads/2021/01/facebook-og.jpg',
     'Lewa Safari Camp': 'https://www.elewanacollection.com/api/media/file/837e9a8a3146a2a1b326.webp/',
     'Mara Bushtops': 'https://bushtopscamps.com/wp-content/uploads/2020/05/Luxury-Rover_Honeymoon-scaled-1.webp',
-    'Mara Serena Safari Lodge': 'https://image-tc.galaxy.tf/wijpeg-6q0moebexswjw2xzynrid80k9/mssl-game-drive-2.jpg?rotate=0&crop=0%2C451%2C2000%2C735&width=2560',
+    'Mara Serena Safari Lodge': 'https://image-tc.galaxy.tf/wijpeg-54hazxm5kn2s58z456yh2b5bt/mssl-twin-room.jpg?width=2560',
     'Medina Palms': 'https://www.medinapalms.com/uploads/files/Inspired-destination/_1200x630_crop_center-center_82_none/WEB_GARDEN_Medina-Palms-0061-_GMP32221920_72.jpg?mtime=1689239924',
-    'Muthu Keekorok Lodge': 'https://www.muthuhotelsmgm.com/uploads/image-slider/6670e75416a1da6becc68b05bd2370c61794413657.jpg',
+    'Muthu Keekorok Lodge': 'https://www.muthuhotelsmgm.com/uploads/image-slider/30a773ba4cf65068572ca95f1337e3a11713170991.jpg',
     'Nomad Beach Resort': 'https://www.nomad-beach-resort.com/wp-content/uploads/2019/06/DJI00014_1600_900.jpg',
     'Novotel Nairobi Westlands': 'https://m.ahstatic.com/is/image/accorhotels/HCM_P_1346124:4by3?$1024_768$',
     'Ocean Beach Resort & Spa': 'https://www.oceanbeachkenya.com/wp-content/uploads/2024/09/OBRSPA_white-scaled-e1770314818301-1024x432.png',
     'Ol Jogi Home': 'https://ol-jogi.imgix.net/2020/12/wildlife-education-page-scaled.jpg?w=1200&h=630&fit=crop',
     'Ol Tukai Lodge': 'https://oltukailodge.com/wp-content/uploads/2025/05/oltukai-lodge-gallery-12.jpg',
-    'Sanctuary Ol Lentille': 'https://www.ol-lentille.com/app/uploads/2022/12/Ol-Lentille-2022-431.1-scaled.jpg',
+    'Sanctuary Ol Lentille': 'https://www.ol-lentille.com/app/uploads/2022/12/pool-scaled.jpg',
     'Sankara Nairobi, Autograph Collection': 'https://sankara.com/wp-content/uploads/2026/09/AK_SANKARA_MEETINGS_BOARDROOM_01-R-1.jpg',
     'Sarara Treehouses': 'http://static1.squarespace.com/static/609d274b1bf1ca3944208968/t/696f75ba38d73e03ea591a43/1768912314211/SararaCamp_Wide_2_LR.jpg?format=1500w',
     'Sarova Lion Hill Game Lodge': 'https://www.sarovahotels.com/lionhill-nakuru/assets/images/banner/afde020761e930b33059bd96acfcd8b6.jpg',
-    'Sarova Mara Game Camp': 'https://www.sarovahotels.com/maracamp-masai-mara/assets/images/banner/029b409b01ba01fb66f4a214cd5b0b78.jpg',
+    'Sarova Mara Game Camp': 'https://www.sarovahotels.com/maracamp-masai-mara/assets/images/banner/c7b4503e72e6f92db44888764b4febc5.jpg',
     'Sarova Panafric': 'https://www.sarovahotels.com/panafric-nairobi/assets/images/banner/e7897fd8a4bdc856a665860e2c0d3480.jpg',
     'Sarova Shaba Game Lodge': 'https://www.sarovahotels.com/shabalodge-samburu/assets/images/banner/1da9e7726fe5efad07d1b1f69f23f655.jpg',
     'Sarova Whitesands Beach Resort': 'https://www.sarovahotels.com/whitesands-mombasa/assets/images/banner/4cf29aa2a4250bb2c1d0ac1cf89ac9c4.jpg',
@@ -461,7 +462,29 @@ PHOTOS = {
     'The Sands at Nomad': 'https://www.nomad-beach-resort.com/wp-content/uploads/2019/06/DJI00014_1600_900.jpg',
     'The Sarova Stanley': 'https://www.sarovahotels.com/stanley-nairobi/assets/images/banner/28128522e8e5ffc1f2885c3e16591a7b.jpg',
     'The Social House Nairobi': 'https://thesocialhouse.ke/assets/images/contacts/contacts-1.webp',
-    'Villa Rosa Kempinski': 'https://storage.kempinski.com/cdn-cgi/image/w=1920,f=auto,fit=scale-down,g=auto/ki-cms-prod/images/2/1/2/5/19445212-1-eng-GB/7b8c4e86a7f3-91038354_4K.jpg',
+    'Villa Rosa Kempinski': 'https://storage.kempinski.com/cdn-cgi/image/w=1920,f=auto,fit=scale-down,g=auto/ki-cms-prod/images/2/1/2/5/19445212-1-eng-GB/7b8c4e86a7f3-91038354_4K.jpg',    'Aberdare Country Club': 'https://aberdarecountryclub.com/wp-content/uploads/2023/07/IMG_1431_2-1024x576.jpg',
+    'Angama Mara': 'https://angama.com/wp-content/uploads/2024/08/SN-1V1A3742.jpg?size=Medium',
+    'Argyle Grand Hotel Nairobi Airport': 'https://argylehotelkenya.ke/wp-content/uploads/2026/08/BYTE5736-scaled.jpg',
+    'Diani Reef Beach Resort & Spa': 'https://dianireef.com/wp-content/uploads/2023/05/FIRST-IMAGE-ON-CAROUSEL-DIANI-REEF-STANDARD-ROOMS-ACCOMMODATION-1024x576.jpg?wsr',
+    'Fairview Hotel Nairobi, Vignette Collection': 'https://digital.ihg.com/is/image/ihg/vignette-collection-nairobi-11115811057-2x1',
+    'Great Rift Valley Lodge & Golf Resort': 'https://static.guestcentric.net/bin/153019f4f24ce8ca/great-rift-valley-lodge-and-golf-resort-imageLinksgrvl-done-15th-hole-final.jpg',
+    'Lake Naivasha Sopa Resort': 'https://wa-uploads.profitroom.com/lakenaivashasoparesort/1920x1066/17410102944019_lakenaivashasoparesort40.jpg',
+    'Lamu House Hotel': 'https://lamuhouse.com/wp-content/uploads/2025/06/DSCF1387-1920x1285.webp',
+    'Leopard Beach Resort & Spa': 'https://www.leopardbeachresort.com/images/banner/837f1808c3d2ea0f6b3860bded48d7ee.jpg',
+    'Lion in the Sand': 'https://cdn.blastness.biz/cdn-cgi/image/format=webp,w=1024/storage/1496/gallery/1024-suite2.jpg',
+    'Mövenpick Hotel & Residences Nairobi': 'https://m.ahstatic.com/is/image/accorhotels/HCM_P_2234925:3by2',
+    'Nairobi Serena Hotel': 'https://image-tc.galaxy.tf/wijpeg-780qh5mt2l4w6xzprlixaqa0/nshlobby-1-1.jpg?width=2560',
+    'Olare Mara Kempinski': 'https://storage.kempinski.com/cdn-cgi/image/w=1920,f=jpeg,fit=scale-down,g=auto/ki-cms-prod/images/8/7/5/9/19449578-1-eng-GB/9a0efe7f2c7c-91272579_4K.jpg',
+    'Peponi Hotel': 'https://static.wixstatic.com/media/8099ef_200f80b907ad4d70bfcd07001ce3cad3~mv2.jpg',
+    'PrideInn Paradise Beach Resort & Spa': 'https://www.prideinnhotels.com/wp-content/uploads/2026/09/PrideInn-Paradise-1.webp',
+    'Radisson Blu Hotel & Residence, Nairobi Arboretum': 'https://media.radissonhotels.net/image/radisson-blu-hotel-residence-nairobi-arboretum/exterior/16256-124762-f99623012_4K.jpg?impolicy=HomeHero',
+    'Radisson Blu Hotel, Nairobi Upper Hill': 'https://media.radissonhotels.net/image/radisson-blu-hotel-nairobi-upper-hill/exterior/16256-114178-f88564489_4K.jpg?impolicy=HomeHero',
+    'Sawela Lodges': 'https://www.sawelalodges.com/assets/img/bg/hero-bg.jpg',
+    'Taita Hills Safari Resort & Spa': 'https://taitahillssafariresort.com/wp-content/uploads/2022/09/Taita-Hills-Safari-Resort-Spa-Rooms-1-1024x683.jpg',
+    'The Ark': 'https://thearkkenya.wpenginepowered.com/wp-content/uploads/2016/11/01-guest-rooms.jpg',
+    'The Boma Nairobi': 'https://assets.simplotel.com/simplotel/image/upload/x_0,y_329,w_4817,h_2710,r_0,c_crop,q_80,fl_progressive/w_1650,c_fit,f_auto/the-boma-hotels/RILEY2025-Aleph-Boma-2424_2116eaed.jpg',
+    'Tribe Hotel': 'https://www.tribe-hotel.com/wp-content/uploads/2022/08/tribe-hotel-nairobi-accommodation-2560x1440.jpg',    'Enashipai Resort & Spa': 'https://www.enashipai.com/wp-content/uploads/2026/04/Fountain-Executive-Room-Banner.jpg',
+    'Palacina The Residence & The Suites': 'https://www.palacina.com/assets/images/banner/accommodation-banner.webp',
 }
 
 
@@ -1255,6 +1278,26 @@ def log_visit(
     }
 
 
+def save_photo(db, supplier_id, url) -> str:
+    """Put a picture address on a contact, or take it off.
+
+    The office pastes the address of a picture the property publishes. Only an
+    http or https address is kept: anything else would not load on the guest
+    page. Returns an empty string on success, or a line to show the desk.
+    """
+    supplier_id = _tidy(supplier_id)
+    address = _tidy(url)
+    if not supplier_id:
+        return "Pick the contact before saving a picture."
+    if address and not re.match(r"^https?://\S+$", address, re.I):
+        return "That is not a picture address. It has to start with http:// or https://."
+    db.execute(
+        "UPDATE supplier SET photo_url = ?, updated_at = now() WHERE id = ?::uuid",
+        (address, supplier_id),
+    )
+    return ""
+
+
 def save_rate(db, supplier_id, form) -> None:
     """Write what the property charges and a picture from its own site.
 
@@ -1284,18 +1327,148 @@ def save_rate(db, supplier_id, form) -> None:
     )
 
 
+# --------------------------------------------------------------- room prices
+# A property sells more than one kind of room, and a double is not the price of
+# a suite. Each room carries the figure the property publishes for it; the guest
+# price is that figure plus the commission agreed on the contact.
+ROOM_CURRENCIES = ("KES", "USD", "EUR")
+
+
+def ensure_rooms(db) -> None:
+    """Make sure the room table exists on a database built before it did."""
+    db.execute(
+        "CREATE TABLE IF NOT EXISTS supplier_room ("
+        "id uuid PRIMARY KEY DEFAULT gen_random_uuid(), "
+        "supplier_id uuid NOT NULL REFERENCES supplier(id) ON DELETE CASCADE, "
+        "name text NOT NULL DEFAULT '', "
+        "sleeps int NOT NULL DEFAULT 2, "
+        "rate_amount numeric(12,2) NOT NULL DEFAULT 0, "
+        "rate_currency text NOT NULL DEFAULT 'KES', "
+        "rate_basis text NOT NULL DEFAULT '', "
+        "source_url text NOT NULL DEFAULT '', "
+        "checked_on date, "
+        "sort_order int NOT NULL DEFAULT 0, "
+        "created_at timestamptz NOT NULL DEFAULT now(), "
+        "updated_at timestamptz NOT NULL DEFAULT now())"
+    )
+
+
+def _room(row) -> dict:
+    """One stored room, with the rate and the price the guest pays worked out."""
+    amount = float(row["rate_amount"] or 0)
+    currency = row["rate_currency"] or "KES"
+    return {
+        "id": str(row["id"]),
+        "supplier_id": str(row["supplier_id"]),
+        "name": row["name"] or "Room",
+        "sleeps": row["sleeps"] or 0,
+        "rate_amount": amount,
+        "rate_currency": currency,
+        "rate_basis": row["rate_basis"] or "",
+        "source_url": row["source_url"] or "",
+        "checked_label": (
+            row["checked_on"].strftime("%d %b %Y")
+            if hasattr(row["checked_on"], "strftime")
+            else ""
+        ),
+        "rate_label": _money(amount, currency) if amount > 0 else "",
+        "our_price": guest_price(amount, currency, row["commission_pct"]),
+        "commission": _percent(row["commission_pct"]),
+    }
+
+
+def rooms_by_hotel(db) -> dict[str, list[dict]]:
+    """Every room, grouped by the contact it belongs to, cheapest first."""
+    ensure_rooms(db)
+    rows = db.execute(
+        "SELECT r.id, r.supplier_id, r.name, r.sleeps, r.rate_amount, "
+        "r.rate_currency, r.rate_basis, r.source_url, r.checked_on, "
+        "s.commission_pct FROM supplier_room r "
+        "JOIN supplier s ON s.id = r.supplier_id "
+        "ORDER BY r.sort_order, r.rate_amount, r.name"
+    ).fetchall()
+    out: dict[str, list[dict]] = {}
+    for row in rows:
+        out.setdefault(str(row["supplier_id"]), []).append(_room(row))
+    return out
+
+
+def save_room(db, supplier_id, form) -> None:
+    """Add a room and its published rate to a contact, or correct one.
+
+    The amount is the property's own figure for that room, before our
+    commission. Nothing is invented: a room with no figure saves with zero and
+    the guest page says the price is on request.
+    """
+    supplier_id = _tidy(supplier_id)
+    if not supplier_id:
+        return
+    try:
+        amount = float(str(form.get("rate_amount") or "0").replace(",", "").strip() or 0)
+    except (TypeError, ValueError):
+        amount = 0.0
+    try:
+        sleeps = int(str(form.get("sleeps") or "2").strip() or 2)
+    except (TypeError, ValueError):
+        sleeps = 2
+    currency = (form.get("rate_currency") or "KES").strip().upper()
+    if currency not in ROOM_CURRENCIES:
+        currency = "KES"
+    name = _tidy(form.get("name")) or "Room"
+    room_id = _tidy(form.get("room_id"))
+    values = (
+        name,
+        max(1, min(sleeps, 12)),
+        max(0.0, amount),
+        currency,
+        _tidy(form.get("rate_basis")),
+        _tidy(form.get("source_url")),
+    )
+    if room_id:
+        db.execute(
+            "UPDATE supplier_room SET name = ?, sleeps = ?, rate_amount = ?, "
+            "rate_currency = ?, rate_basis = ?, source_url = ?, updated_at = now() "
+            "WHERE id = ?::uuid AND supplier_id = ?::uuid",
+            values + (room_id, supplier_id),
+        )
+        return
+    db.execute(
+        "INSERT INTO supplier_room (name, sleeps, rate_amount, rate_currency, "
+        "rate_basis, source_url, supplier_id) VALUES (?, ?, ?, ?, ?, ?, ?::uuid)",
+        values + (supplier_id,),
+    )
+
+
+def delete_room(db, supplier_id, room_id) -> None:
+    """Take a room off a contact."""
+    db.execute(
+        "DELETE FROM supplier_room WHERE id = ?::uuid AND supplier_id = ?::uuid",
+        (_tidy(room_id), _tidy(supplier_id)),
+    )
+
+
 def public_hotels(db) -> list[dict]:
     """The hotels and camps with a rate, for the guest page.
 
     Only places that have a figure are listed: a card with no price would make
     the page look unfinished. Contact details stay on the team page — the guest
-    sees the picture, the rate and what they pay us.
+    sees the picture, the rate and what they pay us, room by room where the
+    office has entered the rooms.
     """
     rows = db.execute(
         _SELECT + " WHERE (rate_amount > 0 OR photo_url <> '') AND area NOT IN "
         "('flights', 'bed-and-breakfast') ORDER BY name"
     ).fetchall()
-    return [_as_row(row) for row in rows]
+    try:
+        by_hotel = rooms_by_hotel(db)
+    except Exception:  # noqa: BLE001 - a hotel card without rooms still shows
+        by_hotel = {}
+    hotels = []
+    for row in rows:
+        hotel = _as_row(row)
+        hotel["rooms"] = by_hotel.get(hotel["id"], [])
+        hotels.append(hotel)
+    return hotels
 
 
 def save_commission(db, supplier_id, value) -> None:
