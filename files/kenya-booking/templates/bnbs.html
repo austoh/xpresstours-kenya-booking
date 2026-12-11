@@ -33,6 +33,13 @@
     <div class="grid cards">
       {% for row in rows %}
       <article class="card">
+        {% if row.photo_url %}
+        <div class="card-media">
+          <img src="{{ row.photo_url }}" alt="{{ row.name }}" loading="lazy" decoding="async"
+               referrerpolicy="no-referrer" onerror="this.closest('.card-media').remove()">
+          <p class="fineprint" style="margin:6px 18px 8px">Photo from the property's own site.</p>
+        </div>
+        {% endif %}
         <div class="card-body">
           <p class="card-region">{{ row.kind }} · {{ row.place }}</p>
           <h3>{{ row.name }}</h3>

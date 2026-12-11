@@ -320,6 +320,32 @@ LISTINGS = [
 # ``bnb_*`` columns are what the guest page shows; the rest of the row is what
 # the desk rings and chases.
 
+# One room or property picture from each place's own page, so a copy of this
+# file is enough to put the pictures on the guest cards. A picture the office
+# saves on the contact always wins; these only fill a card that has none.
+PHOTOS = {
+    "AFRALTI Guest House": "https://www.afralti.org/wp-content/uploads/2019/10/executive-bed-1024x685.jpg",
+    "Adventist LMS Guest House": "https://lmsguesthouse.com/wp-content/uploads/2026/05/Superior-Room-Bed-1.jpeg",
+    "CHAK Guest House": "https://www.chakguesthouse.org/assets/images/home/1744356395-homepageslider_gardens.jpg",
+    "Karen Gables": "https://karengables.com/wp-content/uploads/2019/02/7-Gables43-pool-lounge-Copy.jpg",
+    "Manzili House": "https://manzilicollection.com/wp-content/uploads/2022/02/Aman-House-31-1024x683.jpg",
+    "Amkia Villas Diani": "https://amkiadiani.com/wp-content/uploads/2024/12/Amkia-Villas-Diani_1-2-scaled.webp",
+    "Damaris Boutique Estate": "https://damarisestate.com/wp-content/uploads/2026/10/garden-apartment-master-bedroom-800.webp",
+    "Mei Place Apartments": "https://meiplaceapartments.com/wp-content/uploads/2024/08/D_04130-1-min-1024x634.jpg",
+    "Subira House": "https://images.squarespace-cdn.com/content/v1/62386332f420ae23767aee25/f6e24b69-bed5-4116-9004-3b23a827a0c3/IMG_6268.jpeg",
+    "The Kasbah Lamu": "https://www.kasbah-lamu.com/files/kasbah-files/preview-suites/preview-junior2.jpg",
+    "Maji Moto Maasai Cultural Camp": "https://static.wixstatic.com/media/881762_3f02b05750a74aa388a626ea0d8cf879~mv2.png",
+    "Kilima Gardens": "https://kilimagardens.com/__l5e/assets-v1/be8d4721-0006-4d23-8fc2-82c8e2269f67/stay-hero-b8fa7e.jpg",
+    "Ukiyo House": "https://ukiyohouse.com/images/treehouse-bedroom.jpg",
+    "Uncle Bob's": "https://www.unclebobsny.com/images/rooms/verandah-1.jpg",
+    "Bunduz Camp, Champagne Ridge": "https://digilab.co.ke/bunduz_backend/wp-content/uploads/2024/12/glamping1.jpg",
+    "Roma Courts Serviced Apartments": "https://romacourts.com/wp-content/uploads/rc-optimized/2026/03/roma-courts-airbnb-alternative-kilimani-nairobi-1-bedroom-apartment-sitting-area-to-kitchen-view-800.webp",
+    "Yaya Hotel & Apartments": "https://yaya-apartments.com/wp-content/uploads/2023/10/3-bedroom-executive-suite-1536x952.jpg",
+    "Golf View Serviced & Furnished Apartments": "/static/uploads/bnb/golf-view.webp",
+    "Jambo House": "https://www.jambohouse.com/webseitesonnenaufgang.jpg?m=1486217664",
+    "Elwai Visitor Centre": "https://elwaicentre.co.ke/_assets/media/07a41cbabc2fc99b53efd8b8adeff8d6.jpg",
+}
+
 TEXT_COLUMNS = ("bnb_area", "bnb_place", "bnb_blurb", "bnb_rate", "bnb_covers")
 GUEST_COLUMNS = TEXT_COLUMNS + (
     "bnb_amount", "bnb_currency", "bnb_net_amount", "bnb_listed",
@@ -327,8 +353,8 @@ GUEST_COLUMNS = TEXT_COLUMNS + (
 
 _BNB_SELECT = (
     "SELECT id, name, kind, phone, email, website, note, checked_on, sort_order, "
-    "commission_pct, bnb_area, bnb_place, bnb_blurb, bnb_rate, bnb_covers, "
-    "bnb_amount, bnb_currency, bnb_net_amount, bnb_listed "
+    "photo_url, commission_pct, bnb_area, bnb_place, bnb_blurb, bnb_rate, "
+    "bnb_covers, bnb_amount, bnb_currency, bnb_net_amount, bnb_listed "
     # Filed under B&Bs, or ticked onto the guest page while filed under its own
     # trip area: a place added from the Maasai Mara list still has to reach the
     # guest page if somebody ticked the box.
@@ -421,6 +447,7 @@ def _page_row(row) -> dict:
         "area": area,
         "area_label": AREA_LABELS.get(area, "Other places"),
         "name": row["name"],
+        "photo_url": row["photo_url"] or PHOTOS.get(row["name"], ""),
         "place": place,
         "blurb": row["bnb_blurb"] or "",
         "rate": row["bnb_rate"] or "Ask them for a rate",
@@ -560,7 +587,7 @@ def sync(db) -> dict:
     overwritten with the words in this file.
     """
     rows = db.execute(
-        "SELECT id, name, bnb_blurb, bnb_rate, bnb_amount FROM supplier"
+        "SELECT id, name, bnb_blurb, bnb_rate, bnb_amount, photo_url FROM supplier"
     ).fetchall()
     by_name = {_clean(row["name"]).lower(): row for row in rows}
     added = filled = 0
@@ -611,4 +638,15 @@ def sync(db) -> dict:
             ),
         )
         added += 1
+    # The pictures cover places the desk added too, not just the list above, so
+    # they are matched by name against every contact and only where none is set.
+    for name, picture in PHOTOS.items():
+        stored = by_name.get(_clean(name).lower())
+        if stored is not None and not _clean(stored["photo_url"]):
+            db.execute(
+                "UPDATE supplier SET photo_url = ?, updated_at = now() "
+                "WHERE id = ?::uuid",
+                (picture, str(stored["id"])),
+            )
+            filled += 1
     return {"added": added, "filled": filled}
