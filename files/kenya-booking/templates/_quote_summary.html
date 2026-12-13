@@ -6,6 +6,50 @@
 
    the same ones the full page would show. #}
 
+{# A train seat is priced by cabin, not by the night, so the bill is the three
+   cabins at our all-in seat price and the one the guest picked. #}
+{% if ticket and ticket.bill %}
+<h3>Your train bill</h3>
+<div class="summary-pkg">
+  <p class="summary-name" id="sum-name">Madaraka Express</p>
+  <p class="summary-meta" id="sum-meta">
+    {{ ticket.bill.direction }} · {{ ticket.bill.adults }} seat{{ '' if ticket.bill.adults == 1 else 's' }}
+  </p>
+</div>
+<dl class="summary-list">
+  <div><dt>Seats</dt><dd>{{ ticket.bill.adults }}</dd></div>
+  <div><dt>Fares checked</dt><dd>{{ ticket.bill.checked }}</dd></div>
+</dl>
+<table class="quote-table">
+  <thead>
+    <tr><th>Cabin</th><th>Seats</th><th>KES</th></tr>
+  </thead>
+  <tbody>
+    {% for r in ticket.bill.rows %}
+    <tr{% if ticket.bill.chosen and r.name == ticket.bill.chosen.name %} class="quote-discount"{% endif %}>
+      <td>{{ r.name }}{% if ticket.bill.chosen and r.name == ticket.bill.chosen.name %} · your pick{% endif %}</td>
+      <td>{{ ticket.bill.adults }}</td>
+      <td>{{ '{:,.0f}'.format(r.party_total) }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+<div class="summary-total">
+  <span>{{ 'Your bill' if ticket.bill.total else 'Our price per seat' }}</span>
+  <strong>
+    {% if ticket.bill.total %}{{ ticket.bill.total|kes }}{% else %}Choose a cabin{% endif %}
+  </strong>
+  <small>
+    {% if ticket.bill.total %}
+    All in for {{ ticket.bill.adults }} seat{{ '' if ticket.bill.adults == 1 else 's' }}:
+    the Kenya Railways fare plus our seat fee.
+    {% else %}
+    Pick a cabin in the list on the left and your bill shows here.
+    {% endif %}
+  </small>
+</div>
+<p class="quote-meta">Fares checked {{ ticket.bill.checked }}. We reconfirm the seat with Kenya Railways and you approve the amount before anything is paid.</p>
+{% else %}
 <h3>{% if engine_quote and engine_quote.lines %}Your itemised quote{% else %}Your estimate{% endif %}</h3>
 <div class="summary-pkg">
   <p class="summary-name" id="sum-name">{{ selected_package.name if selected_package else 'Choose a package' }}</p>
@@ -79,6 +123,7 @@
   <strong>On request</strong>
   <small>Flights, SGR seats, transfers and custom trips are priced individually.</small>
 </div>
+{% endif %}
 {% endif %}
 <ul class="plain box-list">
   <li>✔ No payment to enquire</li>

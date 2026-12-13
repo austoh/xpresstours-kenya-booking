@@ -19,11 +19,17 @@ charge for finding the seat, holding it and rebooking it if plans move.
 
 from __future__ import annotations
 
+import math
+
+import air_routes
+
 UPDATED = "November 2026"
 
 # What we charge per ticket, on top of the carrier's fare. Kept as one figure per
-# service so the guest can see it, and the desk can change it in one place.
-FLIGHT_FEE = 800
+# service so the guest can see it, and the desk can change it in one place. The
+# full list, by kind of seat, lives in ``air_routes.FEES``; this is the domestic
+# default the older rows fall back to.
+FLIGHT_FEE = air_routes.FEES["domestic"]
 SGR_FEES = {"Economy": 300, "First class": 700, "Premium": 1_000}
 
 # ---------------------------------------------------------------------------
@@ -219,6 +225,51 @@ ROUTES = [
     {"from": "LKG", "to": "NBO", "airline": "Fly540", "fare": None},
 ]
 
+# The full domestic network — every jet airport, up-country field and safari
+# strip, with the return legs, plus the international seats from JKIA. Kept in
+# ``air_routes.py`` so the data can grow without touching this logic.
+AIRPORTS.update(air_routes.EXTRA_AIRPORTS)
+# A route written in both places keeps the newer row: it carries the fee that
+# belongs to that kind of seat, which the older rows do not.
+_NEW = {(r["from"], r["to"], r["airline"]) for r in air_routes.EXTRA_ROUTES}
+ROUTES[:] = [r for r in ROUTES if (r["from"], r["to"], r["airline"]) not in _NEW]
+ROUTES.extend(air_routes.EXTRA_ROUTES)
+
+
+def flights_to(slug: str):
+    """Seats from Nairobi to the airports that serve ``slug``, priced.
+
+    Used by the step-by-step builder: the guest has already said where they are
+    going, so this is the short list of flights that land there, cheapest first.
+    """
+    spot = place(slug)
+    if spot is None:
+        return []
+    codes = {spot["gateway"], spot["nearest"]}
+    rows, seen = [], set()
+    for row in ROUTES:
+        if row["from"] not in ("NBO", "WIL") or row["to"] not in codes:
+            continue
+        key = (row["from"], row["to"], row["airline"])
+        if key in seen:
+            continue
+        seen.add(key)
+        rows.append(_priced(row))
+    rows.sort(key=lambda r: (r["total"] is None, r["total"] or 0))
+    return rows
+
+
+def international_rows():
+    """Every international seat we sell, priced where we hold a fare."""
+    rows = [_priced(row) for row in air_routes.INTERNATIONAL_ROUTES]
+    rows.sort(key=lambda r: (r["total"] is None, r["to_name"]))
+    return rows
+
+
+def route_ticket(code: str):
+    """One seat by its form value ``from:to:airline``, priced with our fee."""
+    return flight_ticket(code)
+
 
 # ---------------------------------------------------------------------------
 # The train. Kenya Railways runs the Madaraka Express; the three classes below
@@ -233,8 +284,26 @@ SGR_CLASSES = [
 ]
 
 
+# The trip pages and the map name places slightly differently; both have to
+# reach the same airports, or a Mara booking offers no Mara flight.
+PLACE_ALIASES = {
+    "maasai-mara": "mara",
+    "diani-mombasa": "diani",
+    "mount-kenya-laikipia": "nanyuki",
+    "nakuru-naivasha": "naivasha",
+    "nairobi": "nairobi-cbd",
+    "tsavo": "tsavo",
+    "samburu": "samburu",
+    "amboseli": "amboseli",
+    "mombasa": "mombasa",
+    "lamu": "lamu",
+    "kisumu": "kisumu",
+    "eldoret": "eldoret",
+}
+
+
 def place(slug: str):
-    return PLACE_BY_SLUG.get(slug or "")
+    return PLACE_BY_SLUG.get(PLACE_ALIASES.get(slug or "", slug or ""))
 
 
 def airport(code: str):
@@ -258,14 +327,30 @@ def _route_rows(code: str):
 
 
 def _priced(row):
-    fare = row["fare"]
+    """One route with its shilling fare, our fee, and the total a guest pays.
+
+    A carrier that publishes in dollars is converted at the rate the site holds
+    for the day, rounded up to the next hundred shillings, so the number follows
+    the currency instead of being typed once and left to drift.
+    """
+    fare = row.get("fare")
+    fee = int(row.get("fee") or FLIGHT_FEE)
+    rate, day = (None, "")
+    if not fare and row.get("usd"):
+        rate, day = air_routes.fx_rate()
+        fare = int(math.ceil(float(row["usd"]) * rate / 100.0 - 1e-9) * 100)
     return {
         **row,
+        "fare": fare,
         "to_name": AIRPORTS[row["to"]]["city"],
         "to_stop": AIRPORTS[row["to"]]["name"],
-        "fee": FLIGHT_FEE,
-        "total": (fare + FLIGHT_FEE) if fare else None,
-        "checked": UPDATED if fare else None,
+        "from_name": AIRPORTS[row["from"]]["city"],
+        "from_stop": AIRPORTS[row["from"]]["name"],
+        "fee": fee,
+        "total": (fare + fee) if fare else None,
+        "checked": (day or UPDATED) if fare else None,
+        "rate": rate,
+        "usd": row.get("usd"),
     }
 
 
@@ -383,6 +468,11 @@ def flight_ticket(code: str):
     except (AttributeError, ValueError):
         return None
     for row in ROUTES:
+        if (row["from"], row["to"], row["airline"]) == (origin, dest, airline):
+            return _priced(row)
+        if (row["to"], row["from"], row["airline"]) == (origin, dest, airline):
+            return _priced({**row, "from": row["to"], "to": row["from"]})
+    for row in air_routes.INTERNATIONAL_ROUTES:
         if (row["from"], row["to"], row["airline"]) == (origin, dest, airline):
             return _priced(row)
         if (row["to"], row["from"], row["airline"]) == (origin, dest, airline):

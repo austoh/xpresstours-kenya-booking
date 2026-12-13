@@ -1,0 +1,12 @@
+{% if rows %}
+  {% for f in rows %}
+  <label class="pick"><input type="radio" name="{{ field }}" value="{{ f.from }}:{{ f.to }}:{{ f.airline }}">
+    <span>{{ f.from_name }} → {{ f.to_stop }} · {{ f.airline }}
+      {% if f.total %}<strong>KES {{ '{:,}'.format(f.total) }}</strong> <em>(fare {{ '{:,}'.format(f.fare) }} + our fee {{ '{:,}'.format(f.fee) }})</em>
+      {% else %}<strong>fare on request</strong> <em>(our fee KES {{ '{:,}'.format(f.fee) }})</em>{% endif %}
+    </span>
+  </label>
+  {% endfor %}
+{% else %}
+  <p class="fineprint">Pick a place first and the flights that land there appear here.</p>
+{% endif %}

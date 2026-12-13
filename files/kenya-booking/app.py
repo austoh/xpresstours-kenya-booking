@@ -45,15 +45,23 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 import agreement_docs
 import agreement_pdf
+import air_routes
 import data
+import enquiries
 import leave
+import live_rates
 import meal_plans
 import search_hints
 import trip_price
 import audit
 import countries
 import backup
+import ai_plan
+import extras as extras_book
+import fleet
+import guide
 import bnbs
+import trip_builder
 import booking
 import briefings
 import hotel_portal
@@ -81,6 +89,7 @@ import staff_records
 import supplier_invoice
 import suppliers
 import team
+import room_board
 import ticket_desk
 import tracking
 import transport
@@ -2225,6 +2234,43 @@ def _ticket_note(service, origin, ticket):
     )
 
 
+# A train guest says where they are going, not which airport they start at. The
+# coast words below put them on the Mombasa side of the line; everything else
+# starts in Nairobi.
+COAST_WORDS = (
+    "mombasa", "nyali", "bamburi", "shanzu", "mtwapa", "diani", "ukunda",
+    "msambweni", "malindi", "watamu", "kilifi", "lamu", "shela", "manda",
+    "voi", "taita",
+)
+
+
+def sgr_origin(place):
+    """The side of the line a guest is leaving from, read from where they go."""
+    text = (place or "").lower()
+    if any(word in text for word in COAST_WORDS):
+        return "mombasa"
+    return "nairobi-cbd"
+
+
+def sgr_bill(ticket, origin, adults):
+    """The train bill: our all-in price per seat in each cabin, and for the party."""
+    try:
+        party = max(int(adults or 1), 1)
+    except (TypeError, ValueError):
+        party = 1
+    train = ticket_desk.sgr_for(origin)
+    rows = [{**row, "party_total": row["total"] * party} for row in train["rows"]]
+    chosen = next((row for row in rows if row["name"] == ticket), None)
+    return {
+        "direction": train["direction"],
+        "adults": party,
+        "rows": rows,
+        "chosen": chosen,
+        "total": chosen["party_total"] if chosen else None,
+        "checked": train["checked"],
+    }
+
+
 def ticket_panel(values):
     """What the booking form's flight/train panel should show for these values.
 
@@ -2234,13 +2280,19 @@ def ticket_panel(values):
     service = values.get("service") or "package"
     origin = values.get("origin") or ""
     panel = {"service": service, "origin": origin, "flights": None, "train": None,
-             "updated": ticket_desk.UPDATED, "live": None, "live_error": "",
-             "live_ready": flight_feed.configured(), "destinations": [],
+             "bill": None, "updated": ticket_desk.UPDATED, "live": None,
+             "live_error": "", "live_ready": flight_feed.configured(),
+             "destinations": [],
              "destination": (values.get("destination") or "").upper()}
-    if service not in ("flight", "sgr") or not origin:
-        return panel
     if service == "sgr":
+        # The train asks where the guest is going, so the direction, the cabins
+        # and the bill all come from that one answer.
+        origin = origin or sgr_origin(values.get("place"))
+        panel["origin"] = origin
         panel["train"] = ticket_desk.sgr_for(origin)
+        panel["bill"] = sgr_bill(values.get("ticket"), origin, values.get("adults"))
+        return panel
+    if service != "flight" or not origin:
         return panel
 
     view = ticket_desk.flights_for(origin)
@@ -2339,7 +2391,14 @@ def validate(data):
     # A flight or train request starts with where the guest is: that decides the
     # airport, and it is the one question they cannot answer from our pages.
     origin = (data.get("origin") or "").strip()
-    if service in ("flight", "sgr"):
+    going_to = " ".join(str(data.get("place") or "").split())[:120]
+    if service == "sgr":
+        # Where the guest is going decides which way the train runs, so the
+        # starting town is not a question on a train request.
+        origin = sgr_origin(going_to)
+        if not going_to:
+            errors["place"] = "Tell us where you're going, so we price the right train."
+    elif service == "flight":
         if origin not in ticket_desk.PLACE_BY_SLUG:
             errors["origin"] = (
                 "Tell us where you're travelling from so we can name the nearest airport."
@@ -2418,7 +2477,10 @@ def validate(data):
         )
 
     pickup_point = data.get("pickup_point", "").strip()
-    if pickup_point not in PICKUP_POINTS:
+    if service == "sgr":
+        # A train seat needs no pickup: the guest is at the terminus.
+        pickup_point = ""
+    elif pickup_point not in PICKUP_POINTS:
         errors["pickup_point"] = "Choose where we should collect you — 'not sure yet' is fine."
         pickup_point = ""
 
@@ -3506,6 +3568,464 @@ def book():
         ),
         ticket=ticket_panel(values),
     )
+
+
+@app.route("/plan", methods=["GET", "POST"])
+def plan_trip():
+    """The trip builder: a budget in, a day by day plan with the deposit on it.
+
+    The guest says where, when, how many and what they can spend. Every trip we
+    sell is priced for those dates by the same engine the booking form uses, so
+    the plan can only offer trips we hold a real rate for.
+    """
+    given = request.form if request.method == "POST" else request.args
+    values = {
+        "place": (given.get("place") or "").strip(),
+        "travel_date": (given.get("travel_date") or "").strip(),
+        "adults": (given.get("adults") or "2").strip(),
+        "budget": (given.get("budget") or "").strip(),
+    }
+    errors = {}
+    result = None
+    asked = any(given.get(name) for name in ("budget", "travel_date", "place"))
+
+    day = None
+    if values["travel_date"]:
+        try:
+            day = datetime.strptime(values["travel_date"], "%Y-%m-%d").date()
+            if day < date.today():
+                errors["travel_date"] = "Please choose a date in the future."
+        except ValueError:
+            errors["travel_date"] = "Please use a valid date."
+    elif asked:
+        errors["travel_date"] = "Tell us the day you want to travel."
+
+    try:
+        adults = int(values["adults"] or 2)
+    except ValueError:
+        adults = 2
+    if not 1 <= adults <= 40:
+        errors["adults"] = "Between 1 and 40 travellers, please."
+
+    budget = 0.0
+    if values["budget"]:
+        cleaned = values["budget"].replace(",", "").replace(" ", "")
+        try:
+            budget = float(cleaned)
+            if budget <= 0:
+                raise ValueError
+        except ValueError:
+            errors["budget"] = "Give the budget as a number, like 150000."
+    elif asked:
+        errors["budget"] = "Tell us what you can spend, so we can fit the trip to it."
+
+    if asked and not errors:
+        result = trip_builder.plan(
+            packages=PACKAGES,
+            price=lambda package, check_in, party, children: engine_quote_for(
+                package, check_in.isoformat(), party, children, "resident"
+            ),
+            day=day,
+            adults=adults,
+            budget=budget,
+            place=values["place"],
+            deposit_rate=DEPOSIT_RATE,
+        )
+        # The plan is complete before this line: the model only puts it into
+        # words, and an empty answer leaves our own wording in place.
+        if result and result.get("chosen"):
+            try:
+                result["story"] = ai_plan.write_plan(result)
+            except Exception:  # noqa: BLE001 - a plan without prose still sells
+                app.logger.exception("The model could not write this plan")
+                result["story"] = ""
+
+    return render_template(
+        "plan.html",
+        values=values,
+        errors=errors,
+        result=result,
+        destinations=[(p["name"], p["slug"]) for p in PACKAGES],
+        deposit_share=int(round(DEPOSIT_RATE * 100)),
+    )
+
+
+@app.route("/build", methods=["GET", "POST"])
+def build_trip():
+    """The step-by-step planner: a few questions, then a checked bill.
+
+    No model is called and nothing is guessed. Every figure comes from a rule in
+    ``guide.py`` or from what the site already holds: the trip and the price our
+    engine puts on it for the guest's dates, the train class and our seat fee,
+    and the distance from Nairobi to the place they chose. A part the site cannot
+    price is left off the bill and said so in plain words.
+    """
+    given = request.form if request.method == "POST" else request.args
+    values = {
+        "adults": (given.get("adults") or "2").strip(),
+        "children": (given.get("children") or "0").strip(),
+        "destination": (given.get("destination") or "").strip(),
+        "room": (given.get("room") or "double").strip(),
+        "board": (given.get("board") or "bed-breakfast").strip(),
+        "vehicle": (given.get("vehicle") or "land-cruiser-70").strip(),
+        "stay": (given.get("stay") or "").strip(),
+        "residency": (
+            "international" if (given.get("residency") or "").strip() == "international" else "resident"
+        ),
+        "how": (given.get("how") or "").strip(),
+        "cabin": (given.get("cabin") or "").strip(),
+        "flight": (given.get("flight") or "").strip(),
+        "intl": (given.get("intl") or "").strip(),
+        "travel_date": (given.get("travel_date") or "").strip(),
+    }
+    values["extra_list"] = [slug.strip() for slug in given.getlist("extras") if slug.strip()]
+    errors = {}
+    result = None
+
+    def whole(name, low, high, fallback):
+        try:
+            number = int(values[name] or fallback)
+        except ValueError:
+            return fallback
+        return number if low <= number <= high else fallback
+
+    adults = whole("adults", 1, 40, 2)
+    children = whole("children", 0, 20, 0)
+    party = adults + children
+
+    day = quote_service.parse_date(values["travel_date"])
+    if values["travel_date"] and day is None:
+        errors["travel_date"] = "Please use a valid date."
+    if day and day < date.today():
+        errors["travel_date"] = "Please choose a date in the future."
+    if day is None and not errors and request.method == "POST":
+        errors["travel_date"] = "Tell us the day you want to travel."
+    if day is None:
+        # The page promises that an empty date is priced for the coming week.
+        day = date.today() + timedelta(days=7)
+
+    # The places in this area that sell the room the guest asked for, cheapest
+    # first. Read before the pricing block so the step and the bill agree.
+    stay_options = []
+    if values["destination"]:
+        try:
+            store = site_db.connect()
+            stay_options = room_board.stay_options(
+                store, values["destination"], values["room"], values["board"]
+            )
+        except Exception:  # noqa: BLE001 - no list beats an error page
+            app.logger.exception("The stay list could not be read")
+            stay_options = []
+
+    package = PACKAGE_BY_SLUG.get(values["destination"])
+    if values["destination"] and package is None:
+        errors["destination"] = "Pick one of the trips we sell."
+
+    asked = request.method == "POST" or any(
+        given.get(name) for name in ("destination", "how", "travel_date")
+    )
+
+    if asked and not errors and package:
+        nights = int(package.get("nights") or 0)
+        days = nights + 1 if nights else 1
+        bill = []
+        notes = []
+
+        # 1. The trip itself, priced by the same engine the booking form uses.
+        # A visitor's trip is set in dollars by the engine, so it is changed to
+        # shillings at the rate the site holds, and the bill names that rate.
+        engine = engine_quote_for(
+            package, day.isoformat(), adults, children, values["residency"]
+        )
+        fx, fx_day = (1.0, "")
+        if engine and not engine.get("error") and engine.get("currency") == "USD":
+            fx, fx_day = air_routes.fx_rate()
+        trip_total = 0.0
+        if engine and not engine.get("error"):
+            trip_total = float(engine["totals"]["total"]) * fx
+            bill.append({
+                "label": package["name"],
+                "detail": (
+                    f"{package['duration']} · {party} travelling · "
+                    f"{values['room']} room, {room_board.BOARD_LABELS.get(values['board'], values['board']).lower()}"
+                ),
+                "amount": trip_total,
+            })
+            notes.append(
+                f"Priced by our rate book for {day.strftime('%d %B %Y')} "
+                f"(reference {engine['reference']})."
+            )
+            if fx != 1.0:
+                notes.append(
+                    f"Visitor prices are set in dollars. They are changed to shillings "
+                    f"at KES {fx:,.2f} to the dollar, the rate the site holds for {fx_day}."
+                )
+        else:
+            trip_total = float(package.get("kes") or 0) * party
+            bill.append({
+                "label": package["name"],
+                "detail": f"{package['duration']} · {party} travelling · room: {values['room']}",
+                "amount": trip_total,
+            })
+            detail = ((engine or {}).get("error") or {}).get("detail") or "no rate held for those dates"
+            notes.append(
+                f"Our engine had no rate for {day.strftime('%d %B %Y')} ({detail}). "
+                "The figure on this line is the published price, which the desk will confirm."
+            )
+
+        # 1b. The room the guest picked from the list. The room inside the trip
+        # price comes out, the chosen room goes on at its own rate, and our
+        # booking service is already in that rate.
+        stay = next(
+            (row for row in stay_options if row["property"] == values["stay"]), None
+        )
+        if stay:
+            nights = max(int(package.get("nights") or 1), 1)
+            rooms = max(1, (party + 1) // 2)
+            room_cost = float(round(stay["guest_kes"] * nights * rooms))
+            included = room_board.stays_in_price((engine or {}).get("lines")) * fx
+            if included:
+                for line in bill:
+                    if line["label"] == package["name"]:
+                        line["amount"] = max(0.0, line["amount"] - included)
+                        line["detail"] += f" · the room it includes is taken out ({included:,.0f})"
+                notes.append(
+                    "The room inside the trip price is taken out, and the room you "
+                    "picked is added at its own rate with our booking service in it."
+                )
+            else:
+                notes.append(
+                    "The trip price is a from-price that already allows for a room. "
+                    "The desk takes that room out before you pay; this line is the room you picked."
+                )
+            bill.append({
+                "label": f"Room at {stay['property']}",
+                "detail": (
+                    f"{nights} night{'s' if nights > 1 else ''} × {rooms} room"
+                    f"{'s' if rooms > 1 else ''} · {stay['room']} · "
+                    f"KES {stay['guest_kes']:,.0f} a room a night, our booking service included"
+                ),
+                "amount": room_cost,
+            })
+
+        # 2. Getting there. The train goes to the coast only.
+        coast = values["destination"] in ("mombasa", "diani-mombasa", "lamu")
+        if values["how"] == "sgr":
+            cabins = {row["name"]: row for row in ticket_desk.SGR_CLASSES}
+            cabin = cabins.get(values["cabin"])
+            if not coast:
+                notes.append(
+                    "The SGR train runs between Nairobi and Mombasa. "
+                    f"For {package['name']} the desk will book a road or air transfer instead."
+                )
+            elif not cabin:
+                notes.append("Choose a cabin and we will add the train to the bill.")
+            else:
+                fee = ticket_desk.SGR_FEES[cabin["name"]]
+                seat = cabin["face"] + fee
+                amount = seat * party
+                bill.append({
+                    "label": f"SGR {cabin['name']} · Nairobi → Mombasa",
+                    "detail": f"{party} seats · KES {seat:,} each (face fare KES {cabin['face']:,} + our seat fee KES {fee:,})",
+                    "amount": amount,
+                })
+
+        # 2b. A seat on a plane, domestic or international, priced the same way
+        # the train is: the carrier's fare plus our named fee, per seat.
+        if values["how"] in ("flight", "international"):
+            code = values["flight"] if values["how"] == "flight" else values["intl"]
+            seat = ticket_desk.route_ticket(code) if code else None
+            if seat is None:
+                notes.append(
+                    "Choose a flight and we will add the seat to the bill, with our fee named on the line."
+                )
+            elif seat["total"] is None:
+                bill.append({
+                    "label": f"Flight · {seat['from_name']} → {seat['to_name']} · {seat['airline']}",
+                    "detail": (
+                        f"{party} seats · fare confirmed when we ticket · "
+                        f"our fee KES {seat['fee']:,} a seat"
+                    ),
+                    "amount": float(seat["fee"] * party),
+                })
+                notes.append(
+                    f"{seat['airline']} publishes a timetable but no fare for this route. "
+                    "The desk confirms the fare before any money is taken; only our fee is on the bill."
+                )
+            else:
+                bill.append({
+                    "label": f"Flight · {seat['from_name']} → {seat['to_name']} · {seat['airline']}",
+                    "detail": (
+                        f"{party} seats · KES {seat['total']:,} each "
+                        f"(fare KES {seat['fare']:,} + our fee KES {seat['fee']:,})"
+                    ),
+                    "amount": float(seat["total"] * party),
+                })
+                if guide.trip_has_road((engine or {}).get("lines")):
+                    notes.append(
+                        "The trip price also pays for the 4x4 and the driver on the ground "
+                        "(the game drives), so flying is added on top of that, not instead of it."
+                    )
+                if seat.get("usd"):
+                    notes.append(
+                        f"The carrier publishes this fare in dollars (USD {seat['usd']:,.0f}); "
+                        f"it is converted at KES {seat['rate']:,.2f} to the dollar, the rate the site holds for {seat['checked']}."
+                    )
+
+        # 3. A driven trip, when the price above does not already pay for the car.
+        spot = None
+        try:
+            store = site_db.connect()
+            spot = store.execute(
+                "SELECT name, latitude, longitude FROM destination WHERE slug = ?",
+                (values["destination"],),
+            ).fetchone()
+        except Exception:  # noqa: BLE001 - no map data is not a reason to stop
+            spot = None
+
+        road = guide.road_bill(spot, days, values["vehicle"])
+        if values["how"] == "road" and road and road["km_one_way"] < 40:
+            notes.append(
+                "This trip is inside Nairobi, so there is no road journey to add: "
+                "the pickup and the game drive are already in the price."
+            )
+        elif values["how"] == "road" and road and not guide.trip_has_road((engine or {}).get("lines")):
+            bill.append({
+                "label": f"Fuel · {road['km_journey']:,} km round trip",
+                "detail": (
+                    f"{road['vehicle']['name']} · {road['litres']} litres of "
+                    f"{road['rates']['fuel']} at KES {road['rates']['fuel_per_litre']:,.2f} a litre "
+                    f"({road['rates']['litres_per_100km']:g} L per 100 km)"
+                ),
+                "amount": road["fuel"],
+            })
+            if road["driver"] is not None:
+                bill.append({
+                    "label": f"Driver · {road['days']} day{'s' if road['days'] > 1 else ''}",
+                    "detail": f"KES {road['driver_rate']:,.0f} a day",
+                    "amount": road["driver"],
+                })
+            else:
+                notes.append(
+                    "A driver is not on this bill yet: we have no day rate of our own for one. "
+                    "Tell us if you want one and the desk quotes it with the car."
+                )
+            bill.append({
+                "label": f"Car hire · {road['days']} day{'s' if road['days'] > 1 else ''}",
+                "detail": f"{road['vehicle']['name']} · KES {road['rates']['hire_per_day']:,.0f} a day",
+                "amount": road["hire"],
+            })
+        elif values["how"] == "road":
+            notes.append(
+                "The price on this trip already pays for the vehicle, the driver and the fuel, "
+                "so a road figure is not added a second time."
+            )
+
+        # 4. Optional extras, priced from our own rate book. An extra the camp
+        # prices itself is named and left off the total, not guessed at.
+        wanted_extras = extras_book.chosen(values["extra_list"], values["destination"])
+        priced_extras, to_confirm = [], []
+        for extra in wanted_extras:
+            amount = extras_book.price(extra, adults, children, values["residency"])
+            if amount is None:
+                to_confirm.append(extra)
+                continue
+            priced_extras.append(extra)
+            bill.append({
+                "label": extra["name"],
+                "detail": extras_book.label(extra, adults, children, values["residency"]),
+                "amount": amount,
+            })
+
+        # Whole shillings, so the three figures at the foot of the bill add up.
+        for line in bill:
+            line["amount"] = float(round(line["amount"]))
+        total = float(sum(line["amount"] for line in bill))
+        deposit = float(round(total * DEPOSIT_RATE))
+        result = {
+            "package": package,
+            "day": day,
+            "party": party,
+            "bill": bill,
+            "total": total,
+            "deposit": deposit,
+            "balance": total - deposit,
+            "notes": notes,
+            "days": days,
+            "itinerary": package.get("highlights") or [],
+            "room": values["room"],
+            "board": room_board.BOARD_LABELS.get(values["board"], values["board"]).lower(),
+            "how": values["how"],
+            "extras": priced_extras,
+            "to_confirm": to_confirm,
+            "stay": stay["property"] if stay else "",
+            "residency": values["residency"],
+        }
+
+    return render_template(
+        "build.html",
+        values=values,
+        errors=errors,
+        result=result,
+        destinations=[(p["name"], p["slug"]) for p in PACKAGES],
+        cabins=[(row["name"], row["face"] + ticket_desk.SGR_FEES[row["name"]]) for row in ticket_desk.SGR_CLASSES],
+        flights=(ticket_desk.flights_to(values["destination"]) if values["destination"] else []),
+        intl=ticket_desk.international_rows(),
+        vehicles=[(car["slug"], car["name"], car["use"]) for car in fleet.VEHICLES],
+        stay_options=stay_options,
+        stay_checked=values["stay"],
+        residency=values["residency"],
+        extras_offered=[
+            dict(
+                extra,
+                adult=extras_book.figures(extra, values["residency"])["adult"],
+                child=extras_book.figures(extra, values["residency"])["child"],
+            )
+            for extra in extras_book.for_place(values["destination"])
+        ],
+        extras_checked=values["extra_list"],
+        rooms=[(slug, label) for slug, label, _w in room_board.ROOM_TYPES],
+        boards=[(slug, label) for slug, label, _w in room_board.BOARDS],
+        deposit_share=int(round(DEPOSIT_RATE * 100)),
+    )
+
+
+@app.route("/build/stays")
+def build_stays():
+    """The places to sleep in one area, as HTML, for the builder's stay step.
+
+    Same read as the page's own render, so the list the guest picks from is the
+    list the bill is built from.
+    """
+    slug = (request.args.get("destination") or "").strip()
+    room = (request.args.get("room") or "").strip()
+    board = (request.args.get("board") or "").strip()
+    rows = []
+    if slug:
+        try:
+            rows = room_board.stay_options(site_db.connect(), slug, room, board)
+        except Exception:  # noqa: BLE001 - an empty list beats an error page
+            app.logger.exception("The stay list could not be read")
+    html = app.jinja_env.get_template("_stay_rows.html").render(
+        stay_options=rows, stay_checked=""
+    )
+    return {"html": html}
+
+
+@app.route("/build/flights")
+def build_flights():
+    """The flights into one place, as HTML, for the builder's flight step.
+
+    Same reads as the page's own render, so choosing a place can never show a
+    different list from the one the bill is built from.
+    """
+    slug = (request.args.get("destination") or "").strip()
+    rows = ticket_desk.flights_to(slug) if slug else []
+    render = app.jinja_env.get_template("_flight_rows.html").render
+    return {
+        "domestic": render(rows=rows, field="flight"),
+        "international": render(rows=ticket_desk.international_rows(), field="intl"),
+    }
 
 
 @app.route("/book/estimate")
@@ -7351,6 +7871,222 @@ def admin_suppliers():
         error=error,
         saved=(request.args.get("saved") or "").strip(),
         key=key,
+    )
+
+
+@app.route("/admin/rooms/quick", methods=["GET", "POST"])
+def admin_rooms_quick():
+    """Type a hotel's room rate in on one line, so it joins the cheapest lists.
+
+    A hotel appears here until somebody writes one room rate against it. The
+    figure typed is the property's own, before our commission, exactly as the
+    room form on the contacts page records it.
+    """
+    denied = require_permission("bookings.update")
+    if denied is not None:
+        return denied
+    key = (request.args.get("key") or request.form.get("key") or "").strip()
+    saved = ""
+    error = ""
+    if request.method == "POST":
+        try:
+            db = get_db()
+            suppliers.save_room(db, request.form.get("supplier_id"), request.form)
+            db.commit()
+            saved = (request.form.get("name") or "That room").strip()
+        except Exception:  # noqa: BLE001 - a bad save must not lose the page
+            try:
+                db.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            app.logger.exception("A quick room rate could not be saved")
+            error = "That room could not be saved just now. Try again in a moment."
+        else:
+            return redirect(
+                url_for("admin_rooms_quick", key=key, saved=saved or None), code=303
+            )
+
+    rows = []
+    total = 0
+    try:
+        db = get_db()
+        rows = db.execute(
+            "SELECT s.id, s.name, s.kind, s.area, s.bnb_place, s.website, s.photo_url "
+            "FROM supplier s WHERE s.area NOT IN ('flights', 'bed-and-breakfast') "
+            "AND NOT s.bnb_listed AND COALESCE(s.rate_amount, 0) = 0 "
+            "AND NOT EXISTS (SELECT 1 FROM supplier_room r WHERE r.supplier_id = s.id) "
+            "ORDER BY s.area, s.name"
+        ).fetchall()
+        # The desk works the places we sell most first: the Mara, then the coast.
+        rows = sorted(
+            rows, key=lambda r: (room_board.CALL_ORDER.get(r["area"], 9), r["name"])
+        )
+        total = len(rows)
+        if not request.args.get("all"):
+            rows = rows[:20]
+        db.commit()
+    except site_db.StoreUnavailable:
+        app.logger.warning("The quick room list is unavailable")
+
+    return render_template(
+        "admin_rooms_quick.html",
+        rows=rows,
+        total=total,
+        shown=len(rows),
+        key=key,
+        saved=(request.args.get("saved") or saved).strip(),
+        error=error,
+        area_labels=suppliers.AREA_LABELS,
+        room_currencies=suppliers.ROOM_CURRENCIES,
+    )
+
+
+@app.route("/admin/rooms")
+def admin_rooms():
+    """Room rates by kind of room and board basis, cheapest first.
+
+    The guest says what room they want; this page answers who sells it, on which
+    board, at what price, with the three cheapest marked as the ones to quote.
+    A property with no figure is on the call list at the foot of the page.
+    """
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = (request.args.get("key") or "").strip()
+    wanted = (request.args.get("type") or "").strip()
+    basis = (request.args.get("board") or "").strip()
+    groups = []
+    missing = []
+    try:
+        db = get_db()
+        groups = room_board.board(db)
+        missing = room_board.unconfirmed(db)
+        db.commit()
+    except site_db.StoreUnavailable:
+        app.logger.warning("Room rates unavailable")
+    if wanted:
+        groups = [group for group in groups if group["type"] == wanted]
+    if basis:
+        groups = [group for group in groups if group["board"] == basis]
+    return render_template(
+        "admin_rooms.html",
+        groups=groups,
+        missing=missing,
+        key=key,
+        wanted=wanted,
+        basis=basis,
+        room_types=[(slug, label) for slug, label, _w in room_board.ROOM_TYPES],
+        boards=[(slug, label) for slug, label, _w in room_board.BOARDS],
+    )
+
+
+@app.route("/admin/live-rates", methods=["GET", "POST"])
+def admin_live_rates():
+    """What each property's own website shows today, beside the rate we hold.
+
+    A press reads a few pages at a time, because each read waits on somebody
+    else's server. The check never writes to the rate book: it records what the
+    page said, with the address and the minute, so a person can decide.
+    """
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    batch = 6
+    checked = 0
+    if request.method == "POST":
+        try:
+            db = get_db()
+            if request.form.get("check") == "all":
+                waiting = db.execute(
+                    "SELECT s.id, s.name, s.website FROM supplier s"
+                    " LEFT JOIN live_rate l ON l.supplier_id = s.id"
+                    " WHERE s.website IS NOT NULL AND s.website <> ''"
+                    " ORDER BY l.checked_at NULLS FIRST, s.name LIMIT ?",
+                    (batch,),
+                ).fetchall()
+                for row in waiting:
+                    live_rates.check_supplier(db, row)
+                    checked += 1
+            elif request.form.get("supplier_id"):
+                row = db.execute(
+                    "SELECT id, name, website FROM supplier WHERE id = ?",
+                    (request.form.get("supplier_id"),),
+                ).fetchone()
+                if row:
+                    live_rates.check_supplier(db, row)
+                    checked = 1
+            db.commit()
+        except site_db.StoreUnavailable:
+            app.logger.warning("Live hotel check unavailable")
+    rows = []
+    try:
+        db = get_db()
+        rows = live_rates.rows(db)
+        db.commit()
+    except site_db.StoreUnavailable:
+        app.logger.warning("Live hotel check list unavailable")
+    return render_template(
+        "admin_live_rates.html", rows=rows, key=key, batch=batch, checked=checked
+    )
+
+
+@app.route("/admin/enquiries", methods=["GET", "POST"])
+def admin_enquiries():
+    """The written price enquiries, and what has happened to each one.
+
+    Every property whose page showed no price gets a letter. This page says
+    whether that letter is not sent yet, sent, chased, or answered, so the desk
+    can see what is still open without reading through a folder of files.
+    """
+    denied = require_permission("bookings.view")
+    if denied is not None:
+        return denied
+    key = request.values.get("key", "")
+    wanted = (request.values.get("status") or "").strip()
+    notice = ""
+    error = ""
+
+    if request.method == "POST":
+        if not can("bookings.update"):
+            error = "You can read this list but not change it."
+        else:
+            try:
+                db = get_db()
+                if enquiries.mark(
+                    db,
+                    request.form.get("supplier_id", ""),
+                    request.form.get("status", ""),
+                    request.form.get("note"),
+                ):
+                    status = request.form.get("status", "")
+                    notice = f"Marked {enquiries.LABELS.get(status, status).lower()}."
+                else:
+                    error = "That property is not on the list."
+                db.commit()
+            except site_db.StoreUnavailable:
+                error = "The enquiry list could not be saved just now."
+
+    rows: list[dict] = []
+    totals = {status: 0 for status in enquiries.STATUSES}
+    totals["all"] = 0
+    try:
+        db = get_db()
+        rows = enquiries.rows(db, wanted)
+        totals = enquiries.counts(db)
+        db.commit()
+    except site_db.StoreUnavailable:
+        app.logger.warning("Price enquiry list unavailable")
+
+    return render_template(
+        "admin_enquiries.html",
+        rows=rows,
+        totals=totals,
+        key=key,
+        wanted=wanted,
+        statuses=[(status, enquiries.LABELS[status]) for status in enquiries.STATUSES],
+        notice=notice,
+        error=error,
     )
 
 

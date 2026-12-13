@@ -252,6 +252,7 @@ The installer registers these jobs (all in `deploy/calito.cron`, installed for t
 | every 10 min | retires expired quotes |
 | 07:05 daily | price check against yesterday, emailed report |
 | Monday 06:00 | hotel statements and what is owed to each hotel |
+| 03:40 daily | reads each property's own page and records the room price it shows |
 | 10:20 daily | pulls the Central Bank's USD→KES rate |
 | every 2 min | pulls pushed code and restarts (Option A only) |
 

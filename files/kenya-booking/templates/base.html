@@ -17,7 +17,10 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v={{ style_version }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+  {# A page can preload the one picture that shows first, so the browser starts
+     on it before it has parsed the stylesheet. #}
+  {% block head %}{% endblock %}
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
@@ -37,7 +40,7 @@
         <a href="{{ url_for('tickets') }}">Flights &amp; SGR</a>
         <a href="{{ url_for('home') }}#how">How it works</a>
       </nav>
-      <a class="btn btn-small nav-cta" href="{{ url_for('book') }}">Plan my trip</a>
+      <a class="btn btn-small nav-cta" href="{{ url_for('plan_trip') }}">Plan my trip</a>
       <button class="nav-toggle" type="button" aria-expanded="false" aria-controls="site-nav" aria-label="Open menu">
         <span></span><span></span><span></span>
       </button>

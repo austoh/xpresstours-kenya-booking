@@ -324,26 +324,32 @@ LISTINGS = [
 # file is enough to put the pictures on the guest cards. A picture the office
 # saves on the contact always wins; these only fill a card that has none.
 PHOTOS = {
-    "AFRALTI Guest House": "https://www.afralti.org/wp-content/uploads/2019/10/executive-bed-1024x685.jpg",
-    "Adventist LMS Guest House": "https://lmsguesthouse.com/wp-content/uploads/2026/05/Superior-Room-Bed-1.jpeg",
-    "CHAK Guest House": "https://www.chakguesthouse.org/assets/images/home/1744356395-homepageslider_gardens.jpg",
-    "Karen Gables": "https://karengables.com/wp-content/uploads/2019/02/7-Gables43-pool-lounge-Copy.jpg",
-    "Manzili House": "https://manzilicollection.com/wp-content/uploads/2022/02/Aman-House-31-1024x683.jpg",
-    "Amkia Villas Diani": "https://amkiadiani.com/wp-content/uploads/2024/12/Amkia-Villas-Diani_1-2-scaled.webp",
-    "Damaris Boutique Estate": "https://damarisestate.com/wp-content/uploads/2026/10/garden-apartment-master-bedroom-800.webp",
-    "Mei Place Apartments": "https://meiplaceapartments.com/wp-content/uploads/2024/08/D_04130-1-min-1024x634.jpg",
-    "Subira House": "https://images.squarespace-cdn.com/content/v1/62386332f420ae23767aee25/f6e24b69-bed5-4116-9004-3b23a827a0c3/IMG_6268.jpeg",
-    "The Kasbah Lamu": "https://www.kasbah-lamu.com/files/kasbah-files/preview-suites/preview-junior2.jpg",
-    "Maji Moto Maasai Cultural Camp": "https://static.wixstatic.com/media/881762_3f02b05750a74aa388a626ea0d8cf879~mv2.png",
-    "Kilima Gardens": "https://kilimagardens.com/__l5e/assets-v1/be8d4721-0006-4d23-8fc2-82c8e2269f67/stay-hero-b8fa7e.jpg",
-    "Ukiyo House": "https://ukiyohouse.com/images/treehouse-bedroom.jpg",
-    "Uncle Bob's": "https://www.unclebobsny.com/images/rooms/verandah-1.jpg",
-    "Bunduz Camp, Champagne Ridge": "https://digilab.co.ke/bunduz_backend/wp-content/uploads/2024/12/glamping1.jpg",
-    "Roma Courts Serviced Apartments": "https://romacourts.com/wp-content/uploads/rc-optimized/2026/03/roma-courts-airbnb-alternative-kilimani-nairobi-1-bedroom-apartment-sitting-area-to-kitchen-view-800.webp",
-    "Yaya Hotel & Apartments": "https://yaya-apartments.com/wp-content/uploads/2023/10/3-bedroom-executive-suite-1536x952.jpg",
+    "AFRALTI Guest House": "/static/uploads/bnb/afralti-guest-house.jpg",
+    "Adventist LMS Guest House": "/static/uploads/bnb/adventist-lms-guest-house.jpg",
+    "CHAK Guest House": "/static/uploads/bnb/chak-guest-house.jpg",
+    "Karen Gables": "/static/uploads/bnb/karen-gables.jpg",
+    "Manzili House": "/static/uploads/bnb/manzili-house.jpg",
+    "Amkia Villas Diani": "/static/uploads/bnb/amkia-villas-diani.jpg",
+    "Damaris Boutique Estate": "/static/uploads/bnb/damaris-boutique-estate.jpg",
+    "Mei Place Apartments": "/static/uploads/bnb/mei-place-apartments.jpg",
+    "Subira House": "/static/uploads/bnb/subira-house.jpg",
+    "The Kasbah Lamu": "/static/uploads/bnb/the-kasbah-lamu.jpg",
+    "Maji Moto Maasai Cultural Camp": "/static/uploads/bnb/maji-moto-maasai-cultural-camp.jpg",
+    "Kilima Gardens": "/static/uploads/bnb/kilima-gardens.jpg",
+    "Ukiyo House": "/static/uploads/bnb/ukiyo-house.jpg",
+    "Uncle Bob's": "/static/uploads/bnb/uncle-bob-s.jpg",
+    "Bunduz Camp, Champagne Ridge": "/static/uploads/bnb/bunduz-camp-champagne-ridge.jpg",
+    "Roma Courts Serviced Apartments": "/static/uploads/bnb/roma-courts-serviced-apartments.jpg",
+    "Yaya Hotel & Apartments": "/static/uploads/bnb/yaya-hotel-apartments.jpg",
     "Golf View Serviced & Furnished Apartments": "/static/uploads/bnb/golf-view.webp",
-    "Jambo House": "https://www.jambohouse.com/webseitesonnenaufgang.jpg?m=1486217664",
-    "Elwai Visitor Centre": "https://elwaicentre.co.ke/_assets/media/07a41cbabc2fc99b53efd8b8adeff8d6.jpg",
+    "Jambo House": "/static/uploads/bnb/jambo-house.jpg",
+    "Elwai Visitor Centre": "/static/uploads/bnb/elwai-visitor-centre.jpg",
+    # These three come from another page of the same owner, because the site on
+    # the contact is broken: Tamarind's group site, Mara Empiris on the domain
+    # their own email uses, and Fina Gardens on its other address.
+    "Tamarind Village": "/static/uploads/bnb/tamarind-village.jpg",
+    "Mara Empiris Safari Camp": "/static/uploads/bnb/mara-empiris-safari-camp.jpg",
+    "Fina Gardens Resort": "/static/uploads/bnb/fina-gardens-resort.jpg",
 }
 
 TEXT_COLUMNS = ("bnb_area", "bnb_place", "bnb_blurb", "bnb_rate", "bnb_covers")

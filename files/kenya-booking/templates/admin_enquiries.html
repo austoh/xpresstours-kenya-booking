@@ -1,0 +1,94 @@
+{% extends "base.html" %}
+{% block title %}Price enquiries · Team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Price enquiries, and what is still open</h1>
+      <p class="muted">
+        Every property whose own page showed no room price has a letter. This is
+        the list of those letters. Mark one         <strong>sent</strong> when it goes
+        out, <strong>chased</strong> when you ask again, and
+        <strong>answered</strong> when the rates come back. The boxes are the
+        same three lines that are ruled on the printed letter, so what the
+        property says at the meeting goes here instead of on paper. Nothing
+        here changes a price on the site.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_live_rates', key=key) }}">← Live hotel check</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rooms', key=key) }}">Room rates</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Contacts</a>
+      </p>
+    </div>
+
+    {% if notice %}<p class="note">{{ notice }}</p>{% endif %}
+    {% if error %}<p class="error">{{ error }}</p>{% endif %}
+
+    <p>
+      <a class="pill{% if not wanted %} good{% endif %}" href="{{ url_for('admin_enquiries', key=key) }}">All {{ totals.all }}</a>
+      {% for status, label in statuses %}
+      <a class="pill{% if wanted == status %} good{% endif %}" href="{{ url_for('admin_enquiries', key=key, status=status) }}">{{ label }} {{ totals[status] }}</a>
+      {% endfor %}
+    </p>
+    <p class="fineprint">
+      {{ totals.open }} not sent yet · {{ totals.sent }} waiting for an answer ·
+      {{ totals.chased }} chased · {{ totals.answered }} answered.
+      Show the letter in the folder for this property before you send it.
+    </p>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Property</th>
+            <th>Send to</th>
+            <th>Where it is</th>
+            <th>Visit note</th>
+            <th>State</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>
+              <strong>{{ row.name }}</strong><br>
+              <span class="fineprint">{{ (row.kind or '')|replace(' · ', ' · ') }}</span>
+            </td>
+            <td class="fineprint">
+              {{ row.email or 'no email — call ' ~ row.phone }}
+            </td>
+            <td class="fineprint">
+              {{ row.areas }}
+              {% if row.sent_at %}<br>sent {{ row.sent_at.strftime('%d %b %Y') }}{% endif %}
+              {% if row.chased_at %}<br>chased {{ row.chased_at.strftime('%d %b %Y') }}{% endif %}
+              {% if row.answered_at %}<br>answered {{ row.answered_at.strftime('%d %b %Y') }}{% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('admin_enquiries', key=key, status=wanted) }}" class="enquiry-mark">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="supplier_id" value="{{ row.supplier_id }}">
+                <textarea name="note" rows="3" maxlength="2000" placeholder="What the property said at the meeting">{{ row.note or '' }}</textarea>
+                <select name="status" aria-label="State of the letter for {{ row.name }}">
+                  {% for status, label in statuses %}
+                  <option value="{{ status }}" {% if row.status == status %}selected{% endif %}>{{ label }}</option>
+                  {% endfor %}
+                </select>
+                <button class="btn btn-small" type="submit">Save</button>
+              </form>
+            </td>
+            <td>
+              <span class="pill{% if row.status == 'answered' %} pill-confirmed{% elif row.status == 'open' %} pill-new{% elif row.status == 'chased' %} pill-quoted{% elif row.status == 'sent' %} pill-contacted{% endif %}">{{ row.label }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    {% if not rows %}
+    <p class="muted">Nothing in this state. Every letter is in another list.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -30,6 +30,11 @@
 
 * { box-sizing: border-box; }
 
+/* A box with the hidden attribute must not show. Without this rule a class
+   that sets display (a .field, a button row) overrides the browser's own rule
+   and the box is still on the page. */
+[hidden] { display: none !important; }
+
 html { scroll-behavior: smooth; }
 
 body {
@@ -289,8 +294,24 @@ input:focus, select:focus, textarea:focus {
   outline: 2px solid rgba(192, 86, 42, 0.45);
   outline-offset: 1px;
   border-color: var(--accent);
-  background: #fff;
+  background-color: #fff;
 }
+/* Every dropdown gets the same drawn arrow instead of the browser's own, so a
+   select looks the same in Chrome, Safari and Firefox. Long choice names are
+   cut with an ellipsis rather than running under the arrow. */
+select {
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M5 7.5 10 12.5 15 7.5' fill='none' stroke='%236f7d76' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 15px 15px;
+  padding-right: 2.2rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+select::-ms-expand { display: none; }
 textarea { resize: vertical; min-height: 7rem; }
 /* The package box. A select shows the chosen trip on one line, so a long name
    was cut off ("Maasai Mara National Res…"). The name now sits in a box that
@@ -337,7 +358,7 @@ textarea { resize: vertical; min-height: 7rem; }
   outline: 2px solid rgba(192, 86, 42, 0.45);
   outline-offset: 1px;
   border-color: var(--accent);
-  background: #fff;
+  background-color: #fff;
 }
 fieldset { border: 0; padding: 0; margin: 0 0 1.4rem; }
 legend {
@@ -347,7 +368,22 @@ legend {
 .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
 /* One field left once the room question is hidden on a flight or train. */
 .row-2.one-up { grid-template-columns: 1fr; }
-.row-3 { display: grid; grid-template-columns: 1fr 1fr 1.2fr; gap: 0 1rem; }
+.row-3 { display: grid; grid-template-columns: 0.85fr 0.85fr 1.5fr; gap: 0 1rem; }
+/* The country list holds long names ("United States of America"), so it takes
+   the wider half of its row. */
+.row-country { grid-template-columns: 0.8fr 1.2fr; }
+/* The place list carries long trip names, so it takes the wider half. */
+.row-place { grid-template-columns: 1.25fr 0.75fr; }
+/* The pickup and room lists carry long names ("JKIA — Nairobi airport
+   (arrivals)"), so on a wide screen the place and the room share the first
+   row and the pickup point gets a full row under them. */
+@media (min-width: 641px) {
+  #stay-row { grid-template-columns: 1fr 1.15fr; }
+  #stay-row > .field:nth-child(1) { order: 1; }
+  #stay-row #room-field { order: 2; }
+  #stay-row > .field:nth-child(2) { order: 3; grid-column: 1 / -1; }
+  #stay-row.one-up { grid-template-columns: 1fr; }
+}
 .error { color: #b3261e; font-size: 0.82rem; margin: 0.2rem 0 0; }
 
 .choice-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
@@ -795,6 +831,7 @@ legend {
   input, select, textarea { font-size: 16px; padding: 0.75rem 0.8rem; }
   input:not([type="radio"]):not([type="checkbox"]), select { min-height: 48px; }
   .package-select.is-enhanced .package-select-value { font-size: 16px; min-height: 48px; padding: 0.7rem 2.5rem 0.7rem 0.8rem; }
+  select { font-size: 16px; padding-right: 2.4rem; }
   .field label { font-size: 0.78rem; letter-spacing: 0.08em; }
   .btn { min-height: 46px; display: inline-flex; align-items: center; justify-content: center; }
 }
@@ -1009,6 +1046,10 @@ legend {
   min-width: 190px;
 }
 .status-form select, .status-form input { font-size: 0.8rem; padding: 0.35rem 0.5rem; }
+/* Compact filters keep the shared arrow but take less of its space. */
+.status-form select, .enquiry-mark select, .admin-filters select {
+  padding-right: 1.7rem; background-size: 13px 13px; background-position: right 0.45rem center;
+}
 .status-form .btn { padding: 0.4rem 0.8rem; font-size: 0.78rem; }
 
 /* A WhatsApp lead: the message that opens the chat, and the button that says it
@@ -1058,6 +1099,7 @@ legend {
 .supplier-form input,
 .supplier-form select,
 .supplier-form textarea { font-size: 0.82rem; padding: 0.4rem 0.55rem; min-height: 0; }
+.supplier-form select { padding-right: 1.8rem; background-position: right 0.45rem center; background-size: 13px 13px; }
 .supplier-form textarea { min-height: 3.2rem; }
 /* The guest-page switch reads as one line: the box, then the words. */
 .supplier-form label.check-line {
@@ -1236,6 +1278,55 @@ legend {
 .admin-filters .field.grow { flex: 1 1 240px; }
 .admin-filters .field:not(.grow) { flex: 0 1 170px; }
 .admin-filters .btn { align-self: flex-end; }
+.enquiry-mark {
+  display: flex;
+  gap: 0.3rem;
+  align-items: center;
+  flex-wrap: nowrap;
+  margin: 0;
+}
+.enquiry-mark input,
+.enquiry-mark textarea {
+  padding: 0.35rem 0.45rem;
+  font-size: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  width: 13rem;
+  min-width: 8rem;
+  font-family: inherit;
+  line-height: 1.45;
+}
+.enquiry-mark textarea {
+  resize: vertical;
+  /* Three ruled lines, as they are printed on the letter. */
+  min-height: 4.4rem;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent 1.18rem,
+    rgba(22, 33, 28, 0.12) 1.18rem,
+    rgba(22, 33, 28, 0.12) calc(1.18rem + 1px)
+  );
+  background-attachment: local;
+}
+.enquiry-mark select {
+  padding: 0.35rem 1.55rem 0.35rem 0.3rem;
+  background-position: right 0.4rem center;
+  background-size: 13px 13px;
+  font-size: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  width: 6.4rem;
+}
+.enquiry-mark .btn {
+  padding: 0.35rem 0.6rem;
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+@media (max-width: 640px) {
+  .enquiry-mark { flex-wrap: wrap; }
+}
+
 .filter-summary {
   font-size: 0.84rem;
   color: var(--ink-soft);

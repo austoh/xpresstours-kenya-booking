@@ -1,0 +1,95 @@
+{% extends "base.html" %}
+{% block title %}Live hotel check · Team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Live check of the hotels' own pages</h1>
+      <p class="muted">
+        One press reads a property's own website and puts what its page shows
+        next to the rate we hold. It reads the page itself, so a page drawn by
+        the browser holds no figure a machine can read, and the check says so
+        instead of guessing. Nothing here changes a price: a person reads the
+        line and decides.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rooms', key=key) }}">← Room rates</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Contacts</a>
+        <a class="btn btn-small" href="{{ url_for('admin_enquiries', key=key) }}">Price enquiries →</a>
+      </p>
+
+      <form method="post" action="{{ url_for('admin_live_rates') }}" class="admin-filters">
+        <input type="hidden" name="key" value="{{ key }}">
+        <input type="hidden" name="check" value="all">
+        <button class="btn btn-small" type="submit">Check the next {{ batch }} unread pages</button>
+        <span class="fineprint">A check takes up to ten seconds a property, so it runs a few at a time.</span>
+      </form>
+      <p class="fineprint">
+        The whole list is also read by itself every night at 03:40. The date under
+        each figure is the night it was read. A property already read since
+        midnight is skipped, so the nightly job never knocks twice.
+      </p>
+    </div>
+
+    {% if checked %}
+    <p class="pill">{{ checked }} page{{ '' if checked == 1 else 's' }} read just now</p>
+    {% endif %}
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Property</th>
+            <th>Address we read</th>
+            <th>Their page shows</th>
+            <th>Read</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+          <tr>
+            <td>
+              <strong>{{ row.name }}</strong><br>
+              <span class="fineprint">{{ row.kind }}{% if row.area %} · {{ row.area|replace('-', ' ')|title }}{% endif %}</span>
+            </td>
+            <td class="fineprint">{{ (row.source_url or row.website)|replace('https://', '')|truncate(46) }}</td>
+            <td>
+              {% if row.status == 'ok' %}
+                <strong>{{ row.currency }} {{ '{:,.0f}'.format(row.amount) }}</strong>
+                <span class="fineprint">{{ row.basis }}</span>
+                {% if row.amount and row.rate_amount %}
+                  <br><span class="fineprint">ours: {{ row.rate_currency }} {{ '{:,.0f}'.format(row.rate_amount) }}</span>
+                {% endif %}
+                {% if row.snippet %}<br><span class="fineprint">"{{ row.snippet|truncate(90) }}"</span>{% endif %}
+              {% elif row.status %}
+                <span class="pill">{{ row.status|replace('-', ' ') }}</span>
+                <br><span class="fineprint">{{ row.snippet or '' }}</span>
+              {% else %}
+                <span class="fineprint">Not read yet</span>
+              {% endif %}
+            </td>
+            <td class="fineprint">
+              {% if row.checked_at %}{{ row.checked_at.strftime('%d %b %Y %H:%M') }}{% else %}—{% endif %}
+            </td>
+            <td>
+              <form method="post" action="{{ url_for('admin_live_rates') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="supplier_id" value="{{ row.id }}">
+                <button class="btn btn-small btn-ghost" type="submit">Read again</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="fineprint">
+      "Blocked" means the site refused a server. "No price" means the page held no
+      room figure. "Error" means the site did not answer. In all three cases the
+      rate we hold stands, and the desk asks the property in writing.
+    </p>
+  </div>
+</section>
+{% endblock %}

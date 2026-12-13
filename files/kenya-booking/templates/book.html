@@ -43,7 +43,9 @@
         <legend id="ticket-legend">Where are you travelling from?</legend>
         <p class="fineprint">Tell us the town you're starting in and we'll name the airport or airstrip nearest to you, the airlines that fly from it, and the all-in price you'd pay.</p>
 
-        <div class="field">
+        {# A train guest tells us where they are going, not an airport, so the
+           starting town is only a flight question. #}
+        <div class="field" data-sgr-hide>
           <label for="origin">Starting from</label>
           <select id="origin" name="origin">
             <option value="">Choose your town or area…</option>
@@ -96,7 +98,7 @@
         </div>
 
         <div class="field">
-          <button class="btn btn-ghost btn-small" type="submit" formmethod="get">Show the flights &amp; fares</button>
+          <button class="btn btn-ghost btn-small" type="submit" formmethod="get" id="fare-button">Show the flights &amp; fares</button>
         </div>
 
         {% if ticket.live %}
@@ -197,17 +199,23 @@
           </p>
           <div class="fare-table" role="table">
             <div class="fare-head" role="row">
-              <span>Class</span><span>You pay</span>
+              <span>Cabin &amp; what you pay</span><span>Your bill</span>
             </div>
+            {% set b = ticket.bill %}
             {% for r in t.rows %}
             <label class="fare-row" role="row">
               <input type="radio" name="ticket" value="{{ r.name }}" {% if values.ticket == r.name %}checked{% endif %}>
               <span class="fare-who"><strong>{{ r.name }}</strong><small>{{ r.note }}</small></span>
-              <span class="fare-total" data-label="You pay">{{ r.total|kes }}</span>
+              <span class="fare-total" data-label="Your bill">
+                {{ r.total|kes }}
+                {% if b and b.adults > 1 %}
+                <br><small class="fare-checked">{{ b.adults }} seats · {{ (r.total * b.adults)|kes }}</small>
+                {% endif %}
+              </span>
             </label>
             {% endfor %}
           </div>
-          <p class="fineprint">Per seat, one way, all in. The price includes booking your seat and handling the ID details; tickets open 60 days ahead and sell out first for December and Easter.</p>
+          <p class="fineprint">Per seat, one way, all in: the Kenya Railways fare plus our seat fee. Pick a cabin to see your bill on the right. The price includes booking your seat and handling the ID details; tickets open 60 days ahead and sell out first for December and Easter.</p>
         </div>
         {% endif %}
       </fieldset>
@@ -258,11 +266,12 @@
           <input type="text" id="place" name="place" value="{{ values.place or '' }}" maxlength="120"
                  placeholder="Diani, Maasai Mara, Naivasha…">
           <span class="fineprint">Filled in from the place you picked. Change it if you are going somewhere else.</span>
+          {% if errors.place %}<p class="error">{{ errors.place }}</p>{% endif %}
         </div>
-        <div class="field">
+        <div class="field" data-sgr-hide>
           <label for="pickup_point">Pickup point</label>
           <select id="pickup_point" name="pickup_point">
-            <option value="">Where should we collect you?</option>
+            <option value="">Choose a pickup point</option>
             {% for point in pickup_points %}
             <option value="{{ point }}" {% if values.pickup_point == point %}selected{% endif %}>{{ point }}</option>
             {% endfor %}
@@ -284,7 +293,9 @@
         </div>
       </div>
 
-      <div class="row-2">
+      {# The rest of the form is about a stay. A train ticket needs the name,
+         where the guest is going, the dates and the cabin, and nothing else. #}
+      <div class="row-2" data-sgr-hide>
         <div class="field">
           <label for="promo_code">Promo code <span class="fineprint">(optional)</span></label>
           <input type="text" id="promo_code" name="promo_code" value="{{ values.promo_code }}"
@@ -307,12 +318,12 @@
           <input type="number" id="adults" name="adults" min="1" max="40" value="{{ values.adults }}">
           {% if errors.adults %}<p class="error">{{ errors.adults }}</p>{% endif %}
         </div>
-        <div class="field">
+        <div class="field" data-sgr-hide>
           <label for="children">Children (under 12)</label>
           <input type="number" id="children" name="children" min="0" max="20" value="{{ values.children }}">
           {% if errors.children %}<p class="error">{{ errors.children }}</p>{% endif %}
         </div>
-        <div class="field">
+        <div class="field" data-sgr-hide>
           <label for="residency">Rates for</label>
           <select id="residency" name="residency">
             <option value="resident" {% if values.residency == 'resident' %}selected{% endif %}>Kenya resident (KES)</option>
@@ -335,13 +346,13 @@
             {% if errors.email %}<p class="error">{{ errors.email }}</p>{% endif %}
           </div>
         </div>
-        <div class="row-2">
+        <div class="row-2 row-country">
           <div class="field">
             <label for="phone">Phone / WhatsApp</label>
             <input type="tel" id="phone" name="phone" value="{{ values.phone }}" placeholder="+254 7xx xxx xxx" autocomplete="tel">
             {% if errors.phone %}<p class="error">{{ errors.phone }}</p>{% endif %}
           </div>
-          <div class="field">
+          <div class="field" data-sgr-hide>
             <label for="country">Where are you travelling from?</label>
             <select id="country" name="country">
               <option value="">Choose a country…</option>
@@ -359,7 +370,7 @@
             <span class="fineprint">Pick the country you are flying from. If you are already in Kenya, pick Kenya.</span>
           </div>
         </div>
-        <div class="field">
+        <div class="field" data-sgr-hide>
           <label for="contact_channel">Best way to reach you</label>
           <select id="contact_channel" name="contact_channel">
             {% for slug, label in contact_channels %}
@@ -370,7 +381,7 @@
         </div>
       </fieldset>
 
-      <div class="field">
+      <div class="field" data-sgr-hide>
         <label for="notes">Anything else we should know?</label>
         <textarea id="notes" name="notes" rows="4" placeholder="Honeymoon, dietary needs, mobility, budget, number of nights, anything at all.">{{ values.notes }}</textarea>
       </div>
@@ -399,6 +410,9 @@
     var ticketLegend = document.getElementById('ticket-legend');
     var radios = document.querySelectorAll('input[name="service"]');
     var hints = document.querySelectorAll('[data-service-hint]');
+    // Everything a stay needs and a train seat does not: a ticket is the name,
+    // where the guest is going, the date and the cabin.
+    var trainHides = document.querySelectorAll('[data-sgr-hide]');
     function sync() {
       var service = 'package';
       for (var i = 0; i < radios.length; i++) {
@@ -420,10 +434,17 @@
       if (destField) destField.hidden = service !== 'flight';
       var cabinField = document.getElementById('cabin-field');
       if (cabinField) cabinField.hidden = service !== 'flight';
+      for (var t = 0; t < trainHides.length; t++) {
+        trainHides[t].hidden = service === 'sgr';
+      }
       if (ticketing) {
         ticketLegend.textContent = service === 'sgr'
-          ? 'Where are you taking the train from?'
+          ? 'Choose your cabin and see your bill'
           : 'Where are you flying from?';
+      }
+      var fareButton = document.getElementById('fare-button');
+      if (fareButton) {
+        fareButton.textContent = service === 'sgr' ? 'Show the cabins & bill' : 'Show the flights & fares';
       }
       for (var h = 0; h < hints.length; h++) {
         hints[h].hidden = hints[h].getAttribute('data-service-hint') !== service;
@@ -438,7 +459,7 @@
     var reloading = false;
     var keep = ['service', 'origin', 'destination', 'package_slug', 'adults',
                 'children', 'residency', 'travel_date', 'cabin', 'country',
-                'pickup_point', 'room_type'];
+                'pickup_point', 'room_type', 'place', 'ticket'];
     function reloadWithValues() {
       if (reloading || !form) return;
       reloading = true;
@@ -470,6 +491,13 @@
     if (box) box.classList.add('is-enhanced');
     if (picker && note) {
       var restate = function () {
+        // A train or flight request has its own summary — the train bill, the
+        // fares — so the package wording must not be written over it.
+        var picked = 'package';
+        for (var r = 0; r < radios.length; r++) {
+          if (radios[r].checked) picked = radios[r].value;
+        }
+        if (picked !== 'package') return;
         // Looked up each time: a refreshed summary replaces these nodes.
         var sumName = document.getElementById('sum-name');
         var sumMeta = document.getElementById('sum-meta');

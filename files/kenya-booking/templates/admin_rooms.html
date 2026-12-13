@@ -1,0 +1,113 @@
+{% extends "base.html" %}
+{% block title %}Room rates · Team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Room rates, cheapest first</h1>
+      <p class="muted">
+        What each hotel and B&amp;B charges for the room a guest asks for, and on
+        which board. Prices are in shillings so they can be compared: a dollar or
+        euro rate is converted at the rate the site holds for the day. The three
+        cheapest in each list are marked <strong>Quote this</strong>. A property
+        with no figure sits at the bottom: it needs a call before anyone quotes it.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">← Contacts</a>
+        <a class="btn btn-small" href="{{ url_for('admin_rooms_quick', key=key) }}">Type in room rates →</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rates', key=key) }}">Transport rates</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_live_rates', key=key) }}">Live hotel check →</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_enquiries', key=key) }}">Price enquiries →</a>
+      </p>
+
+      <form class="admin-filters" method="get" action="{{ url_for('admin_rooms') }}">
+        <input type="hidden" name="key" value="{{ key }}">
+        <div class="field">
+          <label for="type">Kind of room</label>
+          <select id="type" name="type">
+            <option value="">Any room</option>
+            {% for slug, label in room_types %}
+            <option value="{{ slug }}" {% if wanted == slug %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <div class="field">
+          <label for="board">Board</label>
+          <select id="board" name="board">
+            <option value="">Any board</option>
+            {% for slug, label in boards %}
+            <option value="{{ slug }}" {% if basis == slug %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button class="btn btn-small" type="submit">Show rates</button>
+      </form>
+    </div>
+
+    {% for group in groups %}
+    <h2 class="h3">{{ group.type_label }} · {{ group.board_label }}
+      <span class="pill">{{ group.rows|length }}</span>
+    </h2>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>#</th>
+            <th>Property</th>
+            <th>Where</th>
+            <th>Room as they sell it</th>
+            <th>Their rate</th>
+            <th>Our price to the guest</th>
+            <th>Checked</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in group.rows %}
+          <tr>
+            <td>{{ row.rank }}</td>
+            <td>
+              <strong>{{ row.property }}</strong>
+              {% if row.recommend %}<span class="pill good">Quote this</span>{% endif %}
+              <br><span class="fineprint">{{ row.kind }} · {{ row.source }}</span>
+            </td>
+            <td>{{ row.place }}</td>
+            <td>
+              {{ row.room }}
+              {% if row.basis_words %}<br><span class="fineprint">{{ row.basis_words }}</span>{% endif %}
+            </td>
+            <td>{{ row.rate_label }}{% if row.currency != 'KES' %} <span class="fineprint">({{ row.currency }} {{ '{:,.0f}'.format(row.rate) }})</span>{% endif %}</td>
+            <td><strong>{{ row.guest_label }}</strong></td>
+            <td>{{ row.checked or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <p class="fineprint">No rate matches that room and board yet. Clear the filters, or add the rate on the contact.</p>
+    {% endfor %}
+
+    {% if missing %}
+    <h2 class="h3">No room rate held · {{ missing|length }} places to call</h2>
+    <p class="fineprint">These are on the contacts list but hold no figure, so nobody can quote them yet. The Mara and the coast come first, because those are the places we sell most.</p>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th>Property</th><th>Kind</th><th>Where</th><th>Phone</th><th>Site</th></tr></thead>
+        <tbody>
+          {% for row in missing %}
+          <tr>
+            <td>{{ row.name }}</td>
+            <td>{{ row.kind }}</td>
+            <td>{{ row.place or row.area|replace('-', ' ')|title }}</td>
+            <td>{% if row.phone %}<a href="tel:{{ row.phone|replace(' ', '') }}">{{ row.phone }}</a>{% endif %}</td>
+            <td>{% if row.website %}<a href="{{ row.website }}" target="_blank" rel="noopener">Their page</a>{% endif %}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

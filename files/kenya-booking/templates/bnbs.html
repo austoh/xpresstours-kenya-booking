@@ -1,6 +1,6 @@
 {% extends "base.html" %}
 {% block title %}Bed &amp; breakfasts and short stays · XpressTours{% endblock %}
-{% block description %}Bed and breakfasts, guest houses and short-stay apartments in Nairobi, Naivasha, Nanyuki, Diani, Mombasa, Lamu and the Mara — with the rate each one publishes and how to reach them.{% endblock %}
+{% block description %}Bed and breakfasts, guest houses and short-stay apartments in Nairobi, Naivasha, Nanyuki, Diani, Mombasa, Lamu and the Mara, at our price. Tell us the dates and we book the room for you.{% endblock %}
 {% block content %}
 <section class="section">
   <div class="wrap">
@@ -9,10 +9,9 @@
       <h2>Bed &amp; breakfasts and short stays</h2>
       <p class="lede">
         Small places we can book for you: guest houses, self-catering cottages and
-        serviced apartments. The price beside each one is our price. Where a place
-        gives us a net rate, we work our price out from that; where it does not, from
-        the rate it publishes on its own page. Either way our booking service is
-        added, and we confirm the rate with them before you pay.
+        serviced apartments. The price beside each one is our price for the room,
+        with our booking service already in it. Tell us your dates and we hold the
+        room under your name.
       </p>
       <p class="muted">
         <a class="btn btn-small btn-ghost" href="{{ url_for('hotel_stays') }}">Rooms from our partner hotels</a>
@@ -37,7 +36,7 @@
         <div class="card-media">
           <img src="{{ row.photo_url }}" alt="{{ row.name }}" loading="lazy" decoding="async"
                referrerpolicy="no-referrer" onerror="this.closest('.card-media').remove()">
-          <p class="fineprint" style="margin:6px 18px 8px">Photo from the property's own site.</p>
+          <p class="fineprint" style="margin:6px 18px 8px">Photo of the property.</p>
         </div>
         {% endif %}
         <div class="card-body">
@@ -46,24 +45,13 @@
           <p class="card-copy">{{ row.blurb }}</p>
           <div class="price-row">
             <div>
-              <span class="price-label">Our price{% if row.commission %} · includes our {{ row.commission }}% booking service{% endif %}</span>
+              <span class="price-label">Our price · booking service included</span>
               <span class="price">{{ row.our_price or 'Ask us for a price' }}</span>
               <span class="fineprint">{{ row.covers }}</span>
             </div>
           </div>
-          <p class="fineprint">Their published rate: {{ row.rate }}.{% if row.net_priced %} We book it at a net rate they quoted us.{% endif %}</p>
-          {% if row.note %}
-          <p class="fineprint">{{ row.note }}</p>
-          {% endif %}
-          <p class="fineprint">
-            <a href="{{ row.website }}" target="_blank" rel="noopener">Their page</a>
-            · checked {{ row.checked }}
-          </p>
           <div class="card-actions">
             <a class="btn btn-small" href="{{ url_for('book', service='custom', hotel=row.name, place=row.place) }}">Ask us to book it</a>
-            {% if row.phone %}
-            <a class="btn btn-small btn-ghost" href="tel:{{ row.phone|replace(' ', '') }}">Call them</a>
-            {% endif %}
           </div>
         </div>
       </article>
@@ -72,11 +60,9 @@
     {% endfor %}
 
     <p class="fineprint">
-      Rates belong to the places themselves and can change without notice. The
-      rate we show is worked out from what the place quoted us, or from what their
-      own page said on the day we checked it, and our booking service is added to
-      it. We confirm the rate, the room and what it includes in writing before you
-      pay a deposit.
+      Prices can change with the season. We confirm the room, the dates, the price
+      and what it includes in writing before you pay a deposit. Rooms are held
+      under your name by us, and you deal with us, not with the property.
     </p>
     <p><a class="btn" href="{{ url_for('book') }}">Check dates for me</a></p>
   </div>

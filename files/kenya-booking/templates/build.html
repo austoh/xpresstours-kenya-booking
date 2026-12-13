@@ -1,0 +1,323 @@
+{% extends "base.html" %}
+{% block title %}Build my trip · XpressTours{% endblock %}
+{% block description %}Four short questions — how many travel, where, and how you get there — and we check the price of the trip, the train cabin and the road cost, then show you the bill.{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Step by step</p>
+    <h1>Six short steps. One checked bill.</h1>
+    <p class="lede">Tell us how many are travelling, where you want to go and the room you want. We list the places there that sell that room, cheapest first, with our booking service in the price. Pick one, then say how you want to get there. We look up the price of the trip, the train cabin, the flight and, if you go by road, the fuel, the driver and the car. Add what you would like to do on the day, then see the bill with the {{ deposit_share }}% deposit on it.</p>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap book-grid">
+    <form class="card form" method="post" action="{{ url_for('build_trip') }}" id="wizard" novalidate>
+
+      <ol class="wizard-dots" id="dots">
+        <li class="on">Who</li>
+        <li>Where</li>
+        <li>Stay</li>
+        <li>How</li>
+        <li>Extras</li>
+        <li>Bill</li>
+      </ol>
+
+      <fieldset class="wizard-step on" data-step="1">
+        <legend>Who is travelling?</legend>
+        <div class="row-2">
+          <div class="field">
+            <label for="adults">Adults</label>
+            <input type="number" id="adults" name="adults" min="1" max="40" value="{{ values.adults }}">
+          </div>
+          <div class="field">
+            <label for="children">Children under 12</label>
+            <input type="number" id="children" name="children" min="0" max="20" value="{{ values.children }}">
+          </div>
+        </div>
+        <div class="field">
+          <label for="residency">Rates for</label>
+          <select id="residency" name="residency">
+            <option value="resident" {% if residency != 'international' %}selected{% endif %}>Kenya resident or citizen (KES)</option>
+            <option value="international" {% if residency == 'international' %}selected{% endif %}>International visitor (KES, from our dollar prices)</option>
+          </select>
+          <span class="fineprint">Kenyan guests pay the resident park fees and the resident balloon and village fares. Bring your ID or work permit to the gate.</span>
+        </div>
+        <div class="field">
+          <label for="room">What room would you like?</label>
+          <select id="room" name="room">
+            {% for slug, label in rooms %}
+            <option value="{{ slug }}" {% if values.room == slug %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <span class="fineprint">We check the room against the place you pick. If it is not free on your dates, the desk tells you before any money moves.</span>
+        </div>
+        <div class="field">
+          <label for="board">What should the room include?</label>
+          <select id="board" name="board">
+            {% for slug, label in boards %}
+            <option value="{{ slug }}" {% if values.board == slug %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          <span class="fineprint">The cheap places change with the board: a room on bed and breakfast is priced differently from the same room on full board.</span>
+        </div>
+      </fieldset>
+
+      <fieldset class="wizard-step" data-step="2">
+        <legend>Where and when?</legend>
+        <div class="field">
+          <label for="destination">Where do you want to go?</label>
+          <select id="destination" name="destination" required>
+            <option value="">Pick a place</option>
+            {% for label, slug in destinations %}
+            <option value="{{ slug }}" {% if values.destination == slug %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+          </select>
+          {% if errors.destination %}<p class="error">{{ errors.destination }}</p>{% endif %}
+        </div>
+        <div class="field">
+          <label for="travel_date">Travel date</label>
+          <input type="date" id="travel_date" name="travel_date" value="{{ values.travel_date }}">
+          <span class="fineprint">Leave it empty and we price the next seven days.</span>
+          {% if errors.travel_date %}<p class="error">{{ errors.travel_date }}</p>{% endif %}
+        </div>
+      </fieldset>
+
+      <fieldset class="wizard-step" data-step="3">
+        <legend>Where would you like to sleep?</legend>
+        <p class="fineprint">Places in the area you pick that sell the room you asked for, cheapest first. Each price is for one room, one night, with our booking service in it.</p>
+        <div id="stay-list">{% include "_stay_rows.html" %}</div>
+      </fieldset>
+
+      <fieldset class="wizard-step" data-step="4">
+        <legend>How do you want to get there?</legend>
+        <label class="pick"><input type="radio" name="how" value="road" {% if values.how == 'road' %}checked{% endif %}> <span><strong>By road</strong> — fuel, driver and car hire, worked out from the distance</span></label>
+        <label class="pick"><input type="radio" name="how" value="sgr" {% if values.how == 'sgr' %}checked{% endif %}> <span><strong>By train (SGR)</strong> — Nairobi to Mombasa, pick your cabin</span></label>
+        <label class="pick"><input type="radio" name="how" value="flight" {% if values.how == 'flight' %}checked{% endif %}> <span><strong>By plane inside Kenya</strong> — every airport and safari strip, with our fee on each seat</span></label>
+        <label class="pick"><input type="radio" name="how" value="international" {% if values.how == 'international' %}checked{% endif %}> <span><strong>By plane from abroad</strong> — the international seats into Nairobi</span></label>
+        <label class="pick"><input type="radio" name="how" value="none" {% if values.how == 'none' or not values.how %}checked{% endif %}> <span><strong>Whatever the trip includes</strong> — leave the transport as it is in the price</span></label>
+
+        <div id="road-box" class="cabin-box" hidden>
+          <p class="fineprint">Which car? Fuel and hire are worked out for the car you pick, at our own rates.</p>
+          {% for slug, name, use in vehicles %}
+          <label class="pick"><input type="radio" name="vehicle" value="{{ slug }}" {% if values.vehicle == slug %}checked{% endif %}>
+            <span>{{ name }}<br><span class="fineprint">{{ use }}</span></span>
+          </label>
+          {% endfor %}
+        </div>
+
+        <div id="flight-box" class="cabin-box" hidden>
+          <p class="fineprint">Seats to {{ values.destination and 'your place' or 'the place you pick' }}, cheapest first. Each price is the carrier's fare plus our fee, per seat, one way.</p>
+          <div class="flight-list" id="flight-list">
+            {% with rows=flights, field='flight' %}{% include '_flight_rows.html' %}{% endwith %}
+          </div>
+        </div>
+
+        <div id="intl-box" class="cabin-box" hidden>
+          <p class="fineprint">International seats from Nairobi. Where the airline publishes a fare we show it with our fee; where it does not, the fare is confirmed when we ticket and only our fee is on the bill.</p>
+          <div class="flight-list" id="intl-list">
+            {% with rows=intl, field='intl' %}{% include '_flight_rows.html' %}{% endwith %}
+          </div>
+        </div>
+
+        <div id="cabin-box" class="cabin-box" hidden>
+          <p class="fineprint">Pick a cabin. The price is the Kenya Railways fare plus our seat fee, per seat, one way.</p>
+          {% for name, seat in cabins %}
+          <label class="pick"><input type="radio" name="cabin" value="{{ name }}" {% if values.cabin == name %}checked{% endif %}> <span>{{ name }} — KES {{ '{:,}'.format(seat) }} a seat</span></label>
+          {% endfor %}
+        </div>
+      </fieldset>
+
+      <fieldset class="wizard-step" data-step="5">
+        <legend>Anything to add?</legend>
+        <p class="fineprint">All of it is optional. Leave every box empty and the bill stays as it is.</p>
+        {% for extra in extras_offered %}
+        <label class="pick"><input type="checkbox" name="extras" value="{{ extra.slug }}" {% if extra.slug in extras_checked %}checked{% endif %}>
+          <span><strong>{{ extra.name }}</strong>{% if extra.adult %} — KES {{ '{:,.0f}'.format(extra.adult) }}{% if extra.per == 'person' %} a person{% else %} a vehicle{% endif %}{% else %} — price confirmed with the camp{% endif %}
+            <br><span class="fineprint">{{ extra.detail }}</span>
+            {% if extra.note %}<br><span class="fineprint">{{ extra.note }}</span>{% endif %}
+          </span>
+        </label>
+        {% endfor %}
+      </fieldset>
+
+      <div class="wizard-nav">
+        <button class="btn btn-ghost" type="button" id="back" hidden>Back</button>
+        <button class="btn" type="button" id="next">Next</button>
+        <button class="btn" type="submit" id="finish" hidden>Build the bill</button>
+      </div>
+      <p class="fineprint center">No payment is taken here. Prices come from our own rate book.</p>
+    </form>
+
+    <aside class="summary" aria-live="polite">
+      {% if result %}
+      <h3>Your bill</h3>
+      <div class="summary-pkg">
+        <p class="summary-name">{{ result.package.name }}</p>
+        <p class="summary-meta">{{ result.package.duration }} · {{ result.party }} travelling · {{ result.day.strftime('%d %B %Y') }} · {{ 'visitor rates' if result.residency == 'international' else 'Kenya resident rates' }}</p>
+      </div>
+
+      <ul class="bill-lines">
+        {% for line in result.bill %}
+        <li>
+          <span class="bill-label">{{ line.label }}</span>
+          <span class="bill-amount">KES {{ '{:,.0f}'.format(line.amount) }}</span>
+          <span class="bill-detail">{{ line.detail }}</span>
+        </li>
+        {% endfor %}
+      </ul>
+
+      <div class="summary-total">
+        <span>Total</span>
+        <strong>KES {{ '{:,.0f}'.format(result.total) }}</strong>
+      </div>
+      <div class="summary-total soft">
+        <span>Deposit to hold it ({{ deposit_share }}%)</span>
+        <strong>KES {{ '{:,.0f}'.format(result.deposit) }}</strong>
+      </div>
+      <div class="summary-total soft">
+        <span>Balance later</span>
+        <strong>KES {{ '{:,.0f}'.format(result.balance) }}</strong>
+      </div>
+
+      {% if result.to_confirm %}
+      <h4>Also asked for, priced with the camp</h4>
+      <ul class="day-list">
+        {% for extra in result.to_confirm %}
+        <li><strong>{{ extra.name }}</strong> — not in this total. {{ extra.note }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+
+      <h4>Your itinerary</h4>
+      <ul class="day-list">
+        <li><strong>{{ result.days }} days</strong> in {{ result.package.name }}, {{ result.room }} room, {{ result.board }}.</li>
+        {% for point in result.itinerary[:5] %}
+        <li>{{ point }}</li>
+        {% endfor %}
+      </ul>
+
+      {% for note in result.notes %}
+      <p class="fineprint">{{ note }}</p>
+      {% endfor %}
+
+      <a class="btn btn-block" href="{{ url_for('book') }}?package={{ result.package.slug }}&adults={{ values.adults }}&children={{ values.children }}&travel_date={{ values.travel_date }}">Book this trip</a>
+      {% else %}
+      <h3>Your bill</h3>
+      <p class="fineprint">Answer the questions on the left. The bill fills in here as soon as you finish.</p>
+      {% endif %}
+    </aside>
+  </div>
+</section>
+
+<style>
+  .wizard-dots { display: flex; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1rem; flex-wrap: wrap; }
+  .wizard-dots li { font-size: .8rem; padding: .25rem .6rem; border-radius: 999px; background: #f1f1ee; color: #666; }
+  .wizard-dots li.on { background: #1f2a24; color: #fff; }
+  .wizard-step { display: none; border: 0; padding: 0; margin: 0; }
+  .wizard-step.on { display: block; }
+  .wizard-nav { display: flex; gap: .5rem; margin-top: 1rem; }
+  /* A button's own display rule beats the hidden attribute, so hide it hard. */
+  .wizard-nav [hidden] { display: none !important; }
+  .form .pick { display: flex; gap: .6rem; align-items: center; padding: .55rem 0; }
+  .form .pick input[type="radio"],
+  .form .pick input[type="checkbox"] { flex: 0 0 auto; width: 1.05rem; height: 1.05rem; margin: 0; }
+  .form .pick { align-items: flex-start; }
+  .form .pick input[type="radio"],
+  .form .pick input[type="checkbox"] { margin-top: .3rem; }
+  .form .pick span { display: inline; }
+  .cabin-box { margin: .5rem 0 0; padding: .5rem .75rem; border-left: 3px solid #1f2a24; }
+  .flight-list { max-height: 22rem; overflow-y: auto; padding-right: .25rem; }
+  .flight-list em { font-style: normal; color: #666; font-size: .82rem; }
+  .flight-list strong { font-variant-numeric: tabular-nums; }
+  .bill-lines { list-style: none; padding: 0; margin: 0 0 1rem; }
+  .bill-lines li { display: grid; grid-template-columns: 1fr auto; gap: .1rem .75rem; padding: .5rem 0; border-bottom: 1px solid #eee; }
+  .bill-detail { grid-column: 1 / -1; font-size: .78rem; color: #666; }
+  .bill-amount { font-variant-numeric: tabular-nums; }
+</style>
+
+<script>
+(function () {
+  var form = document.getElementById('wizard');
+  var steps = Array.prototype.slice.call(document.querySelectorAll('.wizard-step'));
+  var dots = Array.prototype.slice.call(document.querySelectorAll('#dots li'));
+  var next = document.getElementById('next');
+  var back = document.getElementById('back');
+  var finish = document.getElementById('finish');
+  var box = document.getElementById('cabin-box');
+  var at = 0;
+
+  var flightBox = document.getElementById('flight-box');
+  var intlBox = document.getElementById('intl-box');
+  var roadBox = document.getElementById('road-box');
+
+  function cabins() {
+    var how = form.querySelector('input[name="how"]:checked');
+    var value = how ? how.value : '';
+    box.hidden = value !== 'sgr';
+    flightBox.hidden = value !== 'flight';
+    intlBox.hidden = value !== 'international';
+    roadBox.hidden = value !== 'road';
+  }
+  Array.prototype.forEach.call(form.querySelectorAll('input[name="how"]'), function (r) {
+    r.addEventListener('change', cabins);
+  });
+  cabins();
+
+  function show(i) {
+    at = Math.max(0, Math.min(steps.length - 1, i));
+    steps.forEach(function (s, n) { s.classList.toggle('on', n === at); });
+    var shown = {% if result %}dots.length{% else %}at + 1{% endif %};
+    dots.forEach(function (d, n) { d.classList.toggle('on', n < shown); });
+    back.hidden = at === 0;
+    next.hidden = at === steps.length - 1;
+    finish.hidden = at !== steps.length - 1;
+  }
+
+  // The flights that land at a place depend on the place, so they are fetched
+  // when the guest picks one instead of reloading the page.
+  var place = document.getElementById('destination');
+  place.addEventListener('change', function () {
+    if (!place.value) { return; }
+    fetch('{{ url_for("build_flights") }}?destination=' + encodeURIComponent(place.value))
+      .then(function (r) { return r.json(); })
+      .then(function (data) {
+        document.getElementById('flight-list').innerHTML = data.domestic;
+        document.getElementById('intl-list').innerHTML = data.international;
+      })
+      .catch(function () { /* the list already on the page stays usable */ });
+  });
+
+  // The places to sleep change with the place, the room and the board, so the
+  // list is fetched as soon as the guest changes any of the three.
+  var stayList = document.getElementById('stay-list');
+  function loadStays() {
+    var room = document.querySelector('select[name="room"]');
+    var board = document.querySelector('select[name="board"]');
+    if (!place.value) { return; }
+    var q = '?destination=' + encodeURIComponent(place.value) +
+      '&room=' + encodeURIComponent(room ? room.value : '') +
+      '&board=' + encodeURIComponent(board ? board.value : '');
+    fetch('{{ url_for("build_stays") }}' + q)
+      .then(function (r) { return r.json(); })
+      .then(function (data) { stayList.innerHTML = data.html; })
+      .catch(function () { /* the list already on the page stays usable */ });
+  }
+  [place, document.querySelector('select[name="room"]'), document.querySelector('select[name="board"]')]
+    .forEach(function (el) { if (el) { el.addEventListener('change', loadStays); } });
+
+  function ok() {
+    if (at === 1) {
+      var place = document.getElementById('destination');
+      if (!place.value) { place.focus(); return false; }
+    }
+    return true;
+  }
+
+  next.addEventListener('click', function () { if (ok()) show(at + 1); });
+  back.addEventListener('click', function () { show(at - 1); });
+  show({% if result %}5{% elif values.destination %}2{% else %}0{% endif %});
+})();
+</script>
+{% endblock %}

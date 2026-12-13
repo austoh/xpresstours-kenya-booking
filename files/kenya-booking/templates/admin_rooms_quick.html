@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% block title %}Type in room rates · Team{% endblock %}
+{% block content %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head left">
+      <p class="eyebrow">Team</p>
+      <h1 class="h2">Type in a hotel's room rate</h1>
+      <p class="muted">
+        These hotels hold no room rate yet, so they cannot appear in the
+        cheapest-first lists. Type the figure from the hotel's own page and what
+        it covers, then save. Our commission is added on top, and the hotel joins
+        the right list straight away.
+      </p>
+      <p>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_rooms', key=key) }}">← Room rates</a>
+        <a class="btn btn-small btn-ghost" href="{{ url_for('admin_suppliers', key=key) }}">Contacts</a>
+        {% if shown < total %}
+        <a class="btn btn-small" href="{{ url_for('admin_rooms_quick', key=key, all=1) }}">Show all {{ total }}</a>
+        {% endif %}
+      </p>
+      {% if saved %}<p class="notice">Saved: {{ saved }}. It is in the lists now.</p>{% endif %}
+      {% if error %}<p class="error">{{ error }}</p>{% endif %}
+      <p class="fineprint">Showing {{ shown }} of {{ total }} hotels with no room rate, in the order we sell them: the Mara and the coast first, then the rest.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>Hotel</th>
+            <th>Room as they sell it</th>
+            <th>Their rate</th>
+            <th>Currency</th>
+            <th>What the price is for</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% set ns = namespace(area='') %}
+          {% for row in rows %}
+          {% if row.area != ns.area %}
+          {% set ns.area = row.area %}
+          <tr class="group-row"><td colspan="6"><strong>{{ area_labels.get(row.area, row.area) }}</strong></td></tr>
+          {% endif %}
+          <tr>
+            <td>
+              <strong>{{ row.name }}</strong>
+              <br><span class="fineprint">{{ (row.kind or '').split(' · ')[0] }}{% if row.bnb_place %} · {{ row.bnb_place }}{% endif %}</span>
+              {% if row.website %}<br><a class="fineprint" href="{{ row.website }}" target="_blank" rel="noopener">Their page</a>{% endif %}
+            </td>
+            <td><input form="room-{{ row.id }}" type="text" name="name" placeholder="Double room" required></td>
+            <td><input form="room-{{ row.id }}" type="number" name="rate_amount" step="0.01" min="0" placeholder="12500" required></td>
+            <td>
+              <select form="room-{{ row.id }}" name="rate_currency">
+                {% for code in room_currencies %}<option value="{{ code }}">{{ code }}</option>{% endfor %}
+              </select>
+            </td>
+            <td><input form="room-{{ row.id }}" type="text" name="rate_basis" placeholder="a night, breakfast included"></td>
+            <td>
+              <form id="room-{{ row.id }}" method="post" action="{{ url_for('admin_rooms_quick') }}">
+                <input type="hidden" name="key" value="{{ key }}">
+                <input type="hidden" name="supplier_id" value="{{ row.id }}">
+                <button class="btn btn-small" type="submit">Save</button>
+              </form>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+
+    <p class="fineprint">
+      The rate is the hotel's own figure. Type the board in the last box —
+      "bed and breakfast", "half board" or "full board" — and the hotel is listed
+      under that board. Leave the room name as the hotel writes it, like
+      "Standard double", so the room kind is read correctly.
+    </p>
+  </div>
+</section>
+{% endblock %}

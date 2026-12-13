@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+{% block title %}Plan my trip · XpressTours{% endblock %}
+{% block description %}Tell us where you want to go and what you can spend. We price every trip for your dates, pick the ones that fit your budget, and show you the day by day plan with the {{ deposit_share }}% deposit on it.{% endblock %}
+{% block content %}
+
+<section class="page-head">
+  <div class="wrap">
+    <p class="eyebrow">Trip builder</p>
+    <h1>Tell us your budget. We build the trip.</h1>
+    <p class="lede">Say where you want to go and what you can spend. We price every trip we sell for your dates, keep the ones that fit, and show you the plan — day by day, with the {{ deposit_share }}% deposit written on it.</p>
+    <p class="fineprint">Prefer questions one at a time? <a href="{{ url_for('build_trip') }}">Build the bill step by step</a>.</p>
+  </div>
+</section>
+
+<section class="section tight">
+  <div class="wrap book-grid">
+    <form class="card form" method="post" action="{{ url_for('plan_trip') }}" novalidate>
+
+      <fieldset>
+        <legend>Your trip</legend>
+        <div class="row-2 row-place">
+          <div class="field">
+            <label for="place">Where do you want to go?</label>
+            <select id="place" name="place">
+              <option value="">Anywhere in Kenya</option>
+              {% for label, slug in destinations %}
+              <option value="{{ slug }}" {% if values.place == slug %}selected{% endif %}>{{ label }}</option>
+              {% endfor %}
+            </select>
+          </div>
+          <div class="field">
+            <label for="travel_date">Travel date</label>
+            <input type="date" id="travel_date" name="travel_date" value="{{ values.travel_date }}">
+            {% if errors.travel_date %}<p class="error">{{ errors.travel_date }}</p>{% endif %}
+          </div>
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="adults">Travellers</label>
+            <input type="number" id="adults" name="adults" min="1" max="40" value="{{ values.adults }}">
+            {% if errors.adults %}<p class="error">{{ errors.adults }}</p>{% endif %}
+          </div>
+          <div class="field">
+            <label for="budget">Your budget, all in (KES)</label>
+            <input type="text" id="budget" name="budget" inputmode="numeric" value="{{ values.budget }}" placeholder="150000">
+            <span class="fineprint">For everybody, for the whole trip. Write it as a number, like 150000.</span>
+            {% if errors.budget %}<p class="error">{{ errors.budget }}</p>{% endif %}
+          </div>
+        </div>
+      </fieldset>
+
+      <button class="btn btn-block" type="submit">Build my plan</button>
+      <p class="fineprint center">Prices come from our own rate book, for the dates you give. No payment is taken here.</p>
+    </form>
+
+    <aside class="summary" aria-live="polite">
+      {% if result and result.chosen %}
+      {% set c = result.chosen %}
+      <h3>Your budget</h3>
+      <div class="summary-pkg">
+        <p class="summary-name">{{ c.package.name }}</p>
+        <p class="summary-meta">{{ c.package.duration }} · {{ c.package.region }}</p>
+      </div>
+      <dl class="summary-list">
+        <div><dt>You said</dt><dd>KES {{ '{:,.0f}'.format(result.asked) }}</dd></div>
+        <div><dt>Trip</dt><dd>{{ result.total_label }}</dd></div>
+        <div><dt>Per person</dt><dd>{{ result.per_person_label }}</dd></div>
+        {% if result.left_over_label %}
+        <div><dt>Left in budget</dt><dd>{{ result.left_over_label }}</dd></div>
+        {% endif %}
+      </dl>
+      <div class="summary-total">
+        <span>Deposit today · {{ result.deposit_share }}%</span>
+        <strong>{{ result.deposit_label }}</strong>
+        <small>Balance {{ result.balance_label }} before you travel. The trip fits your budget.</small>
+      </div>
+      <p><a class="btn btn-block" href="{{ url_for('book', **{'package': c.package.slug, 'travel_date': values.travel_date, 'adults': result.adults}) }}">Book this plan &amp; pay the deposit</a></p>
+      <p class="fineprint">The deposit is charged on the booking page by M-Pesa or card, once you have sent your details.</p>
+      {% elif result %}
+      <h3>Nothing fits that budget</h3>
+      <div class="summary-total">
+        <span>Budget</span>
+        <strong>KES {{ '{:,.0f}'.format(result.asked) }}</strong>
+        <small>
+          {% if result.over_by %}
+          The cheapest trip for these dates is KES {{ '{:,.0f}'.format(result.over_by) }} more than that.
+          {% else %}
+          We could not price a trip for that date. Try another day.
+          {% endif %}
+        </small>
+      </div>
+      {% if result.cheapest %}
+      <dl class="summary-list">
+        {% for option in result.cheapest %}
+        <div>
+          <dt>{{ option.package.name }}</dt>
+          <dd>KES {{ '{:,.0f}'.format(option.total) }}</dd>
+        </div>
+        {% endfor %}
+      </dl>
+      <p class="fineprint">Raise the budget, or take a shorter trip, and we will fit it.</p>
+      {% endif %}
+      {% else %}
+      <h3>Your estimate</h3>
+      <div class="summary-total">
+        <span>Budget</span>
+        <strong>On request</strong>
+        <small>Fill in the four answers and we price every trip for your dates.</small>
+      </div>
+      <ul class="plain box-list">
+        <li>✔ Priced from our own rate book</li>
+        <li>✔ {{ deposit_share }}% deposit to confirm</li>
+        <li>✔ No payment to enquire</li>
+      </ul>
+      {% endif %}
+    </aside>
+  </div>
+</section>
+
+{% if result and result.chosen %}
+{% set c = result.chosen %}
+<section class="section tight">
+  <div class="wrap">
+    <div class="section-head">
+      <p class="eyebrow">Your plan</p>
+      <h2>{{ c.package.name }}</h2>
+      <p class="lede">{{ c.package.summary }}</p>
+      <p class="muted">{{ c.package.duration }} · {{ c.package.region }} · {{ result.adults }} traveller{{ '' if result.adults == 1 else 's' }}{% if result.adults > 1 %} · {{ result.per_person_label }} each{% endif %}</p>
+    </div>
+
+    {% if result.story %}
+    <div class="card" style="margin-bottom:22px">
+      <div class="card-body">
+        {% for para in result.story.split('\n') if para.strip() %}
+        <p class="card-copy">{{ para.strip() }}</p>
+        {% endfor %}
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="grid cards">
+      {% for day in result.itinerary %}
+      <article class="card">
+        <div class="card-body">
+          <p class="card-region">{{ day.label }} · {{ day.date.strftime('%a %d %b %Y') }}</p>
+          <h3>{{ day.title }}</h3>
+          <p class="card-copy">{{ day.detail }}</p>
+        </div>
+      </article>
+      {% endfor %}
+    </div>
+
+    <div class="card" style="margin-top:22px">
+      <div class="card-body">
+        <h3>What it costs</h3>
+        <div class="price-row">
+          <div>
+            <span class="price-label">Your budget</span>
+            <span class="price">KES {{ '{:,.0f}'.format(result.asked) }}</span>
+          </div>
+          <div>
+            <span class="price-label">This trip, all in</span>
+            <span class="price">{{ result.total_label }}</span>
+          </div>
+          <div>
+            <span class="price-label">Deposit today · {{ result.deposit_share }}%</span>
+            <span class="price">{{ result.deposit_label }}</span>
+          </div>
+          <div>
+            <span class="price-label">Balance before travel</span>
+            <span class="price">{{ result.balance_label }}</span>
+          </div>
+        </div>
+        <p class="fineprint">Priced from our own rate book for {{ values.travel_date }}. We confirm availability in writing before you pay, and the deposit is charged after your details are sent.</p>
+        <div class="card-actions">
+          <a class="btn" href="{{ url_for('book', **{'package': c.package.slug, 'travel_date': values.travel_date, 'adults': result.adults}) }}">Book this plan &amp; pay the {{ result.deposit_share }}% deposit</a>
+          <a class="btn btn-ghost" href="{{ url_for('plan_trip', place=values.place, travel_date=values.travel_date, adults=values.adults, budget=values.budget) }}">Change the answers</a>
+        </div>
+      </div>
+    </div>
+
+    {% if result.highlights %}
+    <div class="card" style="margin-top:22px">
+      <div class="card-body">
+        <h3>What the trip includes</h3>
+        <ul class="plain box-list">
+          {% for line in result.highlights %}
+          <li>✔ {{ line }}</li>
+          {% endfor %}
+        </ul>
+      </div>
+    </div>
+    {% endif %}
+
+    {% if result.cheapest %}
+    <p class="fineprint">
+      Other trips priced for these dates:
+      {% for option in result.cheapest %}
+      {{ option.package.name }} at KES {{ '{:,.0f}'.format(option.total) }}{% if not loop.last %} · {% endif %}
+      {% endfor %}.
+    </p>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+
+{% endblock %}

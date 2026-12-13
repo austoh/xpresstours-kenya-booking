@@ -266,7 +266,7 @@ PACKAGES = [
         "duration": "4 days / 3 nights",
         "image": "mount-kenya.jpg",
         "kes": 48700,
-        "usd": 1185,
+        "usd": 1155,
         "alt": "Mount Kenya peaks at sunrise above the moorland",
         "summary": "Point Lenana summit treks and private conservancies with rhino, horse and camel safaris.",
         "meta": "Point Lenana summit treks on Mount Kenya, and Laikipia conservancies with rhino and camel safaris.",

@@ -1,0 +1,16 @@
+{% if stay_options %}
+<div class="flight-list">
+  <label class="pick"><input type="radio" name="stay" value="" {% if not stay_checked %}checked{% endif %}>
+    <span><strong>Keep the room in the trip price</strong><br><span class="fineprint">The cheap and simple answer. We choose the room for you.</span></span>
+  </label>
+  {% for stay in stay_options %}
+  <label class="pick"><input type="radio" name="stay" value="{{ stay.property }}" {% if stay_checked == stay.property %}checked{% endif %}>
+    <span><strong>{{ stay.property }}</strong> — KES {{ '{:,.0f}'.format(stay.guest_kes) }} a room a night
+      <br><span class="fineprint">{{ stay.kind }}{% if stay.place %} · {{ stay.place }}{% endif %} · {{ stay.room }}</span>
+    </span>
+  </label>
+  {% endfor %}
+</div>
+{% else %}
+<p class="fineprint">No room rate is held for this kind of room here yet. Keep the trip price, or ask us and the desk quotes the room for your dates.</p>
+{% endif %}

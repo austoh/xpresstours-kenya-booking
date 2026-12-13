@@ -40,6 +40,11 @@ PROJECT=/path/to/kenya-booking
 # closes once and is emailed once.
 0 6 * * 1 cd $PROJECT && ./.venv/bin/python hotel_statements.py >> $PROJECT/logs/hotel-statements.log 2>&1
 
+# 03:40 daily — read every property's own page and record the room price it shows.
+# Read-only: it never changes a rate in the rate book or on a bill. It skips a
+# property already read since midnight, so re-running the job is harmless.
+40 3 * * * cd $PROJECT && ./.venv/bin/python live_rates.py --skip-today >> $PROJECT/logs/live-rates.log 2>&1
+
 # 10:20 daily — pull the CBK USD→KES daily mean (safe to re-run; it skips days it has)
 20 10 * * * cd $PROJECT && ./.venv/bin/python fx_job.py >> $PROJECT/logs/fx.log 2>&1
 
