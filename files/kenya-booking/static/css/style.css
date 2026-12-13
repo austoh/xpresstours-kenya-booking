@@ -113,6 +113,16 @@ code { background: var(--sand); padding: 0.1em 0.4em; border-radius: 5px; font-s
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .site-header { background: rgba(251, 248, 241, 0.97); }
 }
+/* Phones and tablets: the sticky bar gets a solid background instead of the
+   blur. A blurred bar has to repaint what is behind it on every scroll frame,
+   which is what makes the page feel sticky and slow on a phone. */
+@media (max-width: 900px) {
+  .site-header {
+    background: rgba(251, 248, 241, 0.985);
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
 .header-inner {
   display: flex; align-items: center; justify-content: space-between;
   gap: 1rem; padding: 0.85rem 0;
