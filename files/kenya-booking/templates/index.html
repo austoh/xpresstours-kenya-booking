@@ -28,7 +28,7 @@
   <form class="quick-search wrap" action="{{ url_for('book') }}" method="get">
     <div class="field">
       <label for="qs-package">Where to?</label>
-      <select id="qs-package" name="package">
+      <select id="qs-package" name="package" data-picker>
         <option value="">Anywhere — surprise me</option>
         {% for p in packages %}
           <option value="{{ p.slug }}">{{ p.name }}</option>
@@ -37,7 +37,7 @@
     </div>
     <div class="field">
       <label for="qs-adults">Travellers</label>
-      <select id="qs-adults" name="adults">
+      <select id="qs-adults" name="adults" data-picker>
         <option value="1">1 traveller</option>
         <option value="2" selected>2 travellers</option>
         <option value="3">3 travellers</option>
@@ -47,7 +47,7 @@
     </div>
     <div class="field">
       <label for="qs-residency">Rates for</label>
-      <select id="qs-residency" name="residency">
+      <select id="qs-residency" name="residency" data-picker>
         <option value="resident">Kenya resident (KES)</option>
         <option value="international">International visitor (USD)</option>
       </select>

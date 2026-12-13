@@ -286,7 +286,7 @@ code { background: var(--sand); padding: 0.1em 0.4em; border-radius: 5px; font-s
 /* A field has to look like a field. On a white card a 1px #e3d9c9 border was
    almost invisible, so the box now has a darker edge and a cream fill of its
    own; the placeholder alone was doing all the work before. */
-input, select, textarea {
+input, select, textarea, .picker-btn {
   font-family: var(--font-body);
   font-size: 0.95rem;
   color: var(--ink);
@@ -309,7 +309,7 @@ input:focus, select:focus, textarea:focus {
 /* Every dropdown gets the same drawn arrow instead of the browser's own, so a
    select looks the same in Chrome, Safari and Firefox. Long choice names are
    cut with an ellipsis rather than running under the arrow. */
-select {
+select, .picker-btn {
   appearance: none;
   -webkit-appearance: none;
   -moz-appearance: none;
@@ -322,6 +322,46 @@ select {
   white-space: nowrap;
 }
 select::-ms-expand { display: none; }
+
+/* A dropdown whose list the page draws itself (see static/js/picker.js). It
+   opens even where the browser's own list does not, and it keeps the field's
+   normal look: same box, same arrow, full place names in the open list. */
+.picker { position: relative; }
+.picker-btn {
+  display: flex; align-items: center;
+  min-height: 46px;
+  text-align: left;
+  cursor: pointer;
+}
+.picker-btn .picker-text {
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.picker-list {
+  position: absolute; z-index: 30;
+  top: calc(100% + 6px); left: 0; right: 0;
+  max-height: 20rem; overflow-y: auto;
+  margin: 0; padding: 0.3rem;
+  list-style: none;
+  background: #fffdf8;
+  border: 1.5px solid #c6b49a;
+  border-radius: 9px;
+  box-shadow: 0 22px 44px -22px rgba(22, 33, 28, 0.45), 0 2px 8px rgba(22, 33, 28, 0.06);
+  overscroll-behavior: contain;
+}
+.picker-list.is-up { top: auto; bottom: calc(100% + 6px); }
+.picker-list li button {
+  display: block; width: 100%;
+  padding: 0.55rem 0.6rem;
+  border: 0; border-radius: 6px;
+  background: none;
+  font: inherit; font-size: 0.93rem;
+  text-align: left; color: var(--ink);
+  cursor: pointer;
+}
+.picker-list li button:hover,
+.picker-list li button:focus-visible,
+.picker-list li button[aria-selected="true"] { background: #f2ece0; }
+.picker-btn:focus-visible { outline: 2px solid rgba(192, 86, 42, 0.45); outline-offset: 1px; }
 textarea { resize: vertical; min-height: 7rem; }
 /* The package box. A select shows the chosen trip on one line, so a long name
    was cut off ("Maasai Mara National Res…"). The name now sits in a box that
