@@ -265,6 +265,10 @@ systemctl restart xpresstours
 # ------------------------------------------------------------------ 8. nginx
 
 say "Pointing nginx at the site"
+if [ -f "$APP_DIR/deploy/nginx/xpresstours.conf" ]; then
+    sed "s|xpresstours\\.co\\.ke|$DOMAIN|g" "$APP_DIR/deploy/nginx/xpresstours.conf" \
+        > /etc/nginx/sites-available/xpresstours
+else
 cat > /etc/nginx/sites-available/xpresstours <<CONF
 server {
     listen 80;
@@ -288,6 +292,7 @@ server {
     }
 }
 CONF
+fi
 ln -sf /etc/nginx/sites-available/xpresstours /etc/nginx/sites-enabled/xpresstours
 rm -f /etc/nginx/sites-enabled/default
 nginx -t
